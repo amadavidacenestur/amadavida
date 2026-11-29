@@ -6,3 +6,4 @@
 - Se documentan las reglas de commits semánticos, atómicos y en español, el versionamiento semántico y la actualización obligatoria de este registro en cada PR.
 - Se oficializan los roles del equipo, se registra la responsabilidad de Scrum Master y se documenta el uso de Kanban en el proyecto.
 - Se documenta el problema de la gestión operativa dispersa y su impacto en la agenda, los cobros y el seguimiento de pacientes.
+- Se fija Node.js 26.13.1 LTS para la landing y se documentan el piloto en Cloudflare Pages y el requisito de alojamiento común para producción.
