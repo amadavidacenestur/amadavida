@@ -1,0 +1,7 @@
+# Registro de cambios de Amada Vida
+
+## Sin publicar
+
+- Se incorpora el código del proyecto `PRYAV202611` al levantamiento de requerimientos.
+- Se documentan las reglas de commits semánticos, atómicos y en español, el versionamiento semántico y la actualización obligatoria de este registro en cada PR.
+- Se oficializan los roles del equipo, se registra la responsabilidad de Scrum Master y se documenta el uso de Kanban en el proyecto.

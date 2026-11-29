@@ -1,10 +1,10 @@
 # Levantamiento de requerimientos y propuesta inicial
 
-**Fase 1 de análisis y diseño. Versión 0.1 en preparación.** La estructura cubre los 23 apartados de la plantilla del instructor. Los acuerdos y datos faltantes se completarán con las personas que ejecutan o aprueban cada proceso.
+**Fase 1 de análisis y diseño. Versión 0.1 en preparación.** La estructura cubre los 23 apartados de la plantilla de la instructora. Los acuerdos y datos faltantes se completarán con las personas que ejecutan o aprueban cada proceso.
 
 ## 1. Portada e identificación
 
-Proyecto Amada Vida. Instituto Superior Tecnológico CENESTUR, materia Implementación de Software. El código académico, el docente y la fecha de entrega quedan por confirmar. Ver [equipo](equipo-y-roles.md).
+Proyecto Amada Vida. Instituto Superior Tecnológico CENESTUR, carrera de Desarrollo de Software, materia Implementación de Software. La instructora es la Ing. Gabriela Guaman. La fecha de entrega indicada es el lunes 7 de noviembre. El código del proyecto es `PRYAV202611`, que identifica el proyecto Amada Vida de noviembre de 2026. Ver [equipo](equipo-y-roles.md).
 
 | Versión | Cambio | Autoría | Estado |
 | --- | --- | --- | --- |
@@ -32,7 +32,7 @@ Publicar la página de Amada Vida para dar a conocer sus servicios. En una entre
 
 ## 7. Alcance
 
-La primera entrega incluye la landing y el botón provisional deshabilitado. El calendario, la verificación de pagos y los módulos internos corresponden al sistema web posterior. El desarrollo académico es gratuito y Amada Vida manifestó su disposición a contratar alojamiento y dominio.
+La primera entrega incluye la landing y el botón provisional deshabilitado. El calendario, la verificación de pagos y los módulos internos corresponden al sistema web posterior. Amada Vida manifestó su disposición a contratar alojamiento y dominio.
 
 ## 8. Actores y usuarios
 
@@ -80,11 +80,11 @@ Registrar probabilidad, impacto, mitigación y responsable. Evaluar el riesgo de
 
 ## 19. Metodología propuesta
 
-Completar la evaluación de la plantilla antes de elegir la metodología académica. El equipo utiliza un tablero Kanban para el seguimiento del trabajo.
+El equipo acordó utilizar Kanban para gestionar el trabajo. Las tareas de gestión e implementación se representan mediante issues y se siguen en el tablero de GitHub desde el backlog hasta su finalización.
 
 ## 20. Justificación de la metodología
 
-Documentar por qué la metodología elegida se ajusta al alcance, los plazos y la disponibilidad de la clienta. Acordar cómo se harán las revisiones.
+Kanban permite dar seguimiento a la landing y al levantamiento de requerimientos en paralelo, hacer visibles los bloqueos y revisar cada entrega cuando esté lista. El Scrum Master facilita el flujo, y el líder coordina las revisiones con la clienta y la instructora. Queda por documentar la evaluación solicitada en la plantilla y acordar la frecuencia de revisión con la clienta.
 
 ## 21. Entregables y resultados
 
