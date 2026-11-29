@@ -20,7 +20,15 @@ Amada Vida cuenta con un sitio público de servicios y referencias de agendamien
 
 ## 4. Problema o necesidad identificada
 
-Confirmar con la clienta qué dificultades encuentra hoy al dar a conocer los servicios y coordinar las citas, a quiénes afectan y con qué frecuencia.
+Amada Vida coordina su operación mediante tareas manuales y herramientas separadas. Esto dificulta que el personal autorizado tenga una visión actualizada de la agenda, los pagos y el seguimiento de cada paciente. La necesidad es unificar el seguimiento operativo y clínico para que el equipo pueda consultar el estado de las citas, los cobros y la atención desde un lugar común, con acceso según su función.
+
+| Código | Situación actual | Impacto operativo | Fuente |
+| --- | --- | --- | --- |
+| P-01 | El sitio indica WhatsApp como canal inicial de contacto y los apuntes mencionan un calendario de agendamiento. Los formatos de consentimiento indican pago previo. | Para coordinar una cita, el personal necesita relacionar la solicitud con la disponibilidad y la verificación del pago. | Capturas del sitio, apuntes de reunión y formatos de consentimiento. |
+| P-02 | El levantamiento identifica historias clínicas, notas de evolución, actividades terapéuticas y consentimientos como información que debe poder gestionarse por paciente. | La operación dispersa dificulta consultar el estado del seguimiento clínico y saber qué actividades o aceptaciones están pendientes. | Apuntes de reunión, formato de historia clínica y consentimientos. |
+| P-03 | El cliente solicita gestionar las finanzas de la operación y automatizar los recordatorios de paquetes mensuales. | El equipo necesita relacionar los cobros con las citas y los paquetes para identificar pendientes y dar seguimiento a los avisos. | Apuntes de reunión y consentimiento infantojuvenil. |
+
+El problema afecta al personal que coordina citas, verifica pagos y realiza el seguimiento clínico. Queda por confirmar con Amada Vida qué herramientas usa en cada paso, con qué frecuencia debe consultar varias fuentes y qué impacto tiene esa dispersión en el tiempo de trabajo.
 
 ## 5. Justificación
 
