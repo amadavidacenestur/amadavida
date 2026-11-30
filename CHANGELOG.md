@@ -14,3 +14,4 @@
 - Se amplía el levantamiento con los objetivos, el alcance, los actores, los procesos actuales y las necesidades.
 - Se prepara la trazabilidad de necesidades, requisitos, historias y criterios de aceptación, junto con el flujo preliminar de citas.
 - Se documenta la firma y entrega del consentimiento informado por la plataforma, con firma de los padres para el formulario infantojuvenil.
+- Se documentan las restricciones, los riesgos, la aplicación de Kanban y los entregables del proyecto (issue #10).

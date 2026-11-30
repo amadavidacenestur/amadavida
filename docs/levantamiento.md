@@ -164,23 +164,56 @@ Revisar la trazabilidad, los responsables de implementación y la priorización 
 
 ## 17. Restricciones supuestos y dependencias
 
-Registrar la condición, su impacto y la persona que la gestionará. La aprobación de contenidos y la contratación del dominio y alojamiento condicionan la publicación.
+| Código | Tipo | Condición | Impacto si no se cumple | Responsable de gestionarla |
+| --- | --- | --- | --- | --- |
+| RES-01 | Restricción | El alcance es web. La landing y el sistema deben poder operar en el mismo alojamiento de producción. | Un plan que solo admita archivos estáticos no cubrirá el sistema completo. | Bryan Quishpe y Mauricio Pumalpa |
+| RES-02 | Restricción | El piloto de la landing contiene información pública. Las pruebas usan datos ficticios. Los expedientes y consentimientos requieren acceso autorizado. | La entrega clínica no podrá operar hasta verificar el acceso por rol y relación con el paciente. | Bryan Quishpe y Jaime Alquinga |
+| SUP-01 | Supuesto | Amada Vida podrá validar contenidos y reglas de atención con las personas que ejecutan cada proceso. | Si no hay representación de quienes coordinan citas y pagos, los escenarios del calendario seguirán incompletos. | Mauricio Pumalpa y Janeth Vargas |
+| DEP-01 | Dependencia | Amada Vida debe aprobar la landing y confirmar el dominio y el alojamiento. | El sitio seguirá en revisión en el piloto. | Marcela Umaginga y Mauricio Pumalpa |
+| DEP-02 | Dependencia | La próxima entrega requiere confirmar cómo se apartan y liberan horarios, los casos de pago tardío, las notificaciones y la interpretación del límite de 24 horas. | El alcance y la aceptación del agendamiento seguirán abiertos. | Janeth Vargas y Mauricio Pumalpa |
+| DEP-03 | Dependencia | Para los consentimientos, queda por acordar el mecanismo de firma y cuándo se pide una nueva aceptación. | Esas decisiones condicionan la implementación del módulo de consentimientos. | Janeth Vargas y Mauricio Pumalpa |
 
 ## 18. Riesgos iniciales
 
-Registrar probabilidad, impacto, mitigación y responsable. Evaluar el riesgo de retrasos en aprobación de textos y entrega de recursos.
+La probabilidad y el impacto son valoraciones iniciales del equipo.
+
+| Código | Riesgo | Probabilidad | Impacto | Respuesta y evidencia esperada | Responsable |
+| --- | --- | --- | --- | --- | --- |
+| R-01 | Demora en la aprobación de textos, perfiles o retratos. | Media | Media | Revisar el piloto con Amada Vida y registrar los contenidos aprobados y las correcciones. | Marcela Umaginga |
+| R-02 | El flujo de citas y pagos admite interpretaciones distintas. | Alta | Alta | Recorrer con Amada Vida casos de pago pendiente, retrasos, reprogramación y cancelación. Registrar las reglas acordadas. | Janeth Vargas |
+| R-03 | Dos solicitudes coincidentes terminan en citas confirmadas para la misma profesional y horario. | Media | Alta | Incluir el escenario de solicitudes simultáneas en la aceptación y verificar que se confirme como máximo una cita. | Jaime Alquinga |
+| R-04 | El alojamiento elegido no cubre el futuro sistema web. | Media | Alta | Revisar ejecución del backend, almacenamiento privado y restauración de respaldos antes de elegir el plan de producción. | Bryan Quishpe |
+| R-05 | Se exponen datos clínicos al preparar pruebas o documentación. | Media | Alta | Usar datos ficticios y guardar los originales clínicos y las evidencias firmadas en el espacio privado. Verificar permisos con casos de acceso permitido y denegado. | Jaime Alquinga y Mauricio Pumalpa |
+| R-06 | Se acumulan tareas en revisión y se retrasan las entregas. | Media | Media | Revisar el tablero, identificar el bloqueo y acordar el responsable y la acción siguiente antes de iniciar más tareas dependientes. | Bryan Velastegui |
 
 ## 19. Metodología propuesta
 
-El equipo acordó utilizar Kanban para gestionar el trabajo. Las tareas de gestión e implementación se representan mediante issues y se siguen en el tablero de GitHub desde el backlog hasta su finalización.
+El equipo acordó usar **Kanban**. Las tareas de gestión y desarrollo se registran como issues y se siguen en GitHub Projects mediante los estados Backlog, Ready, In progress, In review y Done.
+
+| Aspecto evaluado | Situación del proyecto |
+| --- | --- |
+| Estabilidad del alcance | La landing tiene alcance definido. El calendario, los pagos y los módulos clínicos se detallan por etapas. |
+| Participación de Amada Vida | El piloto permite revisar la página pública. La frecuencia de validación de los flujos internos queda por acordar. |
+| Entregas parciales | La landing puede revisarse de forma independiente. El calendario interno es el siguiente incremento. |
+| Validación formal | Los datos clínicos y los consentimientos exigen escenarios de acceso, evidencia de revisión y pruebas con datos ficticios. |
+| Plazo y recursos | Hay una entrega académica indicada en la portada. El dominio, el alojamiento y el calendario de incrementos requieren coordinación con Amada Vida. |
+| Aplicación por el equipo | Los roles y el flujo de issues, ramas, PR y revisión ya están documentados. El equipo utiliza el tablero para seguir el trabajo. |
 
 ## 20. Justificación de la metodología
 
-Kanban permite dar seguimiento a la landing y al levantamiento de requerimientos en paralelo, hacer visibles los bloqueos y revisar cada entrega cuando esté lista. El Scrum Master facilita el flujo, y el líder coordina las revisiones con la clienta y la instructora. Queda por documentar la evaluación solicitada en la plantilla y acordar la frecuencia de revisión con la clienta.
+Kanban permite avanzar la validación de la landing y el análisis de citas en paralelo, mientras se hacen visibles las dependencias. Cada issue tiene una persona responsable y criterios de aceptación. Una tarea pasa a Ready cuando dispone del alcance y las dependencias necesarias, y a In review cuando hay un entregable que se puede revisar. La revisión y la fusión siguen el [flujo del equipo](flujo-de-trabajo.md).
+
+Bryan Velastegui facilita el flujo y la identificación de bloqueos. Mauricio coordina prioridades, revisiones y acuerdos con la clienta y la instructora. Cuando una tarea depende de una decisión de Amada Vida, el equipo registra el pendiente y continúa con la parte que ya puede validar. La frecuencia de revisión con la clienta y los límites de trabajo simultáneo se acordarán con el equipo.
 
 ## 21. Entregables y resultados
 
-Registrar por entregable la fecha, el responsable y el criterio de recepción. Los primeros resultados previstos son el levantamiento validado y la landing publicada.
+| Código | Entregable | Hito previsto | Responsable de coordinación | Criterio de recepción |
+| --- | --- | --- | --- | --- |
+| ENT-01 | Levantamiento de requerimientos y propuesta inicial | Entrega académica indicada en la portada. La fecha de aprobación de Amada Vida se acuerda por separado. | Mauricio Pumalpa con Janeth Vargas | Los 23 apartados se consolidan y se registra la versión revisada y el resultado de la validación. Issues [#7](https://github.com/amadavidacenestur/amadavida/issues/7), [#9](https://github.com/amadavidacenestur/amadavida/issues/9), [#10](https://github.com/amadavidacenestur/amadavida/issues/10) y [#11](https://github.com/amadavidacenestur/amadavida/issues/11). |
+| ENT-02 | Landing pública en piloto y publicación en dominio definitivo | Piloto disponible. Publicación definitiva después de aprobar el contenido y contratar alojamiento y dominio. | Marcela Umaginga y Bryan Quishpe | Amada Vida aprueba los contenidos y retratos. La página y los enlaces se verifican en celular y computadora. El botón provisional permanece deshabilitado. Issue [#4](https://github.com/amadavidacenestur/amadavida/issues/4). |
+| ENT-03 | Calendario interno y flujo web de citas con pago previo | Fecha por acordar tras validar las reglas de agenda y el alojamiento. | Mauricio Pumalpa. El responsable de implementación se asignará al planificar el incremento. | Se demuestra con datos ficticios la configuración de horarios, la solicitud, la verificación del pago y la confirmación sin duplicar citas. Cancelación y reprogramación se verifican conforme a las reglas que apruebe Amada Vida. |
+
+ENT-03 cubre la coordinación de citas. El detalle de historias clínicas, actividades, consentimientos, recordatorios de paquetes y gestión financiera general se planificará para sus respectivas entregas.
 
 ## 22. Observaciones del cliente
 
