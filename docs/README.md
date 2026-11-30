@@ -8,4 +8,5 @@ Proyecto de campo de Implementación de Software de la carrera de Desarrollo de 
 - [Registro de cambios del proyecto](../CHANGELOG.md)
 - [Levantamiento de requerimientos y propuesta inicial](levantamiento.md)
 - [Agendamiento de citas y guía de validación](agendamiento.md)
+- [Tareas de implementación del agendamiento](backlog-agendamiento.md)
 - [Tablero Gestión del proyecto](https://github.com/users/amadavidacenestur/projects/1)
