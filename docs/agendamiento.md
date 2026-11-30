@@ -54,3 +54,8 @@ Guía de validación con la clienta para el siguiente incremento del sistema web
 | Servicios y notificaciones | ¿Cuánto dura una cita por servicio y qué canal se usa para solicitudes, confirmaciones y cambios? | |
 
 La prueba de implementación deberá usar datos ficticios y el entorno de pruebas de PayPal. El piloto público conserva el botón provisional hasta que el flujo funcional esté listo para revisión.
+
+
+## Base de implementación
+
+El calendario se implementará en `apps/platform` sobre el starter de Laravel con Vue, Inertia y shadcn-vue. El frontend y las reglas de agenda deberán respetar los roles de solicitante, profesional y asistente. El bloqueo y la liberación de horarios se verificarán en el servidor mediante pruebas con datos ficticios.
