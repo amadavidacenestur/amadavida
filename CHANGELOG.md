@@ -12,3 +12,5 @@
 - Se añaden accesos directos a WhatsApp, correo e Instagram y navegación secundaria en el pie de página. El botón «Agendar cita» permanece deshabilitado.
 - Se aplica DM Sans al texto y se incorporan iconos, resaltado al pasar el cursor y animaciones que respetan la preferencia de movimiento reducido.
 - Se amplía el levantamiento con los objetivos, el alcance, los actores, los procesos actuales y las necesidades.
+- Se prepara la trazabilidad de necesidades, requisitos, historias y criterios de aceptación, junto con el flujo preliminar de citas.
+- Se documenta la firma y entrega del consentimiento informado por la plataforma, con firma de los padres para el formulario infantojuvenil.
