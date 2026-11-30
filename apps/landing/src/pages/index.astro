@@ -97,7 +97,7 @@ const careSteps = [
       </section>
 
       <section id="servicios" class="section shell" aria-labelledby="titulo-servicios">
-        <div class="services-panel">
+        <div class="services-panel" data-reveal>
           <div class="section-heading">
             <h2 id="titulo-servicios">Áreas de atención</h2>
             <p>Conoce las especialidades del equipo y encuentra información para orientar tu primera consulta.</p>
@@ -123,7 +123,7 @@ const careSteps = [
             <h2 id="titulo-atencion">Cómo empieza la atención</h2>
             <p>El proceso se ajusta al motivo de consulta y se desarrolla con respeto y confidencialidad.</p>
           </div>
-          <ol class="care-steps grid md:grid-cols-3" role="list">
+          <ol class="care-steps grid md:grid-cols-3" role="list" data-reveal>
             {careSteps.map(({ title, icon, description }) => (
               <li>
                 <span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d={icon} /></svg></span>
@@ -141,7 +141,7 @@ const careSteps = [
             <h2 id="titulo-equipo">Nuestro equipo</h2>
             <p>Tres perfiles profesionales para distintas necesidades de atención.</p>
           </div>
-          <ul class="team grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
+          <ul class="team grid gap-7 sm:grid-cols-2 lg:grid-cols-3" data-reveal>
             {team.map(({ name, title, details, photo }) => (
               <li>
                 <img src={`/imagenes/${photo}`} alt="" loading="lazy" decoding="async" />
@@ -158,7 +158,7 @@ const careSteps = [
 
     <footer id="contacto" class="site-footer" aria-labelledby="titulo-contacto">
       <div class="shell">
-        <div class="footer-grid">
+        <div class="footer-grid" data-reveal>
           <div class="footer-brand">
             <a href="#inicio"><img src="/imagenes/logo.webp" alt="Amada Vida" width="156" height="43" loading="lazy" /></a>
             <p class="footer-motto">{motto}</p>
@@ -194,5 +194,21 @@ const careSteps = [
         </div>
       </div>
     </footer>
+    <script>
+      const motion = window.matchMedia('(prefers-reduced-motion: no-preference)');
+
+      if (motion.matches && 'IntersectionObserver' in window) {
+        const observer = new IntersectionObserver((entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+
+            entry.target.classList.add('is-revealed');
+            observer.unobserve(entry.target);
+          }
+        }, { rootMargin: '0px 0px -36px 0px' });
+
+        document.querySelectorAll('[data-reveal]').forEach((section) => observer.observe(section));
+      }
+    </script>
   </body>
 </html>

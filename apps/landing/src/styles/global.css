@@ -190,25 +190,36 @@ h2 { font-size: clamp(2.2rem, 5vw, 4.05rem); line-height: 1.04; letter-spacing: 
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .hero-portrait { animation: entrada-retrato .65s cubic-bezier(.22, 1, .36, 1) both; }
+  .hero-portrait { animation: entrada-retrato .85s cubic-bezier(.22, 1, .36, 1) both; }
+  .hero-copy > * { animation: entrada-contenido .68s cubic-bezier(.22, 1, .36, 1) both; }
+  .hero-copy > :nth-child(2) { animation-delay: .06s; }
+  .hero-copy > :nth-child(3) { animation-delay: .12s; }
+  .hero-copy > :nth-child(4) { animation-delay: .18s; }
+  .hero-copy > :nth-child(n+5) { animation-delay: .24s; }
+  .hero-copy:focus-within > *, .hero-portrait:focus-within { animation: none; }
+
+  .is-revealed > * {
+    animation: entrada-contenido .7s cubic-bezier(.22, 1, .36, 1) both;
+  }
+  .is-revealed > :nth-child(2) { animation-delay: .08s; }
+  .is-revealed > :nth-child(3) { animation-delay: .16s; }
+  .is-revealed:focus-within > * { animation: none; }
+
   .services li, .care-steps li { transition: background-color .2s ease, box-shadow .2s ease; }
   .action { transition: background-color .18s ease; }
 
-  @supports (animation-timeline: view()) {
-    .services-panel, .care-steps, .team {
-      animation: entrada-seccion linear both;
-      animation-timeline: view();
-      animation-range: entry 5% entry 42%;
-    }
+  @media (hover: hover) and (pointer: fine) {
+    .section-icon svg { transition: transform .22s ease; }
+    .services li:hover .section-icon svg, .care-steps li:hover .section-icon svg { transform: translateY(-.2rem); }
   }
 }
 
 @keyframes entrada-retrato {
-  from { opacity: 0; transform: translateY(.85rem); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: .35; transform: translateY(1.3rem) scale(.975); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-@keyframes entrada-seccion {
-  from { opacity: .65; transform: translateY(.7rem); }
+@keyframes entrada-contenido {
+  from { opacity: .45; transform: translateY(1.05rem); }
   to { opacity: 1; transform: translateY(0); }
 }

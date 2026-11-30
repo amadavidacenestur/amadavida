@@ -15,3 +15,4 @@
 - Se reorganiza el pie de página con identidad de marca, navegación secundaria y canales de contacto.
 - Se incorpora la ola del logotipo a la portada y se simplifican los enlaces, con un icono de WhatsApp en el encabezado y el pie de página.
 - Se añade la tipografía DM Sans a los textos de la landing.
+- Se refuerzan las animaciones de la portada y las secciones, con soporte para movimiento reducido.
