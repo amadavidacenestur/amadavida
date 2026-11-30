@@ -11,3 +11,4 @@
 - Se presentan los perfiles del equipo con retratos de medio cuerpo y una portada con el retrato de Kelly. Los fondos de consultorio son ilustrativos.
 - Se añaden accesos directos a WhatsApp, correo e Instagram y navegación secundaria en el pie de página. El botón «Agendar cita» permanece deshabilitado.
 - Se aplica DM Sans al texto y se incorporan iconos, resaltado al pasar el cursor y animaciones que respetan la preferencia de movimiento reducido.
+- Se amplía el levantamiento con los objetivos, el alcance, los actores, los procesos actuales y las necesidades.

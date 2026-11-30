@@ -16,7 +16,7 @@ Amada Vida, marca de salud mental con atención en línea y presencial en Quito.
 
 ## 3. Antecedentes y contexto
 
-Amada Vida cuenta con un sitio público de servicios y referencias de agendamiento. Las fuentes del análisis incluyen las reuniones, las capturas del sitio, el manual de marca, los formularios y los audios entregados por el cliente.
+Amada Vida ofrece psicología clínica, psicología infantil y juvenil, psicoterapia, psicorrehabilitación, neuropsicología clínica y asesoría financiera. La nueva landing se encuentra en un entorno piloto para revisión. Las fuentes del análisis incluyen las reuniones, las capturas del sitio, el manual de marca, los formularios y los audios entregados por el cliente.
 
 ## 4. Problema o necesidad identificada
 
@@ -32,27 +32,63 @@ El problema afecta al personal que coordina citas, verifica pagos y realiza el s
 
 ## 5. Justificación
 
-Validar cómo se medirá si la página facilita la consulta de servicios y, en una entrega posterior, el acceso al agendamiento.
+La página pública reúne la información que potenciales pacientes necesitan para identificar servicios y contactar a Amada Vida. En la próxima entrega, un calendario común permitirá al personal consultar la disponibilidad, la solicitud y el estado del pago en un mismo flujo. Amada Vida aún debe confirmar cuánto tiempo toma la coordinación actual para poder comparar el resultado.
 
 ## 6. Objetivos
 
-Publicar la página de Amada Vida para dar a conocer sus servicios. En una entrega posterior, facilitar la solicitud de citas y gestionar la disponibilidad mediante un calendario del sistema. Definir indicadores por objetivo.
+**Objetivo general.** Mejorar el acceso a los servicios de Amada Vida y facilitar el control de su operación mediante entregas progresivas del sistema web.
+
+| Código | Objetivo específico | Indicador propuesto | Origen |
+| --- | --- | --- | --- |
+| OE-01 | Dar a conocer servicios, equipo y canales de contacto. | El piloto muestra los contenidos aprobados y permite abrir los canales acordados en celular y escritorio. | NEC-01 |
+| OE-02 | Centralizar la coordinación de citas. | Las pruebas demuestran que una solicitud sin pago verificado queda pendiente y que un horario no admite dos citas confirmadas para la misma profesional. | NEC-02 |
+| OE-03 | Dar seguimiento a la atención de cada paciente. | Casos ficticios permiten comprobar el acceso autorizado a expedientes, actividades y aceptaciones. | NEC-03 a NEC-05 |
+| OE-04 | Controlar cobros y paquetes. | Los casos de prueba permiten asociar un cobro y generar un aviso según la regla aprobada. | NEC-07 y NEC-08 |
 
 ## 7. Alcance
 
-La primera entrega incluye la landing y el botón provisional deshabilitado. El calendario, la verificación de pagos y los módulos internos corresponden al sistema web posterior. Amada Vida manifestó su disposición a contratar alojamiento y dominio.
+| Entrega | Incluye | Límites |
+| --- | --- | --- |
+| Página pública | Presentación de servicios, equipo, primera consulta y canales de contacto. Botón provisional «Agendar cita» deshabilitado. [Piloto de Cloudflare](https://amadavida.pages.dev/). | La página no registra citas ni solicita datos clínicos. Contenidos y retratos sujetos a aprobación de Amada Vida. |
+| Agendamiento interno | Disponibilidad por profesional, solicitudes y confirmación de citas después de verificar el pago previo. | Las reglas de apartados, vencimientos, cancelaciones y avisos se acuerdan antes de implementar. |
+| Módulos posteriores | Historias clínicas y notas de evolución, actividades, consentimientos informados, paquetes y gestión financiera. | El detalle, la prioridad y los permisos de cada módulo quedan por validar. |
+
+Amada Vida está dispuesta a contratar alojamiento y dominio. El alojamiento definitivo debe admitir la landing y el sistema web.
 
 ## 8. Actores y usuarios
 
-Potenciales pacientes, personal autorizado de Amada Vida, responsable que aprueba el contenido y equipo de implementación. Confirmar nombres y responsabilidades con la clienta.
+| Código | Actor | Participación |
+| --- | --- | --- |
+| ACT-01 | Visitante o potencial paciente | Consulta la página pública y, en la siguiente entrega, solicita una cita. |
+| ACT-02 | Paciente o representante autorizado | Consulta actividades y registra aceptaciones según el flujo aprobado. |
+| ACT-03 | Profesional tratante | Participa en la coordinación de horarios y registra la atención clínica en los expedientes autorizados. |
+| ACT-04 | Personal administrativo autorizado | Coordina solicitudes y citas. Queda por determinar quién verifica pagos y administra cobros. |
+| ACT-05 | Representante de Amada Vida | Valida contenidos, alcance y resultados. Queda por confirmar quién aprueba formalmente. |
+| ACT-06 | Equipo CENESTUR | Analiza, implementa y verifica las entregas. Ver [equipo y roles](equipo-y-roles.md). |
 
 ## 9. Procesos actuales AS IS
 
-El sitio existente presenta servicios, perfiles del equipo y canales de contacto. Las capturas indican WhatsApp como canal inicial para citas. Los apuntes de reunión también mencionan un calendario de agendamiento. Confirmar la secuencia operativa actual con el personal.
+| Código | Proceso | Evidencia disponible | Pendiente de confirmar |
+| --- | --- | --- | --- |
+| PA-01 | Difusión y contacto | El sitio anterior presenta servicios y perfiles y orienta el primer contacto por WhatsApp. La nueva página está disponible como piloto. | Si se sustituirá el sitio anterior y qué contenidos se publicarán. |
+| PA-02 | Citas y pagos | Los apuntes mencionan un calendario y los consentimientos indican pago previo mediante transferencia o PayPal. | Secuencia real, quién verifica pagos y cómo se manejan las excepciones. |
+| PA-03 | Seguimiento clínico | El formato de historia clínica y los audios distinguen campos obligatorios y notas fechadas por sesión. El consentimiento de adultos menciona tareas en una bitácora. | Dónde se registra cada dato y cómo se comparten actividades. |
+| PA-04 | Aceptaciones | Los consentimientos de adultos e infantojuvenil incluyen las políticas de atención de Amada Vida. La aceptación de estas políticas se registra en el consentimiento aplicable. | Cómo se reciben y verifican hoy las firmas. |
+| PA-05 | Paquetes y finanzas | El consentimiento infantojuvenil describe programas de cuatro sesiones. Los apuntes solicitan recordatorios y gestión financiera. | Eventos de aviso, registro actual de cobros, ajustes y reportes. |
 
 ## 10. Necesidades
 
-Registrar cada necesidad como NEC, con fuente, proceso relacionado y prioridad Alta, Media o Baja.
+| Código | Necesidad | Origen | Prioridad preliminar |
+| --- | --- | --- | --- |
+| NEC-01 | Dar a conocer los servicios y facilitar el contacto. | Reunión de alcance y PA-01 | Alta |
+| NEC-02 | Coordinar horarios y citas con pago previo. | Apuntes y acuerdo de calendario propio, PA-02 | Alta |
+| NEC-03 | Registrar historias clínicas y notas de evolución. | Apuntes, formato y audios clínicos, PA-03 | Alta |
+| NEC-04 | Mostrar al paciente sus actividades terapéuticas. | Apuntes y bitácora, PA-03 | Media |
+| NEC-05 | Firmar y entregar por la plataforma el consentimiento informado aplicable, que incluye las políticas de atención. | Apuntes y formularios, PA-04 | Alta |
+| NEC-07 | Recordar eventos relacionados con paquetes mensuales. | Apuntes y formato infantojuvenil, PA-05 | Media |
+| NEC-08 | Controlar las finanzas de la operación. | Apuntes, PA-05 | Alta |
+
+Revisar los insumos y la redacción con Janeth en la [issue #7](https://github.com/amadavidacenestur/amadavida/issues/7).
 
 ## 11. Requerimientos funcionales
 
