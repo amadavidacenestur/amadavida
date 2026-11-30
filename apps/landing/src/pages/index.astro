@@ -1,5 +1,9 @@
 ---
 import '../styles/global.css';
+
+const motto = 'Dónde el caos encuentra su propósito';
+
+
 ---
 
 <!doctype html>
@@ -7,24 +11,46 @@ import '../styles/global.css';
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Amada Vida, servicio integral de salud mental." />
-    <title>Amada Vida</title>
+    <meta name="description" content="Amada Vida ofrece atención en salud mental, en línea y presencial en Quito, Ecuador." />
+    <meta name="theme-color" content="#faf7fc" />
+    <title>Amada Vida | Salud mental en Quito y en línea</title>
   </head>
-  <body class="bg-white text-zinc-900">
-    <main class="mx-auto max-w-3xl px-6 py-20">
-      <h1 class="text-4xl font-semibold">Amada Vida</h1>
-      <p class="mt-4 text-lg">Servicio integral de salud mental.</p>
-      <button
-        type="button"
-        disabled
-        aria-describedby="estado-agendamiento"
-        class="mt-8 rounded-md border border-zinc-400 px-4 py-2 text-zinc-600"
-      >
-        Agendar cita
-      </button>
-      <p id="estado-agendamiento" class="mt-2 text-sm text-zinc-600">
-        El agendamiento estará disponible más adelante.
-      </p>
+  <body>
+    <a class="skip-link" href="#contenido">Ir al contenido</a>
+    <header class="site-header">
+      <div class="shell site-navigation flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
+        <a class="brand" href="#inicio"><img src="/imagenes/logo.webp" alt="Amada Vida" width="144" height="40" /></a>
+      </div>
+    </header>
+
+    <main id="contenido">
+      <section id="inicio" class="hero" aria-labelledby="titulo-inicio">
+        <div class="shell hero-layout">
+          <div class="hero-copy">
+            <div class="hero-wave" aria-hidden="true">
+              <img src="/imagenes/logo.webp" alt="" />
+            </div>
+            <p class="hero-subtitle">Atención psicológica en Quito y en línea</p>
+            <h1 id="titulo-inicio">{motto}</h1>
+            <p class="hero-description">Nuestro equipo ofrece evaluación psicológica y psicoterapia a personas, parejas y familias, con atención especializada para niñas, niños y adolescentes.</p>
+            <div class="mt-8 flex flex-wrap items-center gap-3">
+              <button class="appointment" type="button" disabled aria-describedby="estado-agendamiento">Agendar cita</button>
+            </div>
+            <p id="estado-agendamiento" class="mt-3 text-sm">El agendamiento en línea estará disponible más adelante.</p>
+          </div>
+          <figure class="hero-portrait">
+            <div class="portrait-frame">
+              <img src="/imagenes/amada-portada.webp" alt="Kelly Amada Ocaña sonríe sentada en un sillón con una libreta de apuntes" width="900" height="1350" fetchpriority="high" />
+            </div>
+            <figcaption>
+              <strong>Kelly Amada Ocaña</strong>
+              <span>Psicóloga clínica e infantojuvenil</span>
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
     </main>
+
   </body>
 </html>
