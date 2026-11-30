@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import AppLogoIcon from '@/components/AppLogoIcon.vue';
+import { Card, CardContent } from '@/components/ui/card';
 import { home } from '@/routes';
 
 defineProps<{
@@ -11,33 +11,36 @@ defineProps<{
 
 <template>
     <div
-        class="flex min-h-svh flex-col items-center justify-center gap-6 bg-background p-6 md:p-10"
+        class="flex min-h-svh flex-col items-center justify-center bg-muted px-5 py-10 md:py-16"
     >
-        <div class="w-full max-w-sm">
-            <div class="flex flex-col gap-8">
-                <div class="flex flex-col items-center gap-4">
-                    <Link
-                        :href="home()"
-                        class="flex flex-col items-center gap-2 font-medium"
+        <Link
+            :href="home()"
+            class="mb-6 rounded-lg p-2 focus-visible:ring-2 focus-visible:ring-ring"
+        >
+            <img
+                class="mix-blend-multiply"
+                src="/brand/logo.webp"
+                alt="Amada Vida, inicio"
+                width="176"
+                height="49"
+            />
+        </Link>
+
+        <Card class="w-full max-w-md shadow-sm">
+            <CardContent class="space-y-7 px-6 sm:px-9">
+                <header class="space-y-2 text-center">
+                    <h1
+                        v-if="title"
+                        class="font-serif text-3xl text-foreground"
                     >
-                        <div
-                            class="mb-1 flex h-9 w-9 items-center justify-center rounded-md"
-                        >
-                            <AppLogoIcon
-                                class="size-9 fill-current text-[var(--foreground)] dark:text-white"
-                            />
-                        </div>
-                        <span class="sr-only">{{ title }}</span>
-                    </Link>
-                    <div class="space-y-2 text-center">
-                        <h1 class="text-xl font-medium">{{ title }}</h1>
-                        <p class="text-center text-sm text-muted-foreground">
-                            {{ description }}
-                        </p>
-                    </div>
-                </div>
+                        {{ title }}
+                    </h1>
+                    <p v-if="description" class="text-sm text-muted-foreground">
+                        {{ description }}
+                    </p>
+                </header>
                 <slot />
-            </div>
-        </div>
+            </CardContent>
+        </Card>
     </div>
 </template>
