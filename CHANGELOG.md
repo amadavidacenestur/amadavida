@@ -25,3 +25,5 @@
 - Se habilita la creación de cuentas según el rol y la activación por correo de bienvenida (issue #17).
 - Se inicializa la cuenta de administración de Soporte Amada Vida mediante un seeder (issue #17).
 - Se aplica a la plataforma el tema único de Amada Vida mediante tokens de shadcn-vue y se retira el modo oscuro.
+- Se compacta la navegación móvil, se retira el símbolo repetido de la portada y se mantiene «Agendar cita» visible al desplazarse.
+- «Agendar cita» abre las opciones de primer contacto y acceso para clientes con cuenta cuando se configura la URL de la plataforma (issue #24).
