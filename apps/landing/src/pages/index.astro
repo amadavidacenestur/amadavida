@@ -12,6 +12,11 @@ const services = [
   { name: 'Asesoría financiera', icon: 'M4 4v16h16M8 16v-4m4 4V8m4 8v-6m4 6V6', description: 'Orientación para la organización financiera y la toma de decisiones.' },
 ];
 
+const team = [
+  { name: 'Kelly Amada Ocaña', title: 'Psicóloga clínica e infantojuvenil', details: 'Psicoterapia y psicorrehabilitación', photo: 'amada-equipo.webp' },
+  { name: 'Katherine Medina', title: 'Psicóloga clínica', details: 'Psicoterapia y terapia familiar', photo: 'katherine-equipo.webp' },
+  { name: 'Estefanía López', title: 'Neuropsicóloga clínica', details: 'Psicología infantil y psicorrehabilitación', photo: 'estefania-equipo.webp' },
+];
 const careSteps = [
   { title: 'Primer contacto', icon: 'M3 13v-2a9 9 0 1 1 18 0v2m-18 0v3a2 2 0 0 0 2 2h2v-6H5a2 2 0 0 0-2 2m18-1v3a2 2 0 0 1-2 2h-2v-6h2a2 2 0 0 1 2 2m-2 4v1a2 2 0 0 1-2 2h-4', description: 'El equipo te orienta sobre las modalidades de atención y la profesional adecuada para tu consulta.' },
   { title: 'Entrevista inicial', icon: 'M8 6H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-2M8 4h8v4H8zM8 12h8m-8 4h6', description: 'La profesional escucha tu motivo de consulta y te explica cómo se realizará la evaluación o el acompañamiento.' },
@@ -36,6 +41,7 @@ const careSteps = [
         <nav aria-label="Navegación principal" class="flex flex-wrap items-center gap-x-6 gap-y-3">
           <a href="#servicios">Servicios</a>
           <a href="#atencion">Cómo atendemos</a>
+          <a href="#equipo">Equipo</a>
         </nav>
       </div>
     </header>
@@ -61,7 +67,7 @@ const careSteps = [
               <img src="/imagenes/amada-portada.webp" alt="Kelly Amada Ocaña sonríe sentada en un sillón con una libreta de apuntes" width="900" height="1350" fetchpriority="high" />
             </div>
             <figcaption>
-              <strong>Kelly Amada Ocaña</strong>
+              <a href="#equipo">Kelly Amada Ocaña</a>
               <span>Psicóloga clínica e infantojuvenil</span>
             </figcaption>
           </figure>
@@ -104,6 +110,25 @@ const careSteps = [
               </li>
             ))}
           </ol>
+        </div>
+      </section>
+
+      <section id="equipo" class="section team-section" aria-labelledby="titulo-equipo">
+        <div class="shell">
+          <div class="section-heading">
+            <h2 id="titulo-equipo">Nuestro equipo</h2>
+            <p>Tres perfiles profesionales para distintas necesidades de atención.</p>
+          </div>
+          <ul class="team grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
+            {team.map(({ name, title, details, photo }) => (
+              <li>
+                <img src={`/imagenes/${photo}`} alt="" loading="lazy" decoding="async" />
+                <h3>{name}</h3>
+                <p>{title}</p>
+                <p class="team-detail">{details}</p>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 

@@ -9,3 +9,4 @@
 - Se fija Node.js 26.13.1 LTS para la landing y se documentan el piloto en Cloudflare Pages y el requisito de alojamiento común para producción.
 - Se crea la portada adaptable con el lema, el retrato de Kelly y el botón provisional de agendamiento.
 - Se presentan las áreas de atención y los pasos de la primera consulta mediante iconos.
+- Se incorporan los perfiles del equipo con retratos de medio cuerpo.
