@@ -3,6 +3,7 @@
 use App\Enums\UserRole;
 use App\Models\User;
 use App\Notifications\AccountInvitation;
+use Database\Seeders\AdministratorSeeder;
 use Illuminate\Support\Facades\Notification;
 
 test('public registration cannot assign an internal role', function () {
@@ -40,6 +41,27 @@ test('scheduling areas require authentication and verified email', function () {
     $this->actingAs(User::factory()->unverified()->create())
         ->get(route('agenda.appointments'))
         ->assertRedirect(route('verification.notice'));
+});
+
+test('the seeder creates the support administrator without replacing an existing password', function () {
+    $this->seed(AdministratorSeeder::class);
+
+    $user = User::query()->where('email', 'soporte@amadavida.com')->sole();
+    expect($user->name)->toBe('Soporte Amada Vida');
+    expect($user->role)->toBe(UserRole::Administrator);
+    expect($user->hasVerifiedEmail())->toBeFalse();
+
+    $hash = $user->password;
+    $this->seed(AdministratorSeeder::class);
+    expect($user->refresh()->password)->toBe($hash);
+});
+
+test('the seeder refuses to promote a non-administrator with the support email', function () {
+    $existing = User::factory()->create(['email' => 'SOPORTE@AMADAVIDA.COM']);
+
+    expect(fn () => $this->seed(AdministratorSeeder::class))
+        ->toThrow(RuntimeException::class);
+    expect($existing->refresh()->role)->toBe(UserRole::Applicant);
 });
 
 test('staff accounts have a server-assigned role and receive an invitation', function () {
