@@ -50,7 +50,7 @@ La página pública reúne la información que potenciales pacientes necesitan p
 | Entrega | Incluye | Límites |
 | --- | --- | --- |
 | Página pública | Presentación de servicios, equipo, primera consulta y canales de contacto. Botón provisional «Agendar cita» deshabilitado. [Piloto de Cloudflare](https://amadavida.pages.dev/). | La página no registra citas ni solicita datos clínicos. Contenidos y retratos sujetos a aprobación de Amada Vida. |
-| Agendamiento interno | Disponibilidad por profesional, solicitudes y confirmación de citas después de verificar el pago previo. | Las reglas de apartados, vencimientos, cancelaciones y avisos se acuerdan antes de implementar. |
+| Agendamiento interno | Disponibilidad por profesional, solicitudes y confirmación de citas después de verificar el pago previo. | El horario se aparta por 12 horas mientras el pago esté pendiente. Quedan por validar los avisos y la interpretación del límite de 24 horas. |
 | Módulos posteriores | Historias clínicas y notas de evolución, actividades, consentimientos informados, paquetes y gestión financiera. | El detalle, la prioridad y los permisos de cada módulo quedan por validar. |
 
 Amada Vida está dispuesta a contratar alojamiento y dominio. El alojamiento definitivo debe admitir la landing y el sistema web.
@@ -61,8 +61,8 @@ Amada Vida está dispuesta a contratar alojamiento y dominio. El alojamiento def
 | --- | --- | --- |
 | ACT-01 | Visitante o potencial paciente | Consulta la página pública y, en la siguiente entrega, solicita una cita. |
 | ACT-02 | Paciente o representante autorizado | Consulta actividades y registra aceptaciones según el flujo aprobado. |
-| ACT-03 | Profesional tratante | Participa en la coordinación de horarios y registra la atención clínica en los expedientes autorizados. |
-| ACT-04 | Personal administrativo autorizado | Coordina solicitudes y citas. Queda por determinar quién verifica pagos y administra cobros. |
+| ACT-03 | Profesional tratante | Administra las horas disponibles de su propio calendario y registra la atención clínica en los expedientes autorizados. |
+| ACT-04 | Asistente de Amada Vida | Registra transferencias con sus comprobantes y verifica los pagos manuales. El sistema confirma los pagos por PayPal cuando valida la captura completada. |
 | ACT-05 | Representante de Amada Vida | Valida contenidos, alcance y resultados. Queda por confirmar quién aprueba formalmente. |
 | ACT-06 | Equipo CENESTUR | Analiza, implementa y verifica las entregas. Ver [equipo y roles](equipo-y-roles.md). |
 
@@ -96,9 +96,9 @@ Revisar los insumos y la redacción con Janeth en la [issue #7](https://github.c
 | --- | --- | --- | --- | --- | --- |
 | RF-001 | Registrar historias clínicas y notas fechadas por sesión. | NEC-03 | ACT-03 | Alta | CA-005 |
 | RF-002 | Mostrar a cada paciente las actividades asignadas. | NEC-04 | ACT-02 | Media | CA-006 |
-| RF-003 | Permitir firmar y entregar por la plataforma el consentimiento informado correspondiente. La persona adulta firma su formulario y los padres firman el formulario infantojuvenil. | NEC-05 | ACT-02, ACT-03 | Alta | CA-007, CA-014 |
+| RF-003 | Permitir entregar por la plataforma el consentimiento informado en PDF con firma electrónica o el escaneo del documento firmado físicamente. La persona adulta firma su formulario y los padres firman el formulario infantojuvenil. | NEC-05 | ACT-02, ACT-03 | Alta | CA-007, CA-014 |
 | RF-005 | Emitir recordatorios de paquetes para el evento definido. | NEC-07 | ACT-04 | Media | CA-009 |
-| RF-006 | Gestionar la disponibilidad y las solicitudes con pago previo en el calendario del sistema. | NEC-02 | ACT-01, ACT-03, ACT-04 | Alta | CA-003, CA-004 |
+| RF-006 | Gestionar la disponibilidad por profesional y aceptar solicitudes con al menos 48 horas de anticipación. Permitir al solicitante y a la asistente registrar transferencias con banco, fecha, número de voucher y comprobante en JPG, JPEG, WebP, PNG, BMP o PDF de hasta 5 MB por archivo. Apartar el horario durante 12 horas y liberarlo al vencimiento si el pago sigue sin confirmarse. Confirmar tras verificar el pago manual o la captura completada de PayPal. | NEC-02 | ACT-01, ACT-03, ACT-04 | Alta | CA-003, CA-004, CA-015, CA-016 |
 | RF-007 | Registrar cobros vinculados con citas o paquetes. Los reportes y otros movimientos quedan por definir. | NEC-08 | ACT-04 | Alta | CA-010 |
 | RF-008 | Presentar contenidos y contactos aprobados en la página pública. | NEC-01 | ACT-01 | Alta | CA-001 |
 | RF-009 | Mostrar un botón provisional de citas deshabilitado. | NEC-01 | ACT-01 | Alta | CA-002 |
@@ -118,7 +118,8 @@ Revisar los insumos y la redacción con Janeth en la [issue #7](https://github.c
 | HU-001 | Como visitante, quiero consultar los servicios desde mi dispositivo para decidir cómo contactar al equipo. | RF-008, RNF-001, RNF-002. Issues [#1](https://github.com/amadavidacenestur/amadavida/issues/1) y [#2](https://github.com/amadavidacenestur/amadavida/issues/2). |
 | HU-002 | Como visitante, quiero conocer la disponibilidad del agendamiento para saber qué acciones puedo realizar. | RF-009. Issue [#3](https://github.com/amadavidacenestur/amadavida/issues/3). |
 | HU-003 | Como potencial paciente, quiero solicitar un horario disponible para coordinar mi cita. | RF-006 |
-| HU-004 | Como personal autorizado, quiero verificar el pago antes de confirmar la cita para aplicar la regla acordada. | RF-006 |
+| HU-004 | Como asistente, quiero registrar y verificar transferencias con su comprobante para que la cita se confirme al cumplir el pago previo. | RF-006 |
+| HU-009 | Como solicitante de una cita, quiero registrar los datos de mi transferencia y adjuntar el comprobante para que la asistente pueda verificar el pago. | RF-006 |
 | HU-005 | Como profesional tratante, quiero registrar y consultar las notas de mis pacientes autorizados para seguir su evolución. | RF-001, RNF-003 |
 | HU-006 | Como paciente, quiero consultar las actividades asignadas para darles seguimiento entre sesiones. | RF-002 |
 | HU-007 | Como paciente adulto o padre o madre de un paciente infantojuvenil, quiero firmar y entregar el consentimiento aplicable por la plataforma para formalizar el inicio de la atención. | RF-003 |
@@ -132,26 +133,28 @@ Los escenarios del sistema web son propuestas para validar con Amada Vida. Las p
 | --- | --- | --- | --- | --- |
 | CA-001 | HU-001 | Una persona sin cuenta | Abre la página | Consulta los contenidos aprobados y puede abrir los canales de contacto. |
 | CA-002 | HU-002 | Una persona visita la landing | Encuentra «Agendar cita» | Ve el aviso de disponibilidad futura y el botón no abre un formulario ni crea una reserva. |
-| CA-003 | HU-003 | Existen horarios disponibles y bloqueados | La persona abre el calendario | Puede solicitar únicamente horarios habilitados. |
-| CA-004 | HU-004 | Una solicitud está pendiente | El personal verifica el pago | Puede confirmar la cita. Un pago sin verificar permanece pendiente y un mismo horario no admite dos citas confirmadas para la misma profesional. |
+| CA-003 | HU-003 | Existen horarios disponibles y bloqueados | La persona abre el calendario | Puede solicitar únicamente horarios habilitados con al menos 48 horas de anticipación. |
+| CA-004 | HU-004 | Una solicitud está pendiente | La asistente verifica el pago manual o el sistema valida la captura completada de PayPal | La cita puede confirmarse. Un pago sin verificar queda pendiente y un horario no admite dos citas confirmadas para la misma profesional. |
 | CA-005 | HU-005 | Una profesional puede editar el expediente | Registra una sesión posterior | Queda una nota separada con fecha y descripción. |
 | CA-006 | HU-006 | Un paciente tiene una actividad asignada | Ingresa a su espacio | Ve la actividad que tiene autorizada. |
-| CA-007 | HU-007 | Una persona adulta tiene el formulario de adultos | Lo firma y lo entrega por la plataforma | El documento firmado queda asociado al paciente y se conserva la identidad de quien firmó, la versión y la fecha de entrega. |
+| CA-007 | HU-007 | Una persona adulta tiene el formulario de adultos | Entrega por la plataforma el PDF con firma electrónica o el PDF escaneado con firma física | El documento firmado queda asociado al paciente y se conserva la identidad de quien firmó, la versión y la fecha de entrega. |
 | CA-009 | HU-008 | Un paquete cumple la regla acordada | Ocurre el evento configurado | Se genera un aviso para el destinatario y canal acordados. |
 | CA-010 | HU-008 | Existe un pago verificado | Se registra el cobro | Se asocia con la cita o el paquete correspondiente. |
 | CA-011 | HU-001 | Una pantalla de 360 o 1280 píxeles | La persona navega con teclado | No hay desbordamiento horizontal y el foco es visible. |
 | CA-012 | HU-001 | La página está desplegada | Se abre su URL pública | Carga mediante HTTPS válido. |
 | CA-013 | HU-005 | Dos profesionales tienen permisos distintos | Intentan abrir el mismo expediente | Solo accede la profesional autorizada. |
-| CA-014 | HU-007 | Un paciente infantojuvenil tiene el formulario correspondiente | Sus padres lo firman y se entrega por la plataforma | El documento firmado queda asociado al menor y se registra quién firmó, la versión y la fecha de entrega. |
+| CA-014 | HU-007 | Un paciente infantojuvenil tiene el formulario correspondiente | Sus padres lo firman electrónicamente o de forma física y se entrega por la plataforma el PDF correspondiente, escaneado si la firma fue física | El documento firmado queda asociado al menor y se registra quién firmó, la versión y la fecha de entrega. |
+| CA-015 | HU-009, HU-004 | Existe una solicitud con pago por transferencia | El solicitante o la asistente registra el banco, la fecha y el número de voucher y adjunta un comprobante en JPG, JPEG, WebP, PNG, BMP o PDF de hasta 5 MB | El pago queda asociado a la solicitud y permanece pendiente hasta que la asistente verifique la transferencia. Si el formato no está admitido o el archivo excede 5 MB, el sistema indica el motivo del rechazo. |
+| CA-016 | HU-003, HU-004 | Una solicitud apartó un horario al registrarse | Transcurren 12 horas sin un pago confirmado | La solicitud vence y el horario se libera automáticamente. Si se confirmó el pago antes del vencimiento, la cita sigue confirmada y el horario ocupado. |
 
 
 ## 15. Procesos futuros TO BE
 
 **Landing.** La persona abre la página, consulta servicios y perfiles y elige un canal de contacto. El botón provisional de citas queda visible y deshabilitado.
 
-**Agendamiento, flujo preliminar.** El personal publica la disponibilidad. La persona elige un horario y envía una solicitud con los datos mínimos de contacto. El sistema la deja pendiente hasta que el personal verifique el pago. Una vez verificado, el personal confirma la cita y comunica sus detalles. Queda por acordar si la solicitud aparta el horario y durante cuánto tiempo, cómo se gestiona un pago tardío y qué reglas se aplican al cancelar o reprogramar.
+**Agendamiento.** Cada profesional publica sus horas disponibles. La persona solicita una cita con al menos 48 horas de anticipación y selecciona el medio de pago. La solicitud aparta el horario por 12 horas. Si al vencimiento el pago no está confirmado, el sistema libera el horario. Para una transferencia, la persona solicitante o la asistente registra el banco, la fecha y el número de voucher y adjunta un comprobante en un formato admitido de hasta 5 MB. La asistente verifica la transferencia. El sistema confirma automáticamente los pagos por PayPal al validar la captura completada. Los detalles de los cambios de cita y las preguntas de validación están en la [guía de agendamiento](agendamiento.md).
 
-**Consentimiento informado.** La plataforma ofrece el formulario correspondiente con las políticas de atención incluidas. La persona adulta firma su propio formulario y los padres firman el infantojuvenil. El documento firmado se entrega por la plataforma. Queda pendiente definir el mecanismo de firma y cuándo se solicitará una nueva aceptación.
+**Consentimiento informado.** La plataforma ofrece el formulario correspondiente con las políticas de atención incluidas. La persona adulta firma su propio formulario y los padres firman el infantojuvenil. Se entrega por la plataforma un PDF con firma electrónica o el PDF escaneado del documento firmado físicamente. Queda pendiente definir cuándo se solicitará una nueva aceptación.
 
 ## 16. Priorización MoSCoW
 
@@ -164,23 +167,56 @@ Revisar la trazabilidad, los responsables de implementación y la priorización 
 
 ## 17. Restricciones supuestos y dependencias
 
-Registrar la condición, su impacto y la persona que la gestionará. La aprobación de contenidos y la contratación del dominio y alojamiento condicionan la publicación.
+| Código | Tipo | Condición | Impacto si no se cumple | Responsable de gestionarla |
+| --- | --- | --- | --- | --- |
+| RES-01 | Restricción | El alcance es web. La landing y el sistema deben poder operar en el mismo alojamiento de producción. | Un plan que solo admita archivos estáticos no cubrirá el sistema completo. | Bryan Quishpe y Mauricio Pumalpa |
+| RES-02 | Restricción | El piloto de la landing contiene información pública. Las pruebas usan datos ficticios. Los expedientes y consentimientos requieren acceso autorizado. | La entrega clínica no podrá operar hasta verificar el acceso por rol y relación con el paciente. | Bryan Quishpe y Jaime Alquinga |
+| SUP-01 | Supuesto | Amada Vida podrá validar contenidos y reglas de atención con las personas que ejecutan cada proceso. | Si no hay representación de quienes coordinan citas y pagos, los escenarios del calendario seguirán incompletos. | Mauricio Pumalpa y Janeth Vargas |
+| DEP-01 | Dependencia | Amada Vida debe aprobar la landing y confirmar el dominio y el alojamiento. | El sitio seguirá en revisión en el piloto. | Marcela Umaginga y Mauricio Pumalpa |
+| DEP-02 | Dependencia | La próxima entrega requiere confirmar los casos de pago tardío tras el apartado de 12 horas, las notificaciones y la interpretación del límite de 24 horas. | El alcance y la aceptación del agendamiento seguirán abiertos. | Janeth Vargas y Mauricio Pumalpa |
+| DEP-03 | Dependencia | Para los consentimientos queda por acordar cuándo se pide una nueva aceptación. | Esta decisión afecta el flujo de actualización de consentimientos. | Janeth Vargas y Mauricio Pumalpa |
 
 ## 18. Riesgos iniciales
 
-Registrar probabilidad, impacto, mitigación y responsable. Evaluar el riesgo de retrasos en aprobación de textos y entrega de recursos.
+La probabilidad y el impacto son valoraciones iniciales del equipo.
+
+| Código | Riesgo | Probabilidad | Impacto | Respuesta y evidencia esperada | Responsable |
+| --- | --- | --- | --- | --- | --- |
+| R-01 | Demora en la aprobación de textos, perfiles o retratos. | Media | Media | Revisar el piloto con Amada Vida y registrar los contenidos aprobados y las correcciones. | Marcela Umaginga |
+| R-02 | El flujo de citas y pagos admite interpretaciones distintas. | Alta | Alta | Recorrer con Amada Vida casos de pago pendiente, retrasos, reprogramación y cancelación. Registrar las reglas acordadas. | Janeth Vargas |
+| R-03 | Dos solicitudes coincidentes terminan en citas confirmadas para la misma profesional y horario. | Media | Alta | Incluir el escenario de solicitudes simultáneas en la aceptación y verificar que se confirme como máximo una cita. | Jaime Alquinga |
+| R-04 | El alojamiento elegido no cubre el futuro sistema web. | Media | Alta | Revisar ejecución del backend, almacenamiento privado y restauración de respaldos antes de elegir el plan de producción. | Bryan Quishpe |
+| R-05 | Se exponen datos clínicos al preparar pruebas o documentación. | Media | Alta | Usar datos ficticios y guardar los originales clínicos y las evidencias firmadas en el espacio privado. Verificar permisos con casos de acceso permitido y denegado. | Jaime Alquinga y Mauricio Pumalpa |
+| R-06 | Se acumulan tareas en revisión y se retrasan las entregas. | Media | Media | Revisar el tablero, identificar el bloqueo y acordar el responsable y la acción siguiente antes de iniciar más tareas dependientes. | Bryan Velastegui |
 
 ## 19. Metodología propuesta
 
-El equipo acordó utilizar Kanban para gestionar el trabajo. Las tareas de gestión e implementación se representan mediante issues y se siguen en el tablero de GitHub desde el backlog hasta su finalización.
+El equipo acordó usar **Kanban**. Las tareas de gestión y desarrollo se registran como issues y se siguen en GitHub Projects mediante los estados Backlog, Ready, In progress, In review y Done.
+
+| Aspecto evaluado | Situación del proyecto |
+| --- | --- |
+| Estabilidad del alcance | La landing tiene alcance definido. El calendario, los pagos y los módulos clínicos se detallan por etapas. |
+| Participación de Amada Vida | El piloto permite revisar la página pública. La frecuencia de validación de los flujos internos queda por acordar. |
+| Entregas parciales | La landing puede revisarse de forma independiente. El calendario interno es el siguiente incremento. |
+| Validación formal | Los datos clínicos y los consentimientos exigen escenarios de acceso, evidencia de revisión y pruebas con datos ficticios. |
+| Plazo y recursos | Hay una entrega académica indicada en la portada. El dominio, el alojamiento y el calendario de incrementos requieren coordinación con Amada Vida. |
+| Aplicación por el equipo | Los roles y el flujo de issues, ramas, PR y revisión ya están documentados. El equipo utiliza el tablero para seguir el trabajo. |
 
 ## 20. Justificación de la metodología
 
-Kanban permite dar seguimiento a la landing y al levantamiento de requerimientos en paralelo, hacer visibles los bloqueos y revisar cada entrega cuando esté lista. El Scrum Master facilita el flujo, y el líder coordina las revisiones con la clienta y la instructora. Queda por documentar la evaluación solicitada en la plantilla y acordar la frecuencia de revisión con la clienta.
+Kanban permite avanzar la validación de la landing y el análisis de citas en paralelo, mientras se hacen visibles las dependencias. Cada issue tiene una persona responsable y criterios de aceptación. Una tarea pasa a Ready cuando dispone del alcance y las dependencias necesarias, y a In review cuando hay un entregable que se puede revisar. La revisión y la fusión siguen el [flujo del equipo](flujo-de-trabajo.md).
+
+Bryan Velastegui facilita el flujo y la identificación de bloqueos. Mauricio coordina prioridades, revisiones y acuerdos con la clienta y la instructora. Cuando una tarea depende de una decisión de Amada Vida, el equipo registra el pendiente y continúa con la parte que ya puede validar. La frecuencia de revisión con la clienta y los límites de trabajo simultáneo se acordarán con el equipo.
 
 ## 21. Entregables y resultados
 
-Registrar por entregable la fecha, el responsable y el criterio de recepción. Los primeros resultados previstos son el levantamiento validado y la landing publicada.
+| Código | Entregable | Hito previsto | Responsable de coordinación | Criterio de recepción |
+| --- | --- | --- | --- | --- |
+| ENT-01 | Levantamiento de requerimientos y propuesta inicial | Entrega académica indicada en la portada. La fecha de aprobación de Amada Vida se acuerda por separado. | Mauricio Pumalpa con Janeth Vargas | Los 23 apartados se consolidan y se registra la versión revisada y el resultado de la validación. Issues [#7](https://github.com/amadavidacenestur/amadavida/issues/7), [#9](https://github.com/amadavidacenestur/amadavida/issues/9), [#10](https://github.com/amadavidacenestur/amadavida/issues/10) y [#11](https://github.com/amadavidacenestur/amadavida/issues/11). |
+| ENT-02 | Landing pública en piloto y publicación en dominio definitivo | Piloto disponible. Publicación definitiva después de aprobar el contenido y contratar alojamiento y dominio. | Marcela Umaginga y Bryan Quishpe | Amada Vida aprueba los contenidos y retratos. La página y los enlaces se verifican en celular y computadora. El botón provisional permanece deshabilitado. Issue [#4](https://github.com/amadavidacenestur/amadavida/issues/4). |
+| ENT-03 | Calendario interno y flujo web de citas con pago previo | Fecha por acordar tras validar las reglas de agenda y el alojamiento. | Mauricio Pumalpa. El responsable de implementación se asignará al planificar el incremento. | Se demuestra con datos ficticios la configuración de horarios, la solicitud, la verificación del pago y la confirmación sin duplicar citas. Cancelación y reprogramación se verifican conforme a las reglas que apruebe Amada Vida. |
+
+ENT-03 cubre la coordinación de citas. El detalle de historias clínicas, actividades, consentimientos, recordatorios de paquetes y gestión financiera general se planificará para sus respectivas entregas.
 
 ## 22. Observaciones del cliente
 

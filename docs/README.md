@@ -7,4 +7,5 @@ Proyecto de campo de Implementación de Software de la carrera de Desarrollo de 
 - [Base técnica de la landing y despliegue](base-tecnica-web.md)
 - [Registro de cambios del proyecto](../CHANGELOG.md)
 - [Levantamiento de requerimientos y propuesta inicial](levantamiento.md)
+- [Agendamiento de citas y guía de validación](agendamiento.md)
 - [Tablero Gestión del proyecto](https://github.com/users/amadavidacenestur/projects/1)
