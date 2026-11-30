@@ -20,3 +20,4 @@
 - Se documenta la entrega de consentimientos en PDF con firma electrónica o firma física escaneada.
 - Se define el apartado de citas durante 12 horas y la liberación del horario al vencer sin pago confirmado.
 - Se define Laravel con Vue, Inertia y shadcn-vue como base del sistema web y del calendario interno.
+- Se inicializa la plataforma web de Amada Vida en apps/platform con el starter oficial de Laravel para Vue.
