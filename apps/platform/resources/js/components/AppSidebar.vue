@@ -21,7 +21,7 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
-import { appointments, availability, payments } from '@/routes/agenda';
+import { appointments, calendar, payments } from '@/routes/agenda';
 import { create as createStaff } from '@/routes/staff';
 import type { NavItem, User } from '@/types';
 
@@ -29,8 +29,8 @@ const page = usePage();
 const agendaNavItems: Partial<Record<User['role'], NavItem>> = {
     applicant: { title: 'Mis citas', href: appointments(), icon: Calendar },
     professional: {
-        title: 'Mi disponibilidad',
-        href: availability(),
+        title: 'Agenda',
+        href: calendar(),
         icon: CalendarDays,
     },
     assistant: {

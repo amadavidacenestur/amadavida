@@ -25,3 +25,11 @@
 - Se habilita la creación de cuentas según el rol y la activación por correo de bienvenida (issue #17).
 - Se inicializa la cuenta de administración de Soporte Amada Vida mediante un seeder (issue #17).
 - Se aplica a la plataforma el tema único de Amada Vida mediante tokens de shadcn-vue y se retira el modo oscuro.
+- Cada profesional puede configurar su duración de sesión y sus franjas semanales de atención en la hora de Quito (issue #18).
+- Se añaden vigencia, anticipación máxima, excepciones por fecha, pausas y límite diario a la configuración de disponibilidad (issue #18).
+- Se incorpora una vista mensual de las sesiones que admite la configuración de disponibilidad, con detalle de horarios por fecha (issue #18).
+- Se incorpora Agenda como acceso al calendario profesional y se ubica la disponibilidad en su configuración, con navegación desde el encabezado (issue #18).
+- El detalle diario de la agenda se presenta en una lista y la vista previa de configuración indica con puntos cuántos turnos admite cada día (issue #18).
+- Las franjas semanales y las excepciones permiten seleccionar horas en incrementos de 15 minutos (issue #18).
+- La agenda muestra la ventana de reserva y distingue los días con turnos disponibles de las excepciones por fecha (issue #18).
+- Se distingue el calendario operativo de la vista previa de reservas de clientes y se documenta el registro interno de citas por profesionales y asistentes (issues #18 y #19).

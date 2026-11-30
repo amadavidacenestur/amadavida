@@ -8,6 +8,8 @@ import type { BreadcrumbItem } from '@/types';
 
 type Props = {
     breadcrumbs?: BreadcrumbItem[];
+    settingsLink?: BreadcrumbItem | null;
+    headerDescription?: string;
 };
 
 withDefaults(defineProps<Props>(), {
@@ -19,7 +21,11 @@ withDefaults(defineProps<Props>(), {
     <AppShell variant="sidebar">
         <AppSidebar />
         <AppContent variant="sidebar" class="min-w-0 overflow-x-clip">
-            <AppSidebarHeader :breadcrumbs="breadcrumbs" />
+            <AppSidebarHeader
+                :breadcrumbs="breadcrumbs"
+                :settings-link="settingsLink"
+                :header-description="headerDescription"
+            />
             <slot />
         </AppContent>
         <Toaster />

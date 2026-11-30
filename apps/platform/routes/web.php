@@ -2,6 +2,7 @@
 
 use App\Enums\UserRole;
 use App\Http\Controllers\AccountInvitationController;
+use App\Http\Controllers\AvailabilityController;
 use App\Http\Controllers\StaffAccountController;
 use App\Http\Middleware\RequireUserRole;
 use Illuminate\Support\Facades\Route;
@@ -23,9 +24,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware(RequireUserRole::class.':'.UserRole::Applicant->value)
         ->name('agenda.appointments');
 
-    Route::inertia('disponibilidad', 'AgendaArea', ['title' => 'Mi disponibilidad'])
+    Route::prefix('agenda')
         ->middleware(RequireUserRole::class.':'.UserRole::Professional->value)
-        ->name('agenda.availability');
+        ->group(function () {
+            Route::get('/', [AvailabilityController::class, 'calendar'])->name('agenda.calendar');
+            Route::get('disponibilidad', [AvailabilityController::class, 'index'])->name('agenda.availability');
+            Route::put('disponibilidad', [AvailabilityController::class, 'update'])->name('agenda.updateAvailability');
+        });
 
     Route::inertia('pagos', 'AgendaArea', ['title' => 'Verificación de pagos'])
         ->middleware(RequireUserRole::class.':'.UserRole::Assistant->value)

@@ -45,12 +45,14 @@ Las rutas muestran la sección correspondiente para verificar el acceso. El cale
 
 **Criterios de aceptación**
 
-- Puedo crear, consultar, modificar y retirar horas disponibles de mi calendario.
+- Puedo configurar una duración por sesión, habilitar días de atención y añadir, modificar o retirar varias franjas por día de la semana.
+- Cada franja admite al menos una sesión completa y la pantalla indica cuántas caben.
 - Las fechas y horas se presentan en la zona horaria de Quito.
 - El sistema rechaza rangos inválidos o superpuestos e impide que una profesional modifique la disponibilidad de otra.
+- Puedo limitar la vigencia y anticipación máxima, ajustar franjas por fecha y configurar pausas y un máximo diario. Las 48 horas, la vigencia y el máximo de anticipación y reservas aplican a clientes. El calendario operativo permite consultar cualquier fecha con independencia de la ventana de reserva.
 - Un horario con una cita apartada o confirmada se protege de cambios directos.
 
-**Revisión manual.** Usar dos cuentas de profesional y probar creación, modificación, retiro, cruce de horarios y acceso a un registro ajeno.
+**Revisión manual.** Usar dos cuentas de profesional. Con una, configurar 50 minutos y dos franjas el lunes (09:00–12:00 y 14:00–17:00). Verificar que aparecen seis sesiones posibles. Probar un cruce, retirar una franja y guardar. Con la segunda cuenta, comprobar que la primera configuración no aparece. La protección de citas apartadas o confirmadas se verifica al integrar la issue #19.
 
 ## 3. Solicitud y apartado temporal
 
@@ -60,7 +62,10 @@ Las rutas muestran la sección correspondiente para verificar el acceso. El cale
 
 **Criterios de aceptación**
 
-- Se pueden solicitar horarios con 48 horas exactas o más de anticipación.
+- Los clientes pueden solicitar horarios con 48 horas exactas o más de anticipación, dentro de la ventana de reserva.
+- Como profesional, quiero registrar sesiones con mis pacientes en mi agenda. Como asistente, quiero registrar citas de clientes en la agenda del profesional correspondiente.
+- El registro interno permite elegir cualquier fecha con independencia de la ventana de reserva de clientes. Debe validar cruces con citas existentes y reflejar el registro en el calendario operativo.
+- Cada profesional gestiona su agenda. La asistente selecciona al profesional y al cliente al registrar una cita.
 - La solicitud queda pendiente de pago, muestra su vencimiento y aparta el horario por 12 horas.
 - Otra solicitud no puede ocupar un horario apartado. Al vencer sin confirmación de pago, se libera si sigue siendo elegible para una nueva solicitud.
 - Dos solicitudes simultáneas no pueden obtener el mismo turno.
