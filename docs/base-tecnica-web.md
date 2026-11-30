@@ -31,10 +31,16 @@ Verificar desde un celular y una computadora que la página abre, muestra los co
 
 ## Alojamiento común para producción
 
-La landing y el sistema web se mantienen en el mismo repositorio. En producción deben poder funcionar en el mismo servicio de alojamiento, con publicaciones independientes cuando el proveedor lo permita. El stack del sistema sigue pendiente y debe elegirse junto con el alojamiento.
+La landing y el sistema web se mantienen en el mismo repositorio. En producción deben poder funcionar en el mismo servicio de alojamiento, con publicaciones independientes cuando el proveedor lo permita. El sistema web está inicializado en `apps/platform` con el starter oficial de Laravel para Vue. La base utiliza Laravel, Vue 3, Inertia y shadcn-vue con autenticación integrada.
 
-Confirmar que el proveedor puede servir la landing estática y ejecutar el backend elegido con HTTPS. Verificar también si el plan permite la base de datos, el almacenamiento privado, la restauración de respaldos y las tareas programadas que requiera el sistema. Cloudflare Pages usa Node para compilar la landing. Si se evalúa Cloudflare para el sistema, las funciones de servidor se ejecutan en Workers y hay que comprobar su compatibilidad con el backend propuesto.
+El starter incorpora inicio de sesión, registro, recuperación de contraseña y verificación de correo. Laravel Fortify permite configurar la autenticación de dos factores. El sistema debe definir la autorización por rol para pacientes, profesionales y asistentes.
+
+Confirmar que el alojamiento de producción pueda servir la landing estática y ejecutar Laravel con PHP, HTTPS y el directorio público configurado. El motor de base de datos y el plan se decidirán según el alojamiento. También deben contemplarse correo, almacenamiento privado, respaldos y tareas programadas. Cloudflare Pages se usa para el piloto estático de la landing.
+
+La plataforma utiliza un único tema claro. Los tokens semánticos de shadcn-vue se mantienen en `apps/platform/resources/css/app.css` y reproducen la paleta violeta y lila de la landing. El logotipo y DM Sans se sirven como archivos locales.
+
+- [Starter oficial de Laravel para Vue](https://laravel.com/starter-kits)
+- [Autenticación en los starter kits](https://laravel.com/docs/13.x/starter-kits)
 
 - [Versión Node.js 26.13.1 LTS](https://nodejs.org/en/blog/release/v26.13.1)
 - [Entorno de compilación de Cloudflare Pages](https://developers.cloudflare.com/pages/configuration/build-image/)
-- [Funciones de Cloudflare Pages](https://developers.cloudflare.com/pages/functions/)

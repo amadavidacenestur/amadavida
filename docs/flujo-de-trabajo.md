@@ -11,6 +11,14 @@ El equipo usa Kanban para gestionar las tareas de análisis, documentación y de
 
 El repositorio es público. Los materiales originales del cliente, las evidencias con datos personales y los documentos firmados se conservan en el espacio privado del equipo. En GitHub se registra el resultado de la revisión sin adjuntar esos materiales.
 
+## Código y textos de la interfaz
+
+Escribir en inglés el código, los nombres de archivos y los identificadores internos. Los textos visibles para el usuario final se escriben en español.
+
+## Verificación de la plataforma
+
+Después de cada cambio, ejecutar `composer ci:check` desde `apps/platform`. El script comprueba el frontend, los tipos de Vue, el formato de PHP y las pruebas de Laravel. Corregir los fallos y repetir el chequeo completo antes de confirmar los cambios o pasar a revisión.
+
 ## Commits
 
 Cada commit debe ser semántico, atómico y escrito en español. Usar el formato `tipo(ámbito opcional): descripción`. El tipo se expresa con los prefijos convencionales `feat`, `fix`, `docs`, `refactor`, `test` o `chore`. El resumen y el cuerpo, cuando corresponda, se escriben en español.
