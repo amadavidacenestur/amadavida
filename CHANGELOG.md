@@ -18,3 +18,4 @@
 - Se detallan las reglas del calendario, el pago manual y por PayPal, y la anticipación de citas y cambios para la validación con Amada Vida.
 - Se define el registro de transferencias con comprobantes en JPG, JPEG, WebP, PNG, BMP o PDF de hasta 5 MB para la persona solicitante y la asistente.
 - Se documenta la entrega de consentimientos en PDF con firma electrónica o firma física escaneada.
+- Se define el apartado de citas durante 12 horas y la liberación del horario al vencer sin pago confirmado.

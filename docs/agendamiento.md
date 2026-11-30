@@ -13,15 +13,16 @@ Guía de validación con la clienta para el siguiente incremento del sistema web
 | AG-05 | Las cancelaciones y reprogramaciones tienen un límite de **24 horas**. Para la reunión se propone interpretar que se permiten hasta 24 horas antes de la cita, inclusive. Esta interpretación queda pendiente de confirmación. |
 | AG-06 | No se puede confirmar más de una cita para la misma profesional en horarios que se superpongan. |
 | AG-07 | Para registrar una transferencia se requiere indicar el banco, la fecha de la transferencia y el número de voucher, y adjuntar el comprobante en JPG, JPEG, WebP, PNG, BMP (bitmap) o PDF, con un tamaño máximo de 5 MB por archivo. La persona solicitante y la asistente pueden registrar esos mismos datos y adjuntar el archivo. El registro queda asociado a la solicitud de cita. |
+| AG-08 | Al registrar una solicitud, el sistema aparta el horario durante 12 horas. Si al vencer el plazo el pago sigue sin confirmarse, la solicitud vence y el horario se libera automáticamente. El horario liberado se ofrece a nuevas solicitudes si aún cumple el mínimo de 48 horas. |
 
 [Estados de confirmación de pago de PayPal](https://developer.paypal.com/platforms/checkout/apm/reference/subscribe-to-webhooks)
 
 ## Flujo para revisar con la clienta
 
 1. La profesional añade o actualiza sus horas disponibles en su calendario. El sistema muestra solo los horarios que cumplan la regla de 48 horas.
-2. La persona elige un horario, proporciona los datos de contacto necesarios y selecciona el medio de pago. El sistema identifica la solicitud y su estado.
+2. La persona elige un horario, proporciona los datos de contacto necesarios y selecciona el medio de pago. El sistema registra la solicitud como pendiente, indica el vencimiento y aparta el horario por 12 horas.
 3. Para una transferencia, la persona solicitante o la asistente registra el banco, la fecha y el número de voucher y adjunta el comprobante en uno de los formatos permitidos y dentro del límite de 5 MB. Adjuntar el archivo deja el pago pendiente de verificación. La asistente verifica la transferencia y registra el resultado. Para PayPal, la confirmación es automática cuando el proveedor comunica una captura completada y el sistema la valida.
-4. El sistema confirma la cita si el horario sigue asignable y comunica el resultado por el canal acordado. Si llega un pago cuando el horario ya no puede confirmarse, el personal atiende el caso según la regla que se apruebe.
+4. Si el pago se confirma mientras el apartado está vigente, el sistema confirma la cita y comunica el resultado. Al cumplirse las 12 horas sin confirmación de pago, vence la solicitud y se libera el horario. Un pago tardío queda para revisión según la política que se apruebe.
 5. Si la persona solicita cancelar o reprogramar, se aplica el límite acordado. La reprogramación requiere un horario disponible y se debe definir si también aplica el mínimo de 48 horas respecto del nuevo horario.
 
 ## Escenarios para la sesión de validación
@@ -35,6 +36,9 @@ Guía de validación con la clienta para el siguiente incremento del sistema web
 | Formatos y tamaño válidos | Adjuntar un comprobante válido en cada formato admitido, incluido un archivo de exactamente 5 MB. | El sistema acepta JPG, JPEG, WebP, PNG, BMP y PDF de hasta 5 MB y mantiene la cita pendiente de verificación. |
 | Datos o archivo inválidos | Omitir un dato requerido, adjuntar un archivo en un formato distinto de los admitidos o adjuntar uno de más de 5 MB. | El sistema indica qué debe corregirse y la cita sigue pendiente. |
 | PayPal | Simular un pago pendiente y luego una captura completada para la misma solicitud. | Solo la captura completada y validada confirma la cita. Si llega dos veces, se conserva una sola confirmación. |
+| Apartado vigente | Consultar el mismo horario desde otra solicitud antes de que transcurran 12 horas. | El horario permanece apartado mientras el pago está pendiente. |
+| Vencimiento sin pago | Dejar pasar 12 horas sin que se confirme el pago. | La solicitud vence y el horario se libera. Puede ofrecerse de nuevo si cumple el mínimo de 48 horas. |
+| Confirmación dentro del plazo | Confirmar el pago antes del vencimiento. | La cita queda confirmada y el horario permanece ocupado al cumplirse las 12 horas. |
 | Horarios simultáneos | Intentar confirmar dos citas superpuestas para la misma profesional. | Como máximo una se confirma. |
 | Cancelación y reprogramación | Probar a 24 h exactas y a 23 h 59 min antes de la cita. | Con la interpretación propuesta, a 24 h se admite el cambio y a 23 h 59 min se aplica la regla de cambios tardíos que apruebe la clienta. |
 
@@ -43,7 +47,7 @@ Guía de validación con la clienta para el siguiente incremento del sistema web
 | Tema | Pregunta | Acuerdo |
 | --- | --- | --- |
 | Límite de cambios | ¿El último momento para cancelar o reprogramar es 24 horas antes, incluido ese instante? ¿Qué pasa después y cómo se aplica la política incluida en los consentimientos? | |
-| Apartado | ¿Una solicitud pendiente aparta el horario? Si lo aparta, ¿cuánto dura y cómo se libera? | |
+| Vencimiento | ¿Cómo se notificará el vencimiento y qué tratamiento recibe un comprobante o pago que se confirma después de que se liberó el horario? | |
 | Reprogramación | ¿También se exige una anticipación mínima de 48 horas para el nuevo horario? ¿Se conserva el pago? | |
 | Pagos manuales | ¿Qué debe comprobar la asistente y qué se hace ante un pago tardío o duplicado? | |
 | Pago por PayPal | ¿Qué cuenta comercial se usará y cómo se resuelven pagos pendientes, vencidos o sin horario asignable? | |

@@ -50,7 +50,7 @@ La página pública reúne la información que potenciales pacientes necesitan p
 | Entrega | Incluye | Límites |
 | --- | --- | --- |
 | Página pública | Presentación de servicios, equipo, primera consulta y canales de contacto. Botón provisional «Agendar cita» deshabilitado. [Piloto de Cloudflare](https://amadavida.pages.dev/). | La página no registra citas ni solicita datos clínicos. Contenidos y retratos sujetos a aprobación de Amada Vida. |
-| Agendamiento interno | Disponibilidad por profesional, solicitudes y confirmación de citas después de verificar el pago previo. | Las reglas de apartados, vencimientos, avisos y la interpretación del límite de 24 horas se confirman antes de implementar. |
+| Agendamiento interno | Disponibilidad por profesional, solicitudes y confirmación de citas después de verificar el pago previo. | El horario se aparta por 12 horas mientras el pago esté pendiente. Quedan por validar los avisos y la interpretación del límite de 24 horas. |
 | Módulos posteriores | Historias clínicas y notas de evolución, actividades, consentimientos informados, paquetes y gestión financiera. | El detalle, la prioridad y los permisos de cada módulo quedan por validar. |
 
 Amada Vida está dispuesta a contratar alojamiento y dominio. El alojamiento definitivo debe admitir la landing y el sistema web.
@@ -98,7 +98,7 @@ Revisar los insumos y la redacción con Janeth en la [issue #7](https://github.c
 | RF-002 | Mostrar a cada paciente las actividades asignadas. | NEC-04 | ACT-02 | Media | CA-006 |
 | RF-003 | Permitir entregar por la plataforma el consentimiento informado en PDF con firma electrónica o el escaneo del documento firmado físicamente. La persona adulta firma su formulario y los padres firman el formulario infantojuvenil. | NEC-05 | ACT-02, ACT-03 | Alta | CA-007, CA-014 |
 | RF-005 | Emitir recordatorios de paquetes para el evento definido. | NEC-07 | ACT-04 | Media | CA-009 |
-| RF-006 | Gestionar la disponibilidad por profesional y aceptar solicitudes con al menos 48 horas de anticipación. Permitir al solicitante y a la asistente registrar transferencias con banco, fecha, número de voucher y comprobante en JPG, JPEG, WebP, PNG, BMP o PDF de hasta 5 MB por archivo. Confirmar tras verificar el pago manual o la captura completada de PayPal. | NEC-02 | ACT-01, ACT-03, ACT-04 | Alta | CA-003, CA-004, CA-015 |
+| RF-006 | Gestionar la disponibilidad por profesional y aceptar solicitudes con al menos 48 horas de anticipación. Permitir al solicitante y a la asistente registrar transferencias con banco, fecha, número de voucher y comprobante en JPG, JPEG, WebP, PNG, BMP o PDF de hasta 5 MB por archivo. Apartar el horario durante 12 horas y liberarlo al vencimiento si el pago sigue sin confirmarse. Confirmar tras verificar el pago manual o la captura completada de PayPal. | NEC-02 | ACT-01, ACT-03, ACT-04 | Alta | CA-003, CA-004, CA-015, CA-016 |
 | RF-007 | Registrar cobros vinculados con citas o paquetes. Los reportes y otros movimientos quedan por definir. | NEC-08 | ACT-04 | Alta | CA-010 |
 | RF-008 | Presentar contenidos y contactos aprobados en la página pública. | NEC-01 | ACT-01 | Alta | CA-001 |
 | RF-009 | Mostrar un botón provisional de citas deshabilitado. | NEC-01 | ACT-01 | Alta | CA-002 |
@@ -145,13 +145,14 @@ Los escenarios del sistema web son propuestas para validar con Amada Vida. Las p
 | CA-013 | HU-005 | Dos profesionales tienen permisos distintos | Intentan abrir el mismo expediente | Solo accede la profesional autorizada. |
 | CA-014 | HU-007 | Un paciente infantojuvenil tiene el formulario correspondiente | Sus padres lo firman electrónicamente o de forma física y se entrega por la plataforma el PDF correspondiente, escaneado si la firma fue física | El documento firmado queda asociado al menor y se registra quién firmó, la versión y la fecha de entrega. |
 | CA-015 | HU-009, HU-004 | Existe una solicitud con pago por transferencia | El solicitante o la asistente registra el banco, la fecha y el número de voucher y adjunta un comprobante en JPG, JPEG, WebP, PNG, BMP o PDF de hasta 5 MB | El pago queda asociado a la solicitud y permanece pendiente hasta que la asistente verifique la transferencia. Si el formato no está admitido o el archivo excede 5 MB, el sistema indica el motivo del rechazo. |
+| CA-016 | HU-003, HU-004 | Una solicitud apartó un horario al registrarse | Transcurren 12 horas sin un pago confirmado | La solicitud vence y el horario se libera automáticamente. Si se confirmó el pago antes del vencimiento, la cita sigue confirmada y el horario ocupado. |
 
 
 ## 15. Procesos futuros TO BE
 
 **Landing.** La persona abre la página, consulta servicios y perfiles y elige un canal de contacto. El botón provisional de citas queda visible y deshabilitado.
 
-**Agendamiento.** Cada profesional publica sus horas disponibles. La persona solicita una cita con al menos 48 horas de anticipación y selecciona el medio de pago. Para una transferencia, la persona solicitante o la asistente registra el banco, la fecha y el número de voucher y adjunta un comprobante en un formato admitido de hasta 5 MB. La asistente verifica la transferencia. El sistema confirma automáticamente los pagos por PayPal al validar la captura completada. Los detalles de los cambios de cita y las preguntas de validación están en la [guía de agendamiento](agendamiento.md).
+**Agendamiento.** Cada profesional publica sus horas disponibles. La persona solicita una cita con al menos 48 horas de anticipación y selecciona el medio de pago. La solicitud aparta el horario por 12 horas. Si al vencimiento el pago no está confirmado, el sistema libera el horario. Para una transferencia, la persona solicitante o la asistente registra el banco, la fecha y el número de voucher y adjunta un comprobante en un formato admitido de hasta 5 MB. La asistente verifica la transferencia. El sistema confirma automáticamente los pagos por PayPal al validar la captura completada. Los detalles de los cambios de cita y las preguntas de validación están en la [guía de agendamiento](agendamiento.md).
 
 **Consentimiento informado.** La plataforma ofrece el formulario correspondiente con las políticas de atención incluidas. La persona adulta firma su propio formulario y los padres firman el infantojuvenil. Se entrega por la plataforma un PDF con firma electrónica o el PDF escaneado del documento firmado físicamente. Queda pendiente definir cuándo se solicitará una nueva aceptación.
 
@@ -172,7 +173,7 @@ Revisar la trazabilidad, los responsables de implementación y la priorización 
 | RES-02 | Restricción | El piloto de la landing contiene información pública. Las pruebas usan datos ficticios. Los expedientes y consentimientos requieren acceso autorizado. | La entrega clínica no podrá operar hasta verificar el acceso por rol y relación con el paciente. | Bryan Quishpe y Jaime Alquinga |
 | SUP-01 | Supuesto | Amada Vida podrá validar contenidos y reglas de atención con las personas que ejecutan cada proceso. | Si no hay representación de quienes coordinan citas y pagos, los escenarios del calendario seguirán incompletos. | Mauricio Pumalpa y Janeth Vargas |
 | DEP-01 | Dependencia | Amada Vida debe aprobar la landing y confirmar el dominio y el alojamiento. | El sitio seguirá en revisión en el piloto. | Marcela Umaginga y Mauricio Pumalpa |
-| DEP-02 | Dependencia | La próxima entrega requiere confirmar cómo se apartan y liberan horarios, los casos de pago tardío, las notificaciones y la interpretación del límite de 24 horas. | El alcance y la aceptación del agendamiento seguirán abiertos. | Janeth Vargas y Mauricio Pumalpa |
+| DEP-02 | Dependencia | La próxima entrega requiere confirmar los casos de pago tardío tras el apartado de 12 horas, las notificaciones y la interpretación del límite de 24 horas. | El alcance y la aceptación del agendamiento seguirán abiertos. | Janeth Vargas y Mauricio Pumalpa |
 | DEP-03 | Dependencia | Para los consentimientos queda por acordar cuándo se pide una nueva aceptación. | Esta decisión afecta el flujo de actualización de consentimientos. | Janeth Vargas y Mauricio Pumalpa |
 
 ## 18. Riesgos iniciales
