@@ -7,6 +7,7 @@ import {
     FolderGit2,
     LayoutGrid,
     Receipt,
+    UserPlus,
 } from '@lucide/vue';
 import { computed } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
@@ -24,6 +25,7 @@ import {
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
 import { appointments, availability, payments } from '@/routes/agenda';
+import { create as createStaff } from '@/routes/staff';
 import type { NavItem, User } from '@/types';
 
 const page = usePage();
@@ -44,10 +46,23 @@ const agendaNavItems: Partial<Record<User['role'], NavItem>> = {
 const mainNavItems = computed<NavItem[]>(() => {
     const role = page.props.auth.user?.role;
     const agendaItem = role ? agendaNavItems[role] : undefined;
+    const canCreateStaff = role === 'assistant' || role === 'administrator';
 
     return [
         { title: 'Panel', href: dashboard(), icon: LayoutGrid },
         ...(agendaItem ? [agendaItem] : []),
+        ...(canCreateStaff
+            ? [
+                  {
+                      title:
+                          role === 'administrator'
+                              ? 'Crear asistente'
+                              : 'Crear cuenta',
+                      href: createStaff(),
+                      icon: UserPlus,
+                  },
+              ]
+            : []),
     ];
 });
 

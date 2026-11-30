@@ -2,6 +2,8 @@
 
 use App\Enums\UserRole;
 use App\Models\User;
+use App\Notifications\AccountInvitation;
+use Illuminate\Support\Facades\Notification;
 
 test('public registration cannot assign an internal role', function () {
     $this->post(route('register.store'), [
@@ -38,4 +40,58 @@ test('scheduling areas require authentication and verified email', function () {
     $this->actingAs(User::factory()->unverified()->create())
         ->get(route('agenda.appointments'))
         ->assertRedirect(route('verification.notice'));
+});
+
+test('staff accounts have a server-assigned role and receive an invitation', function () {
+    Notification::fake();
+
+    $assignments = [
+        [UserRole::Administrator, UserRole::Assistant],
+        [UserRole::Assistant, UserRole::Professional],
+        [UserRole::Assistant, UserRole::Applicant],
+    ];
+
+    foreach ($assignments as [$creator, $target]) {
+        $this->actingAs(User::factory()->create(['role' => $creator]));
+        $email = $target->value.'@example.test';
+
+        $this->get(route('staff.create'))->assertOk();
+        $this->post(route('staff.store'), [
+            'name' => 'Personal ficticio',
+            'email' => $email,
+            'role' => $target->value,
+        ])->assertRedirect(route('staff.create'));
+
+        $created = User::query()->where('email', $email)->firstOrFail();
+        expect($created->role)->toBe($target);
+        expect($created->hasVerifiedEmail())->toBeFalse();
+        Notification::assertSentTo($created, AccountInvitation::class);
+    }
+});
+
+test('public and professional accounts cannot create staff', function () {
+    foreach ([UserRole::Applicant, UserRole::Professional] as $role) {
+        $this->actingAs(User::factory()->create(['role' => $role]));
+        $this->get(route('staff.create'))->assertForbidden();
+        $this->post(route('staff.store'), [
+            'name' => 'Personal ficticio',
+            'email' => 'denegado@example.test',
+        ])->assertForbidden();
+    }
+
+    $this->assertDatabaseMissing('users', ['email' => 'denegado@example.test']);
+});
+
+test('an assistant cannot create another assistant or an administrator', function () {
+    $this->actingAs(User::factory()->create(['role' => UserRole::Assistant]));
+
+    foreach ([UserRole::Assistant, UserRole::Administrator] as $role) {
+        $this->postJson(route('staff.store'), [
+            'name' => 'Test Account',
+            'email' => 'forbidden@example.test',
+            'role' => $role->value,
+        ])->assertUnprocessable()->assertJsonValidationErrors('role');
+    }
+
+    $this->assertDatabaseMissing('users', ['email' => 'forbidden@example.test']);
 });
