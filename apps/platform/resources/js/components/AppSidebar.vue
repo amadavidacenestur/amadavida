@@ -1,6 +1,14 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
-import { BookOpen, FolderGit2, LayoutGrid } from '@lucide/vue';
+import { Link, usePage } from '@inertiajs/vue3';
+import {
+    BookOpen,
+    Calendar,
+    CalendarDays,
+    FolderGit2,
+    LayoutGrid,
+    Receipt,
+} from '@lucide/vue';
+import { computed } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
 import NavFooter from '@/components/NavFooter.vue';
 import NavMain from '@/components/NavMain.vue';
@@ -15,15 +23,33 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
-import type { NavItem } from '@/types';
+import { appointments, availability, payments } from '@/routes/agenda';
+import type { NavItem, User } from '@/types';
 
-const mainNavItems: NavItem[] = [
-    {
-        title: 'Dashboard',
-        href: dashboard(),
-        icon: LayoutGrid,
+const page = usePage();
+const agendaNavItems: Partial<Record<User['role'], NavItem>> = {
+    applicant: { title: 'Mis citas', href: appointments(), icon: Calendar },
+    professional: {
+        title: 'Mi disponibilidad',
+        href: availability(),
+        icon: CalendarDays,
     },
-];
+    assistant: {
+        title: 'Verificación de pagos',
+        href: payments(),
+        icon: Receipt,
+    },
+};
+
+const mainNavItems = computed<NavItem[]>(() => {
+    const role = page.props.auth.user?.role;
+    const agendaItem = role ? agendaNavItems[role] : undefined;
+
+    return [
+        { title: 'Panel', href: dashboard(), icon: LayoutGrid },
+        ...(agendaItem ? [agendaItem] : []),
+    ];
+});
 
 const footerNavItems: NavItem[] = [
     {
