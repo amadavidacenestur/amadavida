@@ -14,3 +14,4 @@
 - Se añade una barra superior con acceso a WhatsApp y correo y se sitúa el retrato a la izquierda de la portada en escritorio.
 - Se reorganiza el pie de página con identidad de marca, navegación secundaria y canales de contacto.
 - Se incorpora la ola del logotipo a la portada y se simplifican los enlaces, con un icono de WhatsApp en el encabezado y el pie de página.
+- Se añade la tipografía DM Sans a los textos de la landing.

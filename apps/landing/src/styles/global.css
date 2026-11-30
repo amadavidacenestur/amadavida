@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "DM Sans";
+  font-style: normal;
+  font-weight: 100 1000;
+  font-display: swap;
+  src: url("/fuentes/dm-sans-latin.woff2") format("woff2");
+}
+
 :root {
   color-scheme: light;
   --paper: #fffcff;
@@ -15,7 +23,7 @@
 }
 
 html { scroll-padding-top: 2rem; }
-body { background: var(--paper); color: var(--ink); }
+body { background: var(--paper); color: var(--ink); font-family: "DM Sans", system-ui, sans-serif; }
 .shell { width: min(100% - 2.5rem, 73rem); margin-inline: auto; }
 .site-header { border-bottom: 1px solid var(--line); }
 .site-navigation { padding-block: 1rem; }
