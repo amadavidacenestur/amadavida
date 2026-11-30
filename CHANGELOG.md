@@ -7,3 +7,7 @@
 - Se oficializan los roles del equipo, se registra la responsabilidad de Scrum Master y se documenta el uso de Kanban en el proyecto.
 - Se documenta el problema de la gestión operativa dispersa y su impacto en la agenda, los cobros y el seguimiento de pacientes.
 - Se fija Node.js 26.13.1 LTS para la landing y se documentan el piloto en Cloudflare Pages y el requisito de alojamiento común para producción.
+- Se incorpora la página pública adaptable de Amada Vida con el lema de la marca, las áreas de atención y el recorrido de la primera consulta.
+- Se presentan los perfiles del equipo con retratos de medio cuerpo y una portada con el retrato de Kelly. Los fondos de consultorio son ilustrativos.
+- Se añaden accesos directos a WhatsApp, correo e Instagram y navegación secundaria en el pie de página. El botón «Agendar cita» permanece deshabilitado.
+- Se aplica DM Sans al texto y se incorporan iconos, resaltado al pasar el cursor y animaciones que respetan la preferencia de movimiento reducido.
