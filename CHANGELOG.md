@@ -24,3 +24,4 @@
 - Se incorporan los roles y el control de acceso a las áreas de agendamiento (issue #17).
 - Se habilita la creación de cuentas según el rol y la activación por correo de bienvenida (issue #17).
 - Se inicializa la cuenta de administración de Soporte Amada Vida mediante un seeder (issue #17).
+- Se aplica a la plataforma el tema único de Amada Vida mediante tokens de shadcn-vue y se retira el modo oscuro.

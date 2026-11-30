@@ -37,6 +37,8 @@ El starter incorpora inicio de sesión, registro, recuperación de contraseña y
 
 Confirmar que el alojamiento de producción pueda servir la landing estática y ejecutar Laravel con PHP, HTTPS y el directorio público configurado. El motor de base de datos y el plan se decidirán según el alojamiento. También deben contemplarse correo, almacenamiento privado, respaldos y tareas programadas. Cloudflare Pages se usa para el piloto estático de la landing.
 
+La plataforma utiliza un único tema claro. Los tokens semánticos de shadcn-vue se mantienen en `apps/platform/resources/css/app.css` y reproducen la paleta violeta y lila de la landing. El logotipo y DM Sans se sirven como archivos locales.
+
 - [Starter oficial de Laravel para Vue](https://laravel.com/starter-kits)
 - [Autenticación en los starter kits](https://laravel.com/docs/13.x/starter-kits)
 
