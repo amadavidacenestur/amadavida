@@ -36,6 +36,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware(RequireUserRole::class.':'.UserRole::Assistant->value)
         ->name('agenda.payments');
 
+    Route::middleware(RequireUserRole::class.':'.UserRole::Assistant->value)->group(function () {
+        Route::get('clientes', [StaffAccountController::class, 'clients'])->name('staff.clients');
+        Route::get('profesionales', [StaffAccountController::class, 'professionals'])->name('staff.professionals');
+    });
+
     Route::middleware(RequireUserRole::class.':'.UserRole::Administrator->value.','.UserRole::Assistant->value)
         ->group(function () {
             Route::get('cuentas/crear', [StaffAccountController::class, 'create'])->name('staff.create');

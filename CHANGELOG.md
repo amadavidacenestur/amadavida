@@ -33,3 +33,4 @@
 - Las franjas semanales y las excepciones permiten seleccionar horas en incrementos de 15 minutos (issue #18).
 - La agenda muestra la ventana de reserva y distingue los días con turnos disponibles de las excepciones por fecha (issue #18).
 - Se distingue el calendario operativo de la vista previa de reservas de clientes y se documenta el registro interno de citas por profesionales y asistentes (issues #18 y #19).
+- La asistente puede consultar los listados de clientes y profesionales y crear cuentas desde cada listado (issue #17).

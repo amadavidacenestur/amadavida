@@ -5,6 +5,7 @@ use App\Models\User;
 use App\Notifications\AccountInvitation;
 use Database\Seeders\AdministratorSeeder;
 use Illuminate\Support\Facades\Notification;
+use Inertia\Testing\AssertableInertia;
 
 test('public registration cannot assign an internal role', function () {
     $this->post(route('register.store'), [
@@ -116,4 +117,41 @@ test('an assistant cannot create another assistant or an administrator', functio
     }
 
     $this->assertDatabaseMissing('users', ['email' => 'forbidden@example.test']);
+});
+
+test('an assistant can browse clients and professionals separately while other roles cannot', function () {
+    $client = User::factory()->unverified()->create(['role' => UserRole::Applicant]);
+    $professional = User::factory()->create(['role' => UserRole::Professional]);
+
+    $this->actingAs(User::factory()->create(['role' => UserRole::Assistant]));
+    $this->get(route('staff.clients'))->assertInertia(fn (AssertableInertia $page) => $page
+        ->component('AccountDirectory')
+        ->has('accounts.data', 1)
+        ->where('accounts.data.0.id', $client->id)
+        ->where('accounts.data.0.active', false)
+        ->missing('accounts.data.0.role'));
+    $this->get(route('staff.professionals'))->assertInertia(fn (AssertableInertia $page) => $page
+        ->has('accounts.data', 1)
+        ->where('accounts.data.0.id', $professional->id));
+
+    $this->actingAs($professional)->get(route('staff.clients'))->assertForbidden();
+    $this->get(route('staff.professionals'))->assertForbidden();
+});
+
+test('a directory fixes the creation role and receives the assistant back after invitation', function () {
+    Notification::fake();
+    $this->actingAs(User::factory()->create(['role' => UserRole::Assistant]));
+    $context = ['directory' => UserRole::Professional->value];
+
+    $this->get(route('staff.create', $context))->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('allowedRoles', [UserRole::Professional->value]));
+
+    $details = ['name' => 'Profesional ficticio', 'email' => 'profesional@example.test'];
+    $this->postJson(route('staff.store', $context), $details + ['role' => UserRole::Applicant->value])
+        ->assertUnprocessable()->assertJsonValidationErrors('role');
+    $this->post(route('staff.store', $context), $details + ['role' => UserRole::Professional->value])
+        ->assertRedirect(route('staff.professionals'));
+
+    $professional = User::query()->where('email', $details['email'])->sole();
+    Notification::assertSentTo($professional, AccountInvitation::class);
 });
