@@ -50,7 +50,7 @@ La página pública reúne la información que potenciales pacientes necesitan p
 | Entrega | Incluye | Límites |
 | --- | --- | --- |
 | Página pública | Presentación de servicios, equipo, primera consulta y canales de contacto. Botón provisional «Agendar cita» deshabilitado. [Piloto de Cloudflare](https://amadavida.pages.dev/). | La página no registra citas ni solicita datos clínicos. Contenidos y retratos sujetos a aprobación de Amada Vida. |
-| Agendamiento interno | Disponibilidad por profesional, solicitudes y confirmación de citas después de verificar el pago previo. | Las reglas de apartados, vencimientos, cancelaciones y avisos se acuerdan antes de implementar. |
+| Agendamiento interno | Disponibilidad por profesional, solicitudes y confirmación de citas después de verificar el pago previo. | Las reglas de apartados, vencimientos, avisos y la interpretación del límite de 24 horas se confirman antes de implementar. |
 | Módulos posteriores | Historias clínicas y notas de evolución, actividades, consentimientos informados, paquetes y gestión financiera. | El detalle, la prioridad y los permisos de cada módulo quedan por validar. |
 
 Amada Vida está dispuesta a contratar alojamiento y dominio. El alojamiento definitivo debe admitir la landing y el sistema web.
@@ -61,8 +61,8 @@ Amada Vida está dispuesta a contratar alojamiento y dominio. El alojamiento def
 | --- | --- | --- |
 | ACT-01 | Visitante o potencial paciente | Consulta la página pública y, en la siguiente entrega, solicita una cita. |
 | ACT-02 | Paciente o representante autorizado | Consulta actividades y registra aceptaciones según el flujo aprobado. |
-| ACT-03 | Profesional tratante | Participa en la coordinación de horarios y registra la atención clínica en los expedientes autorizados. |
-| ACT-04 | Personal administrativo autorizado | Coordina solicitudes y citas. Queda por determinar quién verifica pagos y administra cobros. |
+| ACT-03 | Profesional tratante | Administra las horas disponibles de su propio calendario y registra la atención clínica en los expedientes autorizados. |
+| ACT-04 | Asistente de Amada Vida | Registra transferencias con sus comprobantes y verifica los pagos manuales. El sistema confirma los pagos por PayPal cuando valida la captura completada. |
 | ACT-05 | Representante de Amada Vida | Valida contenidos, alcance y resultados. Queda por confirmar quién aprueba formalmente. |
 | ACT-06 | Equipo CENESTUR | Analiza, implementa y verifica las entregas. Ver [equipo y roles](equipo-y-roles.md). |
 
@@ -98,7 +98,7 @@ Revisar los insumos y la redacción con Janeth en la [issue #7](https://github.c
 | RF-002 | Mostrar a cada paciente las actividades asignadas. | NEC-04 | ACT-02 | Media | CA-006 |
 | RF-003 | Permitir firmar y entregar por la plataforma el consentimiento informado correspondiente. La persona adulta firma su formulario y los padres firman el formulario infantojuvenil. | NEC-05 | ACT-02, ACT-03 | Alta | CA-007, CA-014 |
 | RF-005 | Emitir recordatorios de paquetes para el evento definido. | NEC-07 | ACT-04 | Media | CA-009 |
-| RF-006 | Gestionar la disponibilidad y las solicitudes con pago previo en el calendario del sistema. | NEC-02 | ACT-01, ACT-03, ACT-04 | Alta | CA-003, CA-004 |
+| RF-006 | Gestionar la disponibilidad por profesional y aceptar solicitudes con al menos 48 horas de anticipación. Permitir al solicitante y a la asistente registrar transferencias con banco, fecha, número de voucher y comprobante en JPG, JPEG, WebP, PNG, BMP o PDF de hasta 5 MB por archivo. Confirmar tras verificar el pago manual o la captura completada de PayPal. | NEC-02 | ACT-01, ACT-03, ACT-04 | Alta | CA-003, CA-004, CA-015 |
 | RF-007 | Registrar cobros vinculados con citas o paquetes. Los reportes y otros movimientos quedan por definir. | NEC-08 | ACT-04 | Alta | CA-010 |
 | RF-008 | Presentar contenidos y contactos aprobados en la página pública. | NEC-01 | ACT-01 | Alta | CA-001 |
 | RF-009 | Mostrar un botón provisional de citas deshabilitado. | NEC-01 | ACT-01 | Alta | CA-002 |
@@ -118,7 +118,8 @@ Revisar los insumos y la redacción con Janeth en la [issue #7](https://github.c
 | HU-001 | Como visitante, quiero consultar los servicios desde mi dispositivo para decidir cómo contactar al equipo. | RF-008, RNF-001, RNF-002. Issues [#1](https://github.com/amadavidacenestur/amadavida/issues/1) y [#2](https://github.com/amadavidacenestur/amadavida/issues/2). |
 | HU-002 | Como visitante, quiero conocer la disponibilidad del agendamiento para saber qué acciones puedo realizar. | RF-009. Issue [#3](https://github.com/amadavidacenestur/amadavida/issues/3). |
 | HU-003 | Como potencial paciente, quiero solicitar un horario disponible para coordinar mi cita. | RF-006 |
-| HU-004 | Como personal autorizado, quiero verificar el pago antes de confirmar la cita para aplicar la regla acordada. | RF-006 |
+| HU-004 | Como asistente, quiero registrar y verificar transferencias con su comprobante para que la cita se confirme al cumplir el pago previo. | RF-006 |
+| HU-009 | Como solicitante de una cita, quiero registrar los datos de mi transferencia y adjuntar el comprobante para que la asistente pueda verificar el pago. | RF-006 |
 | HU-005 | Como profesional tratante, quiero registrar y consultar las notas de mis pacientes autorizados para seguir su evolución. | RF-001, RNF-003 |
 | HU-006 | Como paciente, quiero consultar las actividades asignadas para darles seguimiento entre sesiones. | RF-002 |
 | HU-007 | Como paciente adulto o padre o madre de un paciente infantojuvenil, quiero firmar y entregar el consentimiento aplicable por la plataforma para formalizar el inicio de la atención. | RF-003 |
@@ -132,8 +133,8 @@ Los escenarios del sistema web son propuestas para validar con Amada Vida. Las p
 | --- | --- | --- | --- | --- |
 | CA-001 | HU-001 | Una persona sin cuenta | Abre la página | Consulta los contenidos aprobados y puede abrir los canales de contacto. |
 | CA-002 | HU-002 | Una persona visita la landing | Encuentra «Agendar cita» | Ve el aviso de disponibilidad futura y el botón no abre un formulario ni crea una reserva. |
-| CA-003 | HU-003 | Existen horarios disponibles y bloqueados | La persona abre el calendario | Puede solicitar únicamente horarios habilitados. |
-| CA-004 | HU-004 | Una solicitud está pendiente | El personal verifica el pago | Puede confirmar la cita. Un pago sin verificar permanece pendiente y un mismo horario no admite dos citas confirmadas para la misma profesional. |
+| CA-003 | HU-003 | Existen horarios disponibles y bloqueados | La persona abre el calendario | Puede solicitar únicamente horarios habilitados con al menos 48 horas de anticipación. |
+| CA-004 | HU-004 | Una solicitud está pendiente | La asistente verifica el pago manual o el sistema valida la captura completada de PayPal | La cita puede confirmarse. Un pago sin verificar queda pendiente y un horario no admite dos citas confirmadas para la misma profesional. |
 | CA-005 | HU-005 | Una profesional puede editar el expediente | Registra una sesión posterior | Queda una nota separada con fecha y descripción. |
 | CA-006 | HU-006 | Un paciente tiene una actividad asignada | Ingresa a su espacio | Ve la actividad que tiene autorizada. |
 | CA-007 | HU-007 | Una persona adulta tiene el formulario de adultos | Lo firma y lo entrega por la plataforma | El documento firmado queda asociado al paciente y se conserva la identidad de quien firmó, la versión y la fecha de entrega. |
@@ -143,13 +144,14 @@ Los escenarios del sistema web son propuestas para validar con Amada Vida. Las p
 | CA-012 | HU-001 | La página está desplegada | Se abre su URL pública | Carga mediante HTTPS válido. |
 | CA-013 | HU-005 | Dos profesionales tienen permisos distintos | Intentan abrir el mismo expediente | Solo accede la profesional autorizada. |
 | CA-014 | HU-007 | Un paciente infantojuvenil tiene el formulario correspondiente | Sus padres lo firman y se entrega por la plataforma | El documento firmado queda asociado al menor y se registra quién firmó, la versión y la fecha de entrega. |
+| CA-015 | HU-009, HU-004 | Existe una solicitud con pago por transferencia | El solicitante o la asistente registra el banco, la fecha y el número de voucher y adjunta un comprobante en JPG, JPEG, WebP, PNG, BMP o PDF de hasta 5 MB | El pago queda asociado a la solicitud y permanece pendiente hasta que la asistente verifique la transferencia. Si el formato no está admitido o el archivo excede 5 MB, el sistema indica el motivo del rechazo. |
 
 
 ## 15. Procesos futuros TO BE
 
 **Landing.** La persona abre la página, consulta servicios y perfiles y elige un canal de contacto. El botón provisional de citas queda visible y deshabilitado.
 
-**Agendamiento, flujo preliminar.** El personal publica la disponibilidad. La persona elige un horario y envía una solicitud con los datos mínimos de contacto. El sistema la deja pendiente hasta que el personal verifique el pago. Una vez verificado, el personal confirma la cita y comunica sus detalles. Queda por acordar si la solicitud aparta el horario y durante cuánto tiempo, cómo se gestiona un pago tardío y qué reglas se aplican al cancelar o reprogramar.
+**Agendamiento.** Cada profesional publica sus horas disponibles. La persona solicita una cita con al menos 48 horas de anticipación y selecciona el medio de pago. Para una transferencia, la persona solicitante o la asistente registra el banco, la fecha y el número de voucher y adjunta un comprobante en un formato admitido de hasta 5 MB. La asistente verifica la transferencia. El sistema confirma automáticamente los pagos por PayPal al validar la captura completada. Los detalles de los cambios de cita y las preguntas de validación están en la [guía de agendamiento](agendamiento.md).
 
 **Consentimiento informado.** La plataforma ofrece el formulario correspondiente con las políticas de atención incluidas. La persona adulta firma su propio formulario y los padres firman el infantojuvenil. El documento firmado se entrega por la plataforma. Queda pendiente definir el mecanismo de firma y cuándo se solicitará una nueva aceptación.
 

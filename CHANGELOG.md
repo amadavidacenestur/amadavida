@@ -15,3 +15,5 @@
 - Se prepara la trazabilidad de necesidades, requisitos, historias y criterios de aceptación, junto con el flujo preliminar de citas.
 - Se documenta la firma y entrega del consentimiento informado por la plataforma, con firma de los padres para el formulario infantojuvenil.
 - Se documentan las restricciones, los riesgos, la aplicación de Kanban y los entregables del proyecto (issue #10).
+- Se detallan las reglas del calendario, el pago manual y por PayPal, y la anticipación de citas y cambios para la validación con Amada Vida.
+- Se define el registro de transferencias con comprobantes en JPG, JPEG, WebP, PNG, BMP o PDF de hasta 5 MB para la persona solicitante y la asistente.
