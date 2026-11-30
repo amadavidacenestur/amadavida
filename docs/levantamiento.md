@@ -96,7 +96,7 @@ Revisar los insumos y la redacción con Janeth en la [issue #7](https://github.c
 | --- | --- | --- | --- | --- | --- |
 | RF-001 | Registrar historias clínicas y notas fechadas por sesión. | NEC-03 | ACT-03 | Alta | CA-005 |
 | RF-002 | Mostrar a cada paciente las actividades asignadas. | NEC-04 | ACT-02 | Media | CA-006 |
-| RF-003 | Permitir firmar y entregar por la plataforma el consentimiento informado correspondiente. La persona adulta firma su formulario y los padres firman el formulario infantojuvenil. | NEC-05 | ACT-02, ACT-03 | Alta | CA-007, CA-014 |
+| RF-003 | Permitir entregar por la plataforma el consentimiento informado en PDF con firma electrónica o el escaneo del documento firmado físicamente. La persona adulta firma su formulario y los padres firman el formulario infantojuvenil. | NEC-05 | ACT-02, ACT-03 | Alta | CA-007, CA-014 |
 | RF-005 | Emitir recordatorios de paquetes para el evento definido. | NEC-07 | ACT-04 | Media | CA-009 |
 | RF-006 | Gestionar la disponibilidad por profesional y aceptar solicitudes con al menos 48 horas de anticipación. Permitir al solicitante y a la asistente registrar transferencias con banco, fecha, número de voucher y comprobante en JPG, JPEG, WebP, PNG, BMP o PDF de hasta 5 MB por archivo. Confirmar tras verificar el pago manual o la captura completada de PayPal. | NEC-02 | ACT-01, ACT-03, ACT-04 | Alta | CA-003, CA-004, CA-015 |
 | RF-007 | Registrar cobros vinculados con citas o paquetes. Los reportes y otros movimientos quedan por definir. | NEC-08 | ACT-04 | Alta | CA-010 |
@@ -137,13 +137,13 @@ Los escenarios del sistema web son propuestas para validar con Amada Vida. Las p
 | CA-004 | HU-004 | Una solicitud está pendiente | La asistente verifica el pago manual o el sistema valida la captura completada de PayPal | La cita puede confirmarse. Un pago sin verificar queda pendiente y un horario no admite dos citas confirmadas para la misma profesional. |
 | CA-005 | HU-005 | Una profesional puede editar el expediente | Registra una sesión posterior | Queda una nota separada con fecha y descripción. |
 | CA-006 | HU-006 | Un paciente tiene una actividad asignada | Ingresa a su espacio | Ve la actividad que tiene autorizada. |
-| CA-007 | HU-007 | Una persona adulta tiene el formulario de adultos | Lo firma y lo entrega por la plataforma | El documento firmado queda asociado al paciente y se conserva la identidad de quien firmó, la versión y la fecha de entrega. |
+| CA-007 | HU-007 | Una persona adulta tiene el formulario de adultos | Entrega por la plataforma el PDF con firma electrónica o el PDF escaneado con firma física | El documento firmado queda asociado al paciente y se conserva la identidad de quien firmó, la versión y la fecha de entrega. |
 | CA-009 | HU-008 | Un paquete cumple la regla acordada | Ocurre el evento configurado | Se genera un aviso para el destinatario y canal acordados. |
 | CA-010 | HU-008 | Existe un pago verificado | Se registra el cobro | Se asocia con la cita o el paquete correspondiente. |
 | CA-011 | HU-001 | Una pantalla de 360 o 1280 píxeles | La persona navega con teclado | No hay desbordamiento horizontal y el foco es visible. |
 | CA-012 | HU-001 | La página está desplegada | Se abre su URL pública | Carga mediante HTTPS válido. |
 | CA-013 | HU-005 | Dos profesionales tienen permisos distintos | Intentan abrir el mismo expediente | Solo accede la profesional autorizada. |
-| CA-014 | HU-007 | Un paciente infantojuvenil tiene el formulario correspondiente | Sus padres lo firman y se entrega por la plataforma | El documento firmado queda asociado al menor y se registra quién firmó, la versión y la fecha de entrega. |
+| CA-014 | HU-007 | Un paciente infantojuvenil tiene el formulario correspondiente | Sus padres lo firman electrónicamente o de forma física y se entrega por la plataforma el PDF correspondiente, escaneado si la firma fue física | El documento firmado queda asociado al menor y se registra quién firmó, la versión y la fecha de entrega. |
 | CA-015 | HU-009, HU-004 | Existe una solicitud con pago por transferencia | El solicitante o la asistente registra el banco, la fecha y el número de voucher y adjunta un comprobante en JPG, JPEG, WebP, PNG, BMP o PDF de hasta 5 MB | El pago queda asociado a la solicitud y permanece pendiente hasta que la asistente verifique la transferencia. Si el formato no está admitido o el archivo excede 5 MB, el sistema indica el motivo del rechazo. |
 
 
@@ -153,7 +153,7 @@ Los escenarios del sistema web son propuestas para validar con Amada Vida. Las p
 
 **Agendamiento.** Cada profesional publica sus horas disponibles. La persona solicita una cita con al menos 48 horas de anticipación y selecciona el medio de pago. Para una transferencia, la persona solicitante o la asistente registra el banco, la fecha y el número de voucher y adjunta un comprobante en un formato admitido de hasta 5 MB. La asistente verifica la transferencia. El sistema confirma automáticamente los pagos por PayPal al validar la captura completada. Los detalles de los cambios de cita y las preguntas de validación están en la [guía de agendamiento](agendamiento.md).
 
-**Consentimiento informado.** La plataforma ofrece el formulario correspondiente con las políticas de atención incluidas. La persona adulta firma su propio formulario y los padres firman el infantojuvenil. El documento firmado se entrega por la plataforma. Queda pendiente definir el mecanismo de firma y cuándo se solicitará una nueva aceptación.
+**Consentimiento informado.** La plataforma ofrece el formulario correspondiente con las políticas de atención incluidas. La persona adulta firma su propio formulario y los padres firman el infantojuvenil. Se entrega por la plataforma un PDF con firma electrónica o el PDF escaneado del documento firmado físicamente. Queda pendiente definir cuándo se solicitará una nueva aceptación.
 
 ## 16. Priorización MoSCoW
 
@@ -173,7 +173,7 @@ Revisar la trazabilidad, los responsables de implementación y la priorización 
 | SUP-01 | Supuesto | Amada Vida podrá validar contenidos y reglas de atención con las personas que ejecutan cada proceso. | Si no hay representación de quienes coordinan citas y pagos, los escenarios del calendario seguirán incompletos. | Mauricio Pumalpa y Janeth Vargas |
 | DEP-01 | Dependencia | Amada Vida debe aprobar la landing y confirmar el dominio y el alojamiento. | El sitio seguirá en revisión en el piloto. | Marcela Umaginga y Mauricio Pumalpa |
 | DEP-02 | Dependencia | La próxima entrega requiere confirmar cómo se apartan y liberan horarios, los casos de pago tardío, las notificaciones y la interpretación del límite de 24 horas. | El alcance y la aceptación del agendamiento seguirán abiertos. | Janeth Vargas y Mauricio Pumalpa |
-| DEP-03 | Dependencia | Para los consentimientos, queda por acordar el mecanismo de firma y cuándo se pide una nueva aceptación. | Esas decisiones condicionan la implementación del módulo de consentimientos. | Janeth Vargas y Mauricio Pumalpa |
+| DEP-03 | Dependencia | Para los consentimientos queda por acordar cuándo se pide una nueva aceptación. | Esta decisión afecta el flujo de actualización de consentimientos. | Janeth Vargas y Mauricio Pumalpa |
 
 ## 18. Riesgos iniciales
 
