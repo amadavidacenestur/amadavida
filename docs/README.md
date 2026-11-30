@@ -4,6 +4,7 @@ Proyecto de campo de Implementación de Software de la carrera de Desarrollo de 
 
 - [Equipo y roles](equipo-y-roles.md)
 - [Flujo de trabajo y revisión](flujo-de-trabajo.md)
+- [Base técnica de la landing y despliegue](base-tecnica-web.md)
 - [Registro de cambios del proyecto](../CHANGELOG.md)
 - [Levantamiento de requerimientos y propuesta inicial](levantamiento.md)
 - [Tablero Gestión del proyecto](https://github.com/users/amadavidacenestur/projects/1)

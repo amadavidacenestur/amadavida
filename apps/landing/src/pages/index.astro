@@ -1,0 +1,30 @@
+---
+import '../styles/global.css';
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Amada Vida, servicio integral de salud mental." />
+    <title>Amada Vida</title>
+  </head>
+  <body class="bg-white text-zinc-900">
+    <main class="mx-auto max-w-3xl px-6 py-20">
+      <h1 class="text-4xl font-semibold">Amada Vida</h1>
+      <p class="mt-4 text-lg">Servicio integral de salud mental.</p>
+      <button
+        type="button"
+        disabled
+        aria-describedby="estado-agendamiento"
+        class="mt-8 rounded-md border border-zinc-400 px-4 py-2 text-zinc-600"
+      >
+        Agendar cita
+      </button>
+      <p id="estado-agendamiento" class="mt-2 text-sm text-zinc-600">
+        El agendamiento estará disponible más adelante.
+      </p>
+    </main>
+  </body>
+</html>
