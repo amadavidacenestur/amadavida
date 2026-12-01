@@ -1,0 +1,75 @@
+import { usePage } from '@inertiajs/vue3';
+import {
+    Calendar,
+    CalendarDays,
+    LayoutGrid,
+    Inbox,
+    Contact,
+    Users,
+    UserPlus,
+} from '@lucide/vue';
+import { computed } from 'vue';
+import { dashboard } from '@/routes';
+import { appointments, calendar, internalAppointments } from '@/routes/agenda';
+import { index as intakeRequests } from '@/routes/intake';
+import { clients, create as createStaff, professionals } from '@/routes/staff';
+import type { NavItem, User } from '@/types';
+
+export function usePlatformNavigation() {
+    const page = usePage();
+    const agendaNavItems: Partial<Record<User['role'], NavItem>> = {
+        applicant: { title: 'Mis citas', href: appointments(), icon: Calendar },
+        professional: {
+            title: 'Agenda',
+            href: calendar(),
+            icon: CalendarDays,
+        },
+    };
+
+    const mainNavItems = computed<NavItem[]>(() => {
+        const role = page.props.auth.user?.role;
+        const agendaItem = role ? agendaNavItems[role] : undefined;
+
+        return [
+            { title: 'Panel', href: dashboard(), icon: LayoutGrid },
+            ...(agendaItem ? [agendaItem] : []),
+            ...(role === 'assistant'
+                ? [
+                      {
+                          title: 'Citas',
+                          href: internalAppointments(),
+                          icon: Calendar,
+                      },
+                      {
+                          title: 'Solicitudes',
+                          href: intakeRequests(),
+                          icon: Inbox,
+                      },
+                      { title: 'Clientes', href: clients(), icon: Users },
+                      {
+                          title: 'Profesionales',
+                          href: professionals(),
+                          icon: Contact,
+                      },
+                  ]
+                : []),
+            ...(role === 'administrator'
+                ? [
+                      {
+                          title: 'Crear asistente',
+                          href: createStaff(),
+                          icon: UserPlus,
+                      },
+                  ]
+                : []),
+        ];
+    });
+
+    const mobileNavItems = computed(() =>
+        page.props.auth.user?.role === 'assistant'
+            ? mainNavItems.value.slice(1, 5)
+            : mainNavItems.value.slice(0, 4),
+    );
+
+    return { mainNavItems, mobileNavItems };
+}

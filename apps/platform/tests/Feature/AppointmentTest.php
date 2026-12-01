@@ -245,6 +245,17 @@ test('the assistant sees appointments across professionals and can verify an ext
         ->assertInertia(fn (Assert $page) => $page->has('appointments', 1));
 
     $appointment = Appointment::query()->firstOrFail();
+    $detail = route('agenda.showInternalAppointment', ['appointment' => $appointment, 'from' => 'payments']);
+    $this->get($detail)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->component('AppointmentDetails')
+        ->where('appointment.reason', 'Motivo ficticio')
+        ->where('backUrl', route('agenda.payments')));
+    $this->actingAs($professionals[0])->get($detail)->assertOk();
+    $this->actingAs($professionals[1])->get($detail)->assertNotFound();
+    $this->actingAs(User::factory()->create())
+        ->get(route('agenda.showAppointment', $appointment))->assertNotFound();
+    $this->actingAs($client)->get(route('agenda.showAppointment', $appointment))->assertOk();
+
     $url = route('agenda.verifyPayment', $appointment);
     $this->actingAs($client)->patchJson($url, ['reference' => 'TEST-001'])->assertForbidden();
     $this->actingAs($assistant)->patchJson($url, [])->assertUnprocessable()->assertJsonValidationErrors('reference');

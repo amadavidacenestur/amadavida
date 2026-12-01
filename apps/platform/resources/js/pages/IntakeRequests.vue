@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { ClipboardList } from '@lucide/vue';
 import { Head } from '@inertiajs/vue3';
 import { createColumnHelper } from '@tanstack/vue-table';
 import { h, ref, watch } from 'vue';
 import DataTable from '@/components/DataTable.vue';
+import MobileTableRow from '@/components/MobileTableRow.vue';
 import type { DataTableFeatures } from '@/components/dataTableFeatures';
 import { Button } from '@/components/ui/button';
 import {
@@ -12,7 +14,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { index, showReason } from '@/routes/intake';
+import { index, show, showReason } from '@/routes/intake';
 
 type Intake = {
     id: number;
@@ -150,43 +152,25 @@ watch(selected, async (request, _, onCleanup) => {
                 >
             </template>
             <template #mobile="{ rows }">
-                <ul class="divide-y">
-                    <li
+                <ul>
+                    <MobileTableRow
                         v-for="row in rows"
                         :key="row.id"
-                        class="grid gap-2 py-3 text-sm"
+                        :href="show.url(row.id)"
+                        :title="row.name"
+                        :icon="ClipboardList"
                     >
-                        <strong>{{ row.name }}</strong>
-                        <p v-if="row.received_at" class="grid gap-0.5">
-                            <time :datetime="row.received_at.slice(0, 10)">{{
-                                receivedDate(row.received_at)
-                            }}</time>
-                            <span class="text-muted-foreground tabular-nums">{{
-                                row.received_at.slice(11)
-                            }}</span>
+                        <p class="text-xs wrap-anywhere text-muted-foreground">
+                            {{ row.email }}
                         </p>
-                        <a
-                            class="break-all text-primary"
-                            :href="`mailto:${row.email}`"
-                            >{{ row.email }}</a
+                        <time
+                            v-if="row.received_at"
+                            :datetime="row.received_at"
+                            class="text-xs text-muted-foreground"
                         >
-                        <a
-                            v-if="row.whatsapp.startsWith('+')"
-                            class="text-primary"
-                            :href="`https://wa.me/${row.whatsapp.slice(1)}`"
-                            >WhatsApp {{ row.whatsapp }}</a
-                        >
-                        <span v-else>WhatsApp {{ row.whatsapp }}</span>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            class="justify-self-end"
-                            :aria-label="`Ver motivo de ${row.name}`"
-                            @click="selected = row"
-                            >Ver motivo</Button
-                        >
-                    </li>
+                            {{ receivedDate(row.received_at) }}
+                        </time>
+                    </MobileTableRow>
                 </ul>
             </template>
         </DataTable>

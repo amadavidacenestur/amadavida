@@ -2,6 +2,7 @@
 import AppContent from '@/components/AppContent.vue';
 import AppShell from '@/components/AppShell.vue';
 import AppSidebar from '@/components/AppSidebar.vue';
+import MobileBottomNavigation from '@/components/MobileBottomNavigation.vue';
 import AppSidebarHeader from '@/components/AppSidebarHeader.vue';
 import { Toaster } from '@/components/ui/sonner';
 import type { BreadcrumbItem } from '@/types';
@@ -21,7 +22,14 @@ withDefaults(defineProps<Props>(), {
 <template>
     <AppShell variant="sidebar">
         <AppSidebar />
-        <AppContent variant="sidebar" class="min-w-0 overflow-x-clip">
+        <AppContent
+            variant="sidebar"
+            :class="
+                actionLink
+                    ? 'min-w-0 overflow-x-clip pb-[calc(8.5rem+env(safe-area-inset-bottom))] md:pb-0'
+                    : 'min-w-0 overflow-x-clip pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0'
+            "
+        >
             <AppSidebarHeader
                 :breadcrumbs="breadcrumbs"
                 :settings-link="settingsLink"
@@ -30,6 +38,11 @@ withDefaults(defineProps<Props>(), {
             />
             <slot />
         </AppContent>
-        <Toaster />
+        <MobileBottomNavigation :action-link="actionLink" />
+        <Toaster
+            :mobile-offset="{
+                bottom: 'calc(4.5rem + env(safe-area-inset-bottom))',
+            }"
+        />
     </AppShell>
 </template>

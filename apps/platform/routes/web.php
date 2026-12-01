@@ -5,9 +5,20 @@ use App\Http\Controllers\AccountInvitationController;
 use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\AvailabilityController;
 use App\Http\Controllers\IntakeRequestController;
+use App\Http\Controllers\PlatformNotificationController;
 use App\Http\Controllers\StaffAccountController;
 use App\Http\Middleware\RequireUserRole;
 use Illuminate\Support\Facades\Route;
+
+Route::get('service-worker.js', function () {
+    $worker = public_path('build/service-worker.js');
+    abort_unless(is_file($worker), 404);
+
+    return response()->file($worker, [
+        'Content-Type' => 'text/javascript; charset=UTF-8',
+        'Cache-Control' => 'no-cache, private',
+    ]);
+})->withoutMiddleware('web')->name('pwa.worker');
 
 Route::inertia('/', 'Welcome')->name('home');
 
@@ -31,11 +42,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::middleware(RequireUserRole::class.':'.UserRole::Applicant->value)->group(function () {
         Route::get('citas', [AppointmentController::class, 'index'])->name('agenda.appointments');
+        Route::get('citas/{appointment}', [AppointmentController::class, 'show'])->name('agenda.showAppointment');
         Route::post('citas', [AppointmentController::class, 'store'])->name('agenda.storeAppointment');
     });
 
     Route::middleware(RequireUserRole::class.':'.UserRole::Professional->value.','.UserRole::Assistant->value)->group(function () {
         Route::get('agenda/citas', [AppointmentController::class, 'index'])->name('agenda.internalAppointments');
+        Route::get('agenda/citas/{appointment}', [AppointmentController::class, 'show'])->name('agenda.showInternalAppointment');
         Route::post('agenda/citas', [AppointmentController::class, 'store'])->name('agenda.storeInternalAppointment');
     });
 
@@ -53,10 +66,19 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('agenda.payments');
 
     Route::middleware(RequireUserRole::class.':'.UserRole::Assistant->value)->group(function () {
+        Route::get('notificaciones', [PlatformNotificationController::class, 'index'])->name('notifications.index');
+        Route::patch('notificaciones/leer', [PlatformNotificationController::class, 'readAll'])->name('notifications.readAll');
+        Route::patch('notificaciones/{notification}/abrir', [PlatformNotificationController::class, 'open'])->whereUuid('notification')->name('notifications.open');
+        Route::get('settings/notifications', [PlatformNotificationController::class, 'settings'])->name('notifications.settings');
+        Route::post('settings/notifications/device', [PlatformNotificationController::class, 'subscribe'])->middleware('throttle:12,1')->name('notifications.subscribe');
+        Route::delete('settings/notifications/device', [PlatformNotificationController::class, 'unsubscribe'])->name('notifications.unsubscribe');
         Route::patch('agenda/citas/{appointment}/pago', [AppointmentController::class, 'verifyPayment'])->name('agenda.verifyPayment');
         Route::get('solicitudes/{intakeRequest}/motivo', [IntakeRequestController::class, 'showReason'])->name('intake.showReason');
+        Route::get('solicitudes/{intakeRequest}', [IntakeRequestController::class, 'show'])->name('intake.show');
         Route::get('solicitudes', [IntakeRequestController::class, 'index'])->name('intake.index');
         Route::get('clientes', [StaffAccountController::class, 'clients'])->name('staff.clients');
+        Route::get('clientes/{user}', [StaffAccountController::class, 'showClient'])->name('staff.showClient');
+        Route::get('profesionales/{user}', [StaffAccountController::class, 'showProfessional'])->name('staff.showProfessional');
         Route::get('profesionales', [StaffAccountController::class, 'professionals'])->name('staff.professionals');
     });
 

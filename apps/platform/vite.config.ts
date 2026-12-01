@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import inertia from '@inertiajs/vite';
 import { wayfinder } from '@laravel/vite-plugin-wayfinder';
 import tailwindcss from '@tailwindcss/vite';
@@ -21,6 +23,43 @@ export default defineConfig({
                 },
             },
         }),
+        {
+            name: 'amada-vida-pwa',
+            apply: (config, { command }) =>
+                command === 'build' && !config.build?.ssr,
+            generateBundle(_, bundle) {
+                const assets = Object.keys(bundle)
+                    .filter(
+                        (file) =>
+                            file.startsWith('assets/') &&
+                            /\.(?:js|css|woff2?|webp|png|svg)$/.test(file),
+                    )
+                    .sort()
+                    .map((file) => `/build/${file}`);
+                const worker = readFileSync(
+                    new URL(
+                        './resources/pwa/service-worker.js',
+                        import.meta.url,
+                    ),
+                    'utf8',
+                );
+                const version = createHash('sha256')
+                    .update(worker)
+                    .update(JSON.stringify(assets))
+                    .digest('hex')
+                    .slice(0, 16);
+
+                this.emitFile({
+                    type: 'asset',
+                    fileName: 'service-worker.js',
+                    source: [
+                        `const assetCache = ${JSON.stringify(`amada-vida-assets-${version}`)};`,
+                        `const buildAssetPaths = ${JSON.stringify(assets)};`,
+                        worker,
+                    ].join('\n'),
+                });
+            },
+        },
         wayfinder({
             formVariants: true,
         }),

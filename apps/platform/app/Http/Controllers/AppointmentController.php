@@ -15,6 +15,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class AppointmentController extends Controller
 {
@@ -74,6 +75,49 @@ class AppointmentController extends Controller
             'appointments' => $this->present(array_values($appointments->all()), $customer, $user->role === UserRole::Assistant),
             'requesting' => $requesting,
         ]);
+    }
+
+    public function show(Request $request, Appointment $appointment): HttpResponse
+    {
+        $user = $this->actor($request);
+        abort_unless(match ($user->role) {
+            UserRole::Applicant => $appointment->client_id === $user->id,
+            UserRole::Professional => $appointment->professional_id === $user->id,
+            UserRole::Assistant => true,
+            default => false,
+        }, 404);
+
+        $assistant = $user->role === UserRole::Assistant;
+        $customer = $user->role === UserRole::Applicant;
+        $fromPayments = $assistant && $request->query('from') === 'payments';
+        $appointmentDetails = $this->present([$appointment], $customer, $assistant)[0];
+        $backUrl = match (true) {
+            $customer => route('agenda.appointments'),
+            $fromPayments => route('agenda.payments'),
+            $user->role === UserRole::Professional => route('agenda.internalAppointments', ['date' => substr($appointmentDetails['starts_at'], 0, 10)]),
+            default => route('agenda.internalAppointments'),
+        };
+
+        Inertia::encryptHistory();
+
+        $response = Inertia::render('AppointmentDetails', [
+            'appointment' => [
+                ...$appointmentDetails,
+                'reason' => $appointment->reason,
+                'payment_reference' => $assistant ? $appointment->payment_reference : null,
+                'payment_verified_at' => $appointment->payment_verified_at === null ? null : $this->displayDate($appointment->payment_verified_at),
+            ],
+            'mode' => $user->role->value,
+            'backUrl' => $backUrl,
+            'backLabel' => match (true) {
+                $customer => 'Mis citas',
+                $fromPayments => 'Pagos',
+                default => 'Citas',
+            },
+        ])->toResponse($request);
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
     }
 
     public function store(Request $request, AppointmentAvailability $availability): RedirectResponse
