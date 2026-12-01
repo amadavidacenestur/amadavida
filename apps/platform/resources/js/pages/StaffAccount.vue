@@ -1,17 +1,18 @@
 <script setup lang="ts">
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, Link, setLayoutProps, useForm } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { store } from '@/routes/staff';
+import { clients, create, professionals, store } from '@/routes/staff';
 
 type AccountRole = 'applicant' | 'professional' | 'assistant';
 
 const props = defineProps<{
     allowedRoles: AccountRole[];
     status?: string;
+    directoryRole?: 'applicant' | 'professional' | null;
 }>();
 
 const roleLabels: Record<AccountRole, string> = {
@@ -22,22 +23,45 @@ const roleLabels: Record<AccountRole, string> = {
 const hasRoleOptions = computed(() => props.allowedRoles.length > 1);
 const form = useForm({ name: '', email: '', role: props.allowedRoles[0] });
 
+const directory = props.directoryRole;
+const directoryRoute =
+    directory === 'professional' ? professionals() : clients();
+const title =
+    directory === 'professional'
+        ? 'Nuevo profesional'
+        : directory === 'applicant'
+          ? 'Nuevo cliente'
+          : hasRoleOptions.value
+            ? 'Crear cuenta'
+            : 'Crear cuenta de asistente';
+
+if (directory) {
+    setLayoutProps({
+        breadcrumbs: [
+            {
+                title:
+                    directory === 'professional' ? 'Profesionales' : 'Clientes',
+                href: directoryRoute,
+            },
+            { title, href: create({ query: { directory } }) },
+        ],
+    });
+}
+
 function submit() {
-    form.post(store.url(), { onSuccess: () => form.reset() });
+    form.post(store.url(directory ? { query: { directory } } : undefined), {
+        onSuccess: () => form.reset(),
+    });
 }
 </script>
 
 <template>
-    <Head title="Crear cuenta" />
+    <Head :title="title" />
 
     <section class="w-full max-w-lg space-y-5 p-6">
         <div>
             <h1 class="text-2xl font-semibold tracking-tight">
-                {{
-                    hasRoleOptions
-                        ? 'Crear cuenta'
-                        : 'Crear cuenta de asistente'
-                }}
+                {{ title }}
             </h1>
             <p class="mt-2 text-sm text-muted-foreground">
                 La persona recibirá un correo de bienvenida para establecer su
@@ -90,9 +114,14 @@ function submit() {
                 />
                 <InputError :message="form.errors.email" />
             </div>
-            <Button type="submit" :disabled="form.processing"
-                >Crear cuenta</Button
-            >
+            <div class="flex flex-wrap gap-2">
+                <Button type="submit" :disabled="form.processing"
+                    >Crear cuenta</Button
+                >
+                <Button v-if="directory" as-child variant="outline">
+                    <Link :href="directoryRoute">Cancelar</Link>
+                </Button>
+            </div>
         </form>
     </section>
 </template>

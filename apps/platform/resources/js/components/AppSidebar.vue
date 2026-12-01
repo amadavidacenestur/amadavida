@@ -4,6 +4,8 @@ import {
     Calendar,
     CalendarDays,
     LayoutGrid,
+    Contact,
+    Users,
     Receipt,
     UserPlus,
 } from '@lucide/vue';
@@ -21,16 +23,16 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
-import { appointments, availability, payments } from '@/routes/agenda';
-import { create as createStaff } from '@/routes/staff';
+import { appointments, calendar, payments } from '@/routes/agenda';
+import { clients, create as createStaff, professionals } from '@/routes/staff';
 import type { NavItem, User } from '@/types';
 
 const page = usePage();
 const agendaNavItems: Partial<Record<User['role'], NavItem>> = {
     applicant: { title: 'Mis citas', href: appointments(), icon: Calendar },
     professional: {
-        title: 'Mi disponibilidad',
-        href: availability(),
+        title: 'Agenda',
+        href: calendar(),
         icon: CalendarDays,
     },
     assistant: {
@@ -43,18 +45,24 @@ const agendaNavItems: Partial<Record<User['role'], NavItem>> = {
 const mainNavItems = computed<NavItem[]>(() => {
     const role = page.props.auth.user?.role;
     const agendaItem = role ? agendaNavItems[role] : undefined;
-    const canCreateStaff = role === 'assistant' || role === 'administrator';
 
     return [
         { title: 'Panel', href: dashboard(), icon: LayoutGrid },
         ...(agendaItem ? [agendaItem] : []),
-        ...(canCreateStaff
+        ...(role === 'assistant'
+            ? [
+                  { title: 'Clientes', href: clients(), icon: Users },
+                  {
+                      title: 'Profesionales',
+                      href: professionals(),
+                      icon: Contact,
+                  },
+              ]
+            : []),
+        ...(role === 'administrator'
             ? [
                   {
-                      title:
-                          role === 'administrator'
-                              ? 'Crear asistente'
-                              : 'Crear cuenta',
+                      title: 'Crear asistente',
                       href: createStaff(),
                       icon: UserPlus,
                   },

@@ -21,6 +21,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string $email
  * @property Carbon|null $email_verified_at
  * @property UserRole $role
+ * @property array{duration_minutes: int, days: list<list<array{start: string, end: string}>>, settings?: array{starts_on: string|null, ends_on: string|null, maximum_days: int|null, buffer_minutes: int|null, daily_limit: int|null, exceptions: list<array{date: string, ranges: list<array{start: string, end: string}>}>}}|null $availability_schedule
  * @property string $password
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
@@ -30,7 +31,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property Carbon|null $updated_at
  */
 #[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
+#[Hidden(['availability_schedule', 'password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
@@ -46,6 +47,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     protected function casts(): array
     {
         return [
+            'availability_schedule' => 'array',
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'role' => UserRole::class,
