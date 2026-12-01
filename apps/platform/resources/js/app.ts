@@ -40,3 +40,24 @@ void createInertiaApp({
 
 // This will listen for flash toast data from the server...
 initializeFlashToast();
+
+if (
+    import.meta.env.PROD &&
+    typeof window !== 'undefined' &&
+    'serviceWorker' in navigator
+) {
+    const worker = document.querySelector<HTMLMetaElement>(
+        'meta[name="service-worker"]',
+    );
+
+    if (worker?.content) {
+        void navigator.serviceWorker
+            .register(worker.content)
+            .catch((error: unknown) => {
+                console.warn(
+                    'No se pudo iniciar la aplicación instalable.',
+                    error,
+                );
+            });
+    }
+}

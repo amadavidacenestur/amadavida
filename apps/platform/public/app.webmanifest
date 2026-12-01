@@ -1,0 +1,23 @@
+{
+    "id": "/",
+    "name": "Amada Vida",
+    "short_name": "Amada Vida",
+    "lang": "es-EC",
+    "start_url": "/dashboard",
+    "scope": "/",
+    "display": "standalone",
+    "background_color": "#fffcff",
+    "theme_color": "#fffcff",
+    "icons": [
+        {
+            "src": "/brand/pwa-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "/brand/pwa-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        }
+    ]
+}

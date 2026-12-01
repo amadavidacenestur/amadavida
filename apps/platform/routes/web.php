@@ -9,6 +9,16 @@ use App\Http\Controllers\StaffAccountController;
 use App\Http\Middleware\RequireUserRole;
 use Illuminate\Support\Facades\Route;
 
+Route::get('service-worker.js', function () {
+    $worker = public_path('build/service-worker.js');
+    abort_unless(is_file($worker), 404);
+
+    return response()->file($worker, [
+        'Content-Type' => 'text/javascript; charset=UTF-8',
+        'Cache-Control' => 'no-cache, private',
+    ]);
+})->withoutMiddleware('web')->name('pwa.worker');
+
 Route::inertia('/', 'Welcome')->name('home');
 
 Route::get('register', fn () => to_route('intake.create'));

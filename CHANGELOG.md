@@ -51,3 +51,4 @@
 - Los filtros móviles se integran con la búsqueda y muestran chips de estado, un calendario y un selector de profesional desde paneles inferiores.
 - Las listas móviles de citas, solicitudes, clientes y profesionales abren páginas de detalle al tocar un registro. Las acciones de cada registro quedan disponibles en su detalle.
 - Los estados de las listas móviles y sus detalles se muestran como badges con icono y texto.
+- Vite genera el service worker de Amada Vida para la instalación y la caché de recursos estáticos. La plataforma admite recordar la sesión durante 30 días en el dispositivo y prepara la recepción de avisos push genéricos.
