@@ -44,3 +44,5 @@
 - Solicitudes, Clientes y Profesionales ajustan sus columnas y muestran los estados con iconos accesibles. La fecha y hora de recepción se separan en Solicitudes.
 - Los iconos de estado se centran y las acciones se alinean a la derecha en Citas, Solicitudes, Clientes y Profesionales.
 - Se retira la columna de aceptación del uso de datos del listado de Solicitudes, ya que el formulario exige esa confirmación al enviar.
+- Se compacta la navegación móvil, se retira el símbolo repetido de la portada y se mantiene «Agendar cita» visible al desplazarse.
+- «Agendar cita» abre las opciones de primer contacto y acceso para clientes con cuenta cuando se configura la URL de la plataforma (issue #24).
