@@ -46,6 +46,8 @@ if (directory) {
             { title, href: create({ query: { directory } }) },
         ],
     });
+} else {
+    setLayoutProps({ breadcrumbs: [{ title, href: create() }] });
 }
 
 function submit() {

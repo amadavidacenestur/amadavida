@@ -44,3 +44,5 @@
 - Solicitudes, Clientes y Profesionales ajustan sus columnas y muestran los estados con iconos accesibles. La fecha y hora de recepción se separan en Solicitudes.
 - Los iconos de estado se centran y las acciones se alinean a la derecha en Citas, Solicitudes, Clientes y Profesionales.
 - Se retira la columna de aceptación del uso de datos del listado de Solicitudes, ya que el formulario exige esa confirmación al enviar.
+- La plataforma utiliza una barra inferior de hasta cuatro accesos en móvil y una flecha para regresar desde las subpáginas.
+- La navegación móvil reúne la cuenta y los accesos secundarios en Más y muestra las acciones principales en un botón flotante.
