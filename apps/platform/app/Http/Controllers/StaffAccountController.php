@@ -28,23 +28,51 @@ class StaffAccountController extends Controller
         return $this->directory($request, UserRole::Professional);
     }
 
+    public function showClient(User $user): Response
+    {
+        return $this->show($user, UserRole::Applicant);
+    }
+
+    public function showProfessional(User $user): Response
+    {
+        return $this->show($user, UserRole::Professional);
+    }
+
+    private function show(User $user, UserRole $role): Response
+    {
+        abort_unless($user->role === $role, 404);
+
+        Inertia::encryptHistory();
+
+        return Inertia::render('AccountDetails', [
+            'account' => $this->present($user),
+            'accountRole' => $role->value,
+        ]);
+    }
+
     private function directory(Request $request, UserRole $role): Response
     {
         $accounts = User::query()->where('role', $role->value)
             ->orderBy('name')->orderBy('id')
             ->get(['id', 'name', 'email', 'email_verified_at'])
-            ->map(fn (User $user): array => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-                'active' => $user->hasVerifiedEmail(),
-            ]);
+            ->map($this->present(...));
 
         return Inertia::render('AccountDirectory', [
             'accounts' => ['data' => $accounts->all()],
             'accountRole' => $role->value,
             'status' => $request->session()->get('staff_status'),
         ]);
+    }
+
+    /** @return array{id: int, name: string, email: string, active: bool} */
+    private function present(User $user): array
+    {
+        return [
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'active' => $user->hasVerifiedEmail(),
+        ];
     }
 
     public function create(Request $request): Response

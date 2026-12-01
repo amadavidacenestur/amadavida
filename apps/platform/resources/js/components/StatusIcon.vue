@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { LucideIcon } from '@lucide/vue';
+import { Badge } from '@/components/ui/badge';
 import {
     Tooltip,
     TooltipContent,
@@ -15,10 +16,14 @@ defineProps<{
 </script>
 
 <template>
-    <span v-if="showLabel" :class="['inline-flex items-center gap-2', color]">
-        <component :is="icon" class="size-5 shrink-0" aria-hidden="true" />
+    <Badge
+        v-if="showLabel"
+        variant="outline"
+        :class="['max-w-full gap-1.5 whitespace-normal', color]"
+    >
+        <component :is="icon" class="size-3.5 shrink-0" aria-hidden="true" />
         <span>{{ label }}</span>
-    </span>
+    </Badge>
     <Tooltip v-else>
         <TooltipTrigger as-child>
             <span

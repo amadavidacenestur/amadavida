@@ -1,14 +1,21 @@
 <script setup lang="ts">
 import { Head, Link, setLayoutProps } from '@inertiajs/vue3';
-import { CircleCheck, Clock3 } from '@lucide/vue';
+import { UserRound } from '@lucide/vue';
 import { h } from 'vue';
 import { createColumnHelper } from '@tanstack/vue-table';
 import DataTable from '@/components/DataTable.vue';
+import MobileTableRow from '@/components/MobileTableRow.vue';
 import StatusIcon from '@/components/StatusIcon.vue';
 import type { DataTableFeatures } from '@/components/dataTableFeatures';
 import { Button } from '@/components/ui/button';
-import { internalAppointments } from '@/routes/agenda';
-import { clients, create, professionals } from '@/routes/staff';
+import { accountStatus, appointmentLink } from '@/lib/accountDirectory';
+import {
+    clients,
+    create,
+    professionals,
+    showClient,
+    showProfessional,
+} from '@/routes/staff';
 
 type Account = { id: number; name: string; email: string; active: boolean };
 
@@ -28,25 +35,6 @@ setLayoutProps({
         href: create({ query: { directory: props.accountRole } }),
     },
 });
-
-function accountStatus(active: boolean) {
-    return active
-        ? { label: 'Activa', icon: CircleCheck, color: 'text-emerald-700' }
-        : {
-              label: 'Pendiente de activación',
-              icon: Clock3,
-              color: 'text-amber-700',
-          };
-}
-
-function appointmentLink(id: number) {
-    return internalAppointments({
-        query: {
-            request: 1,
-            [isProfessional ? 'professional_id' : 'client_id']: id,
-        },
-    });
-}
 
 const columnWidths = {
     name: '29%',
@@ -114,7 +102,7 @@ const filters = [
                     class="h-auto min-h-8 max-w-full whitespace-normal"
                 >
                     <Link
-                        :href="appointmentLink(row.id)"
+                        :href="appointmentLink(row.id, isProfessional)"
                         :aria-label="`Registrar cita para ${row.name}`"
                         >Registrar cita</Link
                     >
@@ -122,36 +110,26 @@ const filters = [
             </template>
             <template #mobile="{ rows }">
                 <ul>
-                    <li
+                    <MobileTableRow
                         v-for="row in rows"
                         :key="row.id"
-                        class="grid gap-4 text-sm wrap-anywhere"
+                        :href="
+                            isProfessional
+                                ? showProfessional.url(row.id)
+                                : showClient.url(row.id)
+                        "
+                        :title="row.name"
+                        :icon="UserRound"
                     >
-                        <div class="grid gap-2">
-                            <strong>{{ row.name }}</strong>
-                            <StatusIcon
-                                v-bind="accountStatus(row.active)"
-                                show-label
-                            />
-                        </div>
-                        <dl class="grid gap-1 border-t pt-3">
-                            <dt
-                                class="text-xs font-medium text-muted-foreground"
-                            >
-                                Correo electrónico
-                            </dt>
-                            <dd>{{ row.email }}</dd>
-                        </dl>
-                        <div class="flex justify-end border-t pt-3">
-                            <Button as-child variant="outline" class="min-h-11">
-                                <Link
-                                    :href="appointmentLink(row.id)"
-                                    :aria-label="`Registrar cita para ${row.name}`"
-                                    >Registrar cita</Link
-                                >
-                            </Button>
-                        </div>
-                    </li>
+                        <p class="text-xs wrap-anywhere text-muted-foreground">
+                            {{ row.email }}
+                        </p>
+                        <StatusIcon
+                            v-bind="accountStatus(row.active)"
+                            show-label
+                            class="text-xs"
+                        />
+                    </MobileTableRow>
                 </ul>
             </template>
         </DataTable>

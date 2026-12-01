@@ -1,9 +1,18 @@
 <script setup lang="ts">
+import { CalendarDays } from '@lucide/vue';
 import { createColumnHelper } from '@tanstack/vue-table';
-import { Head, Link, router, useForm, setLayoutProps } from '@inertiajs/vue3';
+import {
+    Head,
+    Link,
+    router,
+    useForm,
+    setLayoutProps,
+    usePage,
+} from '@inertiajs/vue3';
 import { computed, h, nextTick, onMounted, ref, watch, watchEffect } from 'vue';
 import AppointmentStatusIcon from '@/components/AppointmentStatusIcon.vue';
 import DataTable from '@/components/DataTable.vue';
+import MobileTableRow from '@/components/MobileTableRow.vue';
 import type { DataTableFeatures } from '@/components/dataTableFeatures';
 import InputError from '@/components/InputError.vue';
 import ScheduleCalendar from '@/components/ScheduleCalendar.vue';
@@ -32,9 +41,14 @@ import {
     storeAppointment,
     storeInternalAppointment,
     verifyPayment,
+    showAppointment,
+    showInternalAppointment,
+    payments,
 } from '@/routes/agenda';
+import { describeDate, describeMoment } from '@/lib/localDate';
 import {
     appointmentStatus,
+    describeSessionTime,
     isPaymentPending,
     type AppointmentEntry,
 } from '@/types/appointments';
@@ -58,6 +72,19 @@ const professional = props.mode === 'professional';
 const assistant = props.mode === 'assistant';
 const title = customer ? 'Mis citas' : 'Citas';
 const route = customer ? appointments : internalAppointments;
+const page = usePage();
+
+function appointmentDetail(id: number) {
+    if (customer) return showAppointment.url(id);
+
+    return showInternalAppointment.url(id, {
+        query:
+            page.url.split('?')[0] === payments.url()
+                ? { from: 'payments' }
+                : {},
+    });
+}
+
 const requesting = ref(props.requesting);
 const requestLink = {
     title: customer ? 'Solicitar cita' : 'Registrar cita',
@@ -141,22 +168,6 @@ const paymentOpen = computed({
         if (!open) paymentId.value = null;
     },
 });
-const dateLabel = new Intl.DateTimeFormat('es-EC', {
-    dateStyle: 'full',
-    timeZone: 'UTC',
-});
-function describeDate(date: string) {
-    return dateLabel.format(new Date(date + 'T00:00:00Z'));
-}
-
-function describeMoment(timestamp: string) {
-    const [date, time] = timestamp.split('T');
-    return `${describeDate(date)} a las ${time}`;
-}
-
-function describeSessionTime(start: string, end: string) {
-    return `${start.slice(11)} – ${end.slice(0, 10) === start.slice(0, 10) ? end.slice(11) : describeMoment(end)}`;
-}
 
 const appointmentColumnWidths: Record<string, string> = assistant
     ? {
@@ -724,117 +735,31 @@ function save() {
                 </template>
                 <template #mobile="{ rows }">
                     <ul>
-                        <li
+                        <MobileTableRow
                             v-for="appointment in rows"
                             :key="appointment.id"
-                            class="grid gap-4 text-sm"
+                            :href="appointmentDetail(appointment.id)"
+                            :title="appointment.name"
+                            :icon="CalendarDays"
                         >
-                            <div class="grid gap-2">
-                                <p class="font-semibold wrap-anywhere">
-                                    {{ appointment.name }}
-                                </p>
-                                <AppointmentStatusIcon
-                                    :status="appointment.status"
-                                    show-label
-                                />
-                            </div>
-                            <dl class="grid gap-3 border-t pt-3">
-                                <div
-                                    v-if="
-                                        assistant &&
-                                        appointment.professional_name
-                                    "
-                                    class="grid gap-1"
-                                >
-                                    <dt
-                                        class="text-xs font-medium text-muted-foreground"
-                                    >
-                                        Profesional
-                                    </dt>
-                                    <dd class="wrap-anywhere">
-                                        {{ appointment.professional_name }}
-                                    </dd>
-                                </div>
-                                <div class="grid gap-1">
-                                    <dt
-                                        class="text-xs font-medium text-muted-foreground"
-                                    >
-                                        Fecha y hora
-                                    </dt>
-                                    <dd class="grid gap-0.5">
-                                        <time
-                                            :datetime="
-                                                appointment.starts_at.slice(
-                                                    0,
-                                                    10,
-                                                )
-                                            "
-                                            >{{
-                                                describeDate(
-                                                    appointment.starts_at.slice(
-                                                        0,
-                                                        10,
-                                                    ),
-                                                )
-                                            }}</time
-                                        >
-                                        <span
-                                            class="text-muted-foreground tabular-nums"
-                                            >{{
-                                                describeSessionTime(
-                                                    appointment.starts_at,
-                                                    appointment.ends_at,
-                                                )
-                                            }}</span
-                                        >
-                                    </dd>
-                                </div>
-                                <div
-                                    v-if="
-                                        appointment.status === 'held' &&
-                                        appointment.held_until
-                                    "
-                                    class="grid gap-1"
-                                >
-                                    <dt
-                                        class="text-xs font-medium text-muted-foreground"
-                                    >
-                                        Vence el
-                                    </dt>
-                                    <dd>
-                                        {{
-                                            describeMoment(
-                                                appointment.held_until,
-                                            )
-                                        }}
-                                    </dd>
-                                </div>
-                            </dl>
-                            <div
-                                v-if="
-                                    (customer || assistant) &&
-                                    isPaymentPending(appointment.status)
-                                "
-                                class="flex justify-end border-t pt-3"
+                            <p
+                                v-if="appointment.professional_name"
+                                class="text-xs wrap-anywhere text-muted-foreground"
                             >
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    class="min-h-11"
-                                    @click="
-                                        assistant
-                                            ? openVerification(appointment.id)
-                                            : (paymentId = appointment.id)
-                                    "
-                                >
-                                    {{
-                                        assistant
-                                            ? 'Verificar pago'
-                                            : 'Registrar pago'
-                                    }}
-                                </Button>
-                            </div>
-                        </li>
+                                {{ appointment.professional_name }}
+                            </p>
+                            <time
+                                :datetime="appointment.starts_at"
+                                class="text-xs text-muted-foreground"
+                            >
+                                {{ describeMoment(appointment.starts_at) }}
+                            </time>
+                            <AppointmentStatusIcon
+                                :status="appointment.status"
+                                show-label
+                                class="text-xs"
+                            />
+                        </MobileTableRow>
                     </ul>
                 </template>
             </DataTable>

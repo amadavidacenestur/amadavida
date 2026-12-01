@@ -31,11 +31,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::middleware(RequireUserRole::class.':'.UserRole::Applicant->value)->group(function () {
         Route::get('citas', [AppointmentController::class, 'index'])->name('agenda.appointments');
+        Route::get('citas/{appointment}', [AppointmentController::class, 'show'])->name('agenda.showAppointment');
         Route::post('citas', [AppointmentController::class, 'store'])->name('agenda.storeAppointment');
     });
 
     Route::middleware(RequireUserRole::class.':'.UserRole::Professional->value.','.UserRole::Assistant->value)->group(function () {
         Route::get('agenda/citas', [AppointmentController::class, 'index'])->name('agenda.internalAppointments');
+        Route::get('agenda/citas/{appointment}', [AppointmentController::class, 'show'])->name('agenda.showInternalAppointment');
         Route::post('agenda/citas', [AppointmentController::class, 'store'])->name('agenda.storeInternalAppointment');
     });
 
@@ -55,8 +57,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::middleware(RequireUserRole::class.':'.UserRole::Assistant->value)->group(function () {
         Route::patch('agenda/citas/{appointment}/pago', [AppointmentController::class, 'verifyPayment'])->name('agenda.verifyPayment');
         Route::get('solicitudes/{intakeRequest}/motivo', [IntakeRequestController::class, 'showReason'])->name('intake.showReason');
+        Route::get('solicitudes/{intakeRequest}', [IntakeRequestController::class, 'show'])->name('intake.show');
         Route::get('solicitudes', [IntakeRequestController::class, 'index'])->name('intake.index');
         Route::get('clientes', [StaffAccountController::class, 'clients'])->name('staff.clients');
+        Route::get('clientes/{user}', [StaffAccountController::class, 'showClient'])->name('staff.showClient');
+        Route::get('profesionales/{user}', [StaffAccountController::class, 'showProfessional'])->name('staff.showProfessional');
         Route::get('profesionales', [StaffAccountController::class, 'professionals'])->name('staff.professionals');
     });
 

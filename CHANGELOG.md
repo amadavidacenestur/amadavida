@@ -49,3 +49,5 @@
 - Los listados móviles muestran un borde completo por registro, agrupan los datos y reservan espacio para las acciones.
 - Los listados móviles cargan más registros al desplazarse, mientras las tablas de escritorio conservan la paginación.
 - Los filtros móviles se integran con la búsqueda y muestran chips de estado, un calendario y un selector de profesional desde paneles inferiores.
+- Las listas móviles de citas, solicitudes, clientes y profesionales abren páginas de detalle al tocar un registro. Las acciones de cada registro quedan disponibles en su detalle.
+- Los estados de las listas móviles y sus detalles se muestran como badges con icono y texto.

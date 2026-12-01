@@ -534,7 +534,7 @@ function reset() {
             </div>
             <div
                 v-if="$slots.mobile"
-                class="md:hidden [&>ul]:grid [&>ul]:gap-4 [&>ul>li]:min-w-0 [&>ul>li]:rounded-lg [&>ul>li]:border [&>ul>li]:border-border [&>ul>li]:bg-background [&>ul>li]:p-4"
+                class="md:hidden [&>ul]:grid [&>ul]:gap-3"
             >
                 <slot name="mobile" :rows="mobileRows" />
                 <div

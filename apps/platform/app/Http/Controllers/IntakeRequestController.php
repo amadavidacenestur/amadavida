@@ -107,18 +107,36 @@ class IntakeRequestController extends Controller
     public function index(Request $request): HttpResponse
     {
         $requests = IntakeRequest::query()->orderByDesc('id')->get(['id', 'name', 'email', 'whatsapp', 'created_at'])
-            ->map(fn (IntakeRequest $intake): array => [
-                'id' => $intake->id,
-                'name' => $intake->name,
-                'email' => $intake->email,
-                'whatsapp' => $intake->whatsapp,
-                'received_at' => $intake->created_at?->setTimezone('America/Guayaquil')->format('Y-m-d\TH:i'),
-            ]);
+            ->map($this->present(...));
 
         $response = Inertia::render('IntakeRequests', ['requests' => ['data' => $requests->all()]])->toResponse($request);
         $response->headers->set('Cache-Control', 'private, no-store');
 
         return $response;
+    }
+
+    public function show(Request $request, IntakeRequest $intakeRequest): HttpResponse
+    {
+        Inertia::encryptHistory();
+
+        $response = Inertia::render('IntakeRequestDetails', [
+            'intake' => [...$this->present($intakeRequest), 'reason' => $intakeRequest->reason],
+        ])->toResponse($request);
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
+    }
+
+    /** @return array{id: int, name: string, email: string, whatsapp: string, received_at: string|null} */
+    private function present(IntakeRequest $intake): array
+    {
+        return [
+            'id' => $intake->id,
+            'name' => $intake->name,
+            'email' => $intake->email,
+            'whatsapp' => $intake->whatsapp,
+            'received_at' => $intake->created_at?->setTimezone('America/Guayaquil')->format('Y-m-d\TH:i'),
+        ];
     }
 
     public function showReason(IntakeRequest $intakeRequest): JsonResponse
