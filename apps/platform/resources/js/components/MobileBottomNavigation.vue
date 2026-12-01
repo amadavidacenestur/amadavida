@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { Ellipsis, LayoutGrid, LogOut, Plus, Settings } from '@lucide/vue';
+import {
+    Download,
+    Ellipsis,
+    LayoutGrid,
+    LogOut,
+    Plus,
+    Settings,
+} from '@lucide/vue';
 import { computed, ref } from 'vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,6 +20,7 @@ import {
 } from '@/components/ui/sheet';
 import { dashboard, logout } from '@/routes';
 import { edit } from '@/routes/profile';
+import { install } from '@/routes/platform-app';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
 import { usePlatformNavigation } from '@/composables/usePlatformNavigation';
 import { toUrl } from '@/lib/utils';
@@ -29,6 +37,7 @@ const secondaryItems = computed(() => [
         : []),
     ...mobileNavItems.value.slice(3),
     { title: 'Perfil y configuración', href: edit(), icon: Settings },
+    { title: 'Instalar aplicación', href: install(), icon: Download },
 ]);
 const { currentUrl, isCurrentUrl } = useCurrentUrl();
 

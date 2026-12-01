@@ -5,6 +5,7 @@ use App\Http\Controllers\AccountInvitationController;
 use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\AvailabilityController;
 use App\Http\Controllers\IntakeRequestController;
+use App\Http\Controllers\PlatformNotificationController;
 use App\Http\Controllers\StaffAccountController;
 use App\Http\Middleware\RequireUserRole;
 use Illuminate\Support\Facades\Route;
@@ -65,6 +66,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('agenda.payments');
 
     Route::middleware(RequireUserRole::class.':'.UserRole::Assistant->value)->group(function () {
+        Route::get('notificaciones', [PlatformNotificationController::class, 'index'])->name('notifications.index');
+        Route::patch('notificaciones/leer', [PlatformNotificationController::class, 'readAll'])->name('notifications.readAll');
+        Route::patch('notificaciones/{notification}/abrir', [PlatformNotificationController::class, 'open'])->whereUuid('notification')->name('notifications.open');
+        Route::get('settings/notifications', [PlatformNotificationController::class, 'settings'])->name('notifications.settings');
+        Route::post('settings/notifications/device', [PlatformNotificationController::class, 'subscribe'])->middleware('throttle:12,1')->name('notifications.subscribe');
+        Route::delete('settings/notifications/device', [PlatformNotificationController::class, 'unsubscribe'])->name('notifications.unsubscribe');
         Route::patch('agenda/citas/{appointment}/pago', [AppointmentController::class, 'verifyPayment'])->name('agenda.verifyPayment');
         Route::get('solicitudes/{intakeRequest}/motivo', [IntakeRequestController::class, 'showReason'])->name('intake.showReason');
         Route::get('solicitudes/{intakeRequest}', [IntakeRequestController::class, 'show'])->name('intake.show');

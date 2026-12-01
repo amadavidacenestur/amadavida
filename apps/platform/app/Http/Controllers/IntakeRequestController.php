@@ -2,11 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\UserRole;
 use App\Models\IntakeRequest;
+use App\Models\User;
+use App\Notifications\FirstContactReceived;
+use App\Notifications\PlatformPush;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -62,14 +67,25 @@ class IntakeRequestController extends Controller
 
         $phone = preg_replace('/[^0-9+]/', '', $details['whatsapp']);
         $details['whatsapp'] = preg_match('/^09[0-9]{8}$/D', $phone) === 1 ? '+593'.substr($phone, 1) : $phone;
-        IntakeRequest::query()->create([
-            'name' => $details['name'],
-            'email' => $details['email'],
-            'whatsapp' => $details['whatsapp'],
-            'reason' => $details['reason'],
-            'data_use_accepted_at' => now(),
-            'data_use_notice_version' => self::DATA_USE_NOTICE_VERSION,
-        ]);
+        DB::transaction(function () use ($details): void {
+            $intake = IntakeRequest::query()->create([
+                'name' => $details['name'],
+                'email' => $details['email'],
+                'whatsapp' => $details['whatsapp'],
+                'reason' => $details['reason'],
+                'data_use_accepted_at' => now(),
+                'data_use_notice_version' => self::DATA_USE_NOTICE_VERSION,
+            ]);
+
+            User::query()->where('role', UserRole::Assistant->value)->whereNotNull('email_verified_at')
+                ->eachById(function (User $assistant) use ($intake): void {
+                    $assistant->notify(new FirstContactReceived($intake->id));
+
+                    if (PlatformPush::configured() && $assistant->pushSubscriptions()->exists()) {
+                        $assistant->notify((new PlatformPush)->afterCommit());
+                    }
+                });
+        });
 
         return to_route('intake.create')->with('intake_received', true);
     }

@@ -80,13 +80,13 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
-    const dashboard = new URL('/dashboard', self.location.origin).href;
+    const inbox = new URL('/notificaciones', self.location.origin).href;
 
     event.waitUntil(
         self.clients.matchAll({ type: 'window' }).then((windows) => {
-            const existing = windows.find((window) => window.url === dashboard);
+            const existing = windows.find((window) => window.url === inbox);
 
-            return existing ? existing.focus() : self.clients.openWindow(dashboard);
+            return existing ? existing.focus() : self.clients.openWindow(inbox);
         }),
     );
 });

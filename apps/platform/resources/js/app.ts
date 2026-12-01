@@ -3,7 +3,10 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import AuthSplitLayout from '@/layouts/auth/AuthSplitLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
+import { trackAppInstallation } from '@/lib/appInstallation';
 import { initializeFlashToast } from '@/lib/flashToast';
+
+if (typeof window !== 'undefined') trackAppInstallation();
 
 const appName = 'Amada Vida';
 

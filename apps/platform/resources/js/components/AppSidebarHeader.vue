@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { Link, usePage } from '@inertiajs/vue3';
-import { ArrowLeft, Settings } from '@lucide/vue';
+import { Link, usePage, usePoll } from '@inertiajs/vue3';
+import { ArrowLeft, Bell, Settings } from '@lucide/vue';
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import Breadcrumbs from '@/components/Breadcrumbs.vue';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
+import { index as notifications } from '@/routes/notifications';
 import type { BreadcrumbItem } from '@/types';
 
 const props = withDefaults(
@@ -20,6 +21,14 @@ const props = withDefaults(
     },
 );
 const page = usePage();
+const assistant = page.props.auth.user.role === 'assistant';
+
+if (assistant) {
+    usePoll(30_000, {
+        only: ['unreadNotificationCount', 'notifications'],
+    });
+}
+
 const mobileTitle = computed(
     () => props.breadcrumbs.at(-1)?.title ?? 'Amada Vida',
 );
@@ -69,6 +78,32 @@ const parent = computed(
                 </p>
             </div>
         </div>
+        <Button
+            v-if="assistant"
+            as-child
+            variant="ghost"
+            size="icon"
+            class="size-11 shrink-0"
+        >
+            <Link
+                :href="notifications()"
+                class="relative"
+                :aria-label="`Notificaciones (${page.props.unreadNotificationCount} sin leer)`"
+            >
+                <Bell aria-hidden="true" />
+                <span
+                    v-if="page.props.unreadNotificationCount"
+                    aria-hidden="true"
+                    class="absolute top-0.5 right-0.5 min-w-4 rounded-full bg-primary px-1 text-center text-[0.625rem] text-primary-foreground"
+                >
+                    {{
+                        page.props.unreadNotificationCount > 99
+                            ? '99+'
+                            : page.props.unreadNotificationCount
+                    }}
+                </span>
+            </Link>
+        </Button>
         <Button
             v-if="settingsLink"
             as-child
