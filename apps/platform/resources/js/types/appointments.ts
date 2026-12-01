@@ -8,6 +8,8 @@ export type AppointmentEntry = {
     ends_at: string;
     held_until: string | null;
     status: string;
+    has_transfer: boolean;
+    has_receipt: boolean;
 };
 
 export function isPaymentPending(status: string): boolean {

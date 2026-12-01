@@ -3,6 +3,7 @@
 use App\Enums\UserRole;
 use App\Http\Controllers\AccountInvitationController;
 use App\Http\Controllers\AppointmentController;
+use App\Http\Controllers\AppointmentTransferController;
 use App\Http\Controllers\AvailabilityController;
 use App\Http\Controllers\IntakeRequestController;
 use App\Http\Controllers\PlatformNotificationController;
@@ -50,6 +51,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('agenda/citas', [AppointmentController::class, 'index'])->name('agenda.internalAppointments');
         Route::get('agenda/citas/{appointment}', [AppointmentController::class, 'show'])->name('agenda.showInternalAppointment');
         Route::post('agenda/citas', [AppointmentController::class, 'store'])->name('agenda.storeInternalAppointment');
+    });
+
+    Route::middleware(RequireUserRole::class.':'.UserRole::Applicant->value.','.UserRole::Assistant->value)->group(function () {
+        Route::post('citas/{appointment}/transferencia', [AppointmentTransferController::class, 'store'])->name('agenda.storeTransfer');
+        Route::get('citas/{appointment}/comprobante', [AppointmentTransferController::class, 'preview'])->name('agenda.previewReceipt');
     });
 
     Route::prefix('agenda')

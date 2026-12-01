@@ -49,6 +49,10 @@ class AppointmentController extends Controller
         $professionalId = $user->role === UserRole::Professional ? $user->id : (int) ($data['professional_id'] ?? 0);
         $professional = User::query()->where('role', UserRole::Professional->value)->find($professionalId);
         $appointments = Appointment::query()
+            ->when($customer || $user->role === UserRole::Assistant, fn ($query) => $query->withExists([
+                'transfer',
+                'transfer as receipt_exists' => fn ($transfer) => $transfer->whereNotNull('receipt_path')->where('receipt_path', '!=', ''),
+            ]))
             ->when($customer, fn ($query) => $query->where('client_id', $user->id),
                 fn ($query) => $query
                     ->when($professionalId > 0, fn ($query) => $query->where('professional_id', $professionalId))
@@ -89,6 +93,7 @@ class AppointmentController extends Controller
 
         $assistant = $user->role === UserRole::Assistant;
         $customer = $user->role === UserRole::Applicant;
+        $transfer = $assistant || $customer ? $appointment->transfer()->first() : null;
         $fromPayments = $assistant && $request->query('from') === 'payments';
         $appointmentDetails = $this->present([$appointment], $customer, $assistant)[0];
         $backUrl = match (true) {
@@ -104,11 +109,21 @@ class AppointmentController extends Controller
             'appointment' => [
                 ...$appointmentDetails,
                 'reason' => $appointment->reason,
+                'has_transfer' => $transfer !== null,
+                'has_receipt' => filled($transfer?->receipt_path),
+                'transfer' => $transfer === null ? null : [
+                    'bank' => $transfer->bank,
+                    'paid_on' => $transfer->paid_on,
+                    'voucher' => $transfer->voucher,
+                    'has_receipt' => filled($transfer->receipt_path),
+                    'is_pdf' => str_ends_with($transfer->receipt_path ?? '', '.pdf'),
+                ],
                 'payment_reference' => $assistant ? $appointment->payment_reference : null,
                 'payment_verified_at' => $appointment->payment_verified_at === null ? null : $this->displayDate($appointment->payment_verified_at),
             ],
             'mode' => $user->role->value,
             'backUrl' => $backUrl,
+            'openPaymentForm' => $customer && $request->boolean('register_payment'),
             'backLabel' => match (true) {
                 $customer => 'Mis citas',
                 $fromPayments => 'Pagos',
@@ -254,7 +269,7 @@ class AppointmentController extends Controller
 
     /**
      * @param  list<Appointment>  $appointments
-     * @return list<array{id: int, name: string, starts_at: string, ends_at: string, held_until: string|null, status: string, professional_name: string|null}>
+     * @return list<array{id: int, name: string, starts_at: string, ends_at: string, held_until: string|null, status: string, has_transfer: bool, has_receipt: bool, professional_name: string|null}>
      */
     private function present(array $appointments, bool $customer, bool $includeProfessional = false): array
     {
@@ -267,6 +282,8 @@ class AppointmentController extends Controller
 
         return array_map(fn (Appointment $appointment): array => [
             'id' => $appointment->id,
+            'has_transfer' => (bool) $appointment->getAttribute('transfer_exists'),
+            'has_receipt' => (bool) $appointment->getAttribute('receipt_exists'),
             'professional_name' => $professionals->get($appointment->professional_id),
             'name' => $accounts->get($customer ? $appointment->professional_id : $appointment->client_id, ''),
             'starts_at' => $this->displayDate($appointment->starts_at),

@@ -60,3 +60,4 @@
 - «Agendar cita» abre las opciones de primer contacto y acceso para clientes con cuenta cuando se configura la URL de la plataforma (issue #24).
 - El despliegue prepara los directorios compartidos de Laravel que falten antes de compilar.
 - El despliegue registra la activación de current y el resultado HTTP de cada comprobación de Nginx.
+- La persona solicitante y la asistente pueden registrar los datos de una transferencia y adjuntar un comprobante de hasta 5 MB en el detalle de la cita (issue #20).

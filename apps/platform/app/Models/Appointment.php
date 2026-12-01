@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable(['professional_id', 'client_id', 'created_by', 'starts_at', 'ends_at', 'held_until', 'status', 'reason'])]
 class Appointment extends Model
@@ -18,6 +19,12 @@ class Appointment extends Model
     protected function casts(): array
     {
         return ['reason' => 'encrypted'];
+    }
+
+    /** @return HasOne<AppointmentTransfer, $this> */
+    public function transfer(): HasOne
+    {
+        return $this->hasOne(AppointmentTransfer::class);
     }
 
     /** @param Builder<Appointment> $query */

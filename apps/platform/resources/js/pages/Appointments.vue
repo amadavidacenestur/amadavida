@@ -17,15 +17,6 @@ import type { DataTableFeatures } from '@/components/dataTableFeatures';
 import InputError from '@/components/InputError.vue';
 import ScheduleCalendar from '@/components/ScheduleCalendar.vue';
 import { Button } from '@/components/ui/button';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogHeader,
-    DialogTitle,
-    DialogClose,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
     Select,
@@ -40,7 +31,6 @@ import {
     internalAppointments,
     storeAppointment,
     storeInternalAppointment,
-    verifyPayment,
     showAppointment,
     showInternalAppointment,
     payments,
@@ -74,8 +64,12 @@ const title = customer ? 'Mis citas' : 'Citas';
 const route = customer ? appointments : internalAppointments;
 const page = usePage();
 
-function appointmentDetail(id: number) {
-    if (customer) return showAppointment.url(id);
+function appointmentDetail(id: number, registerPayment = false) {
+    if (customer) {
+        return showAppointment.url(id, {
+            query: registerPayment ? { register_payment: 1 } : {},
+        });
+    }
 
     return showInternalAppointment.url(id, {
         query:
@@ -154,21 +148,6 @@ function selectNextAvailableDate() {
     if (nextAvailableDate.value) filters.date = nextAvailableDate.value;
 }
 
-const paymentId = ref<number | null>(null);
-const pendingPayment = computed(() =>
-    props.appointments.find(
-        (appointment) =>
-            appointment.id === paymentId.value &&
-            isPaymentPending(appointment.status),
-    ),
-);
-const paymentOpen = computed({
-    get: () => Boolean(pendingPayment.value),
-    set: (open: boolean) => {
-        if (!open) paymentId.value = null;
-    },
-});
-
 const appointmentColumnWidths: Record<string, string> = assistant
     ? {
           name: '19%',
@@ -222,7 +201,10 @@ const appointmentColumns = column.columns([
         id: 'status',
         header: 'Estado',
         cell: ({ row }) =>
-            h(AppointmentStatusIcon, { status: row.original.status }),
+            h(AppointmentStatusIcon, {
+                status: row.original.status,
+                hasTransfer: row.original.has_transfer,
+            }),
         filterFn: 'equalsString',
         sortFn: 'text',
     }),
@@ -343,30 +325,6 @@ if (!customer) {
     );
 }
 
-const verificationId = ref<number | null>(null);
-const verification = useForm({ reference: '' });
-const verificationOpen = computed({
-    get: () => verificationId.value !== null,
-    set: (open: boolean) => {
-        if (!open) verificationId.value = null;
-    },
-});
-
-function openVerification(id: number) {
-    verification.resetAndClearErrors();
-    verificationId.value = id;
-}
-
-function confirmPayment() {
-    if (verificationId.value === null) return;
-    verification.patch(verifyPayment.url(verificationId.value), {
-        preserveScroll: true,
-        onSuccess: () => {
-            verificationId.value = null;
-        },
-    });
-}
-
 function bookSession(start: string) {
     if (
         form.processing ||
@@ -398,12 +356,13 @@ function save() {
                 form.reset('client_id', 'starts_at', 'reason');
                 requesting.value = false;
                 if (customer) {
-                    paymentId.value =
-                        props.appointments.find(
-                            (appointment) =>
-                                appointment.status === 'held' &&
-                                appointment.starts_at === selectedStart,
-                        )?.id ?? null;
+                    const appointment = props.appointments.find(
+                        (entry) =>
+                            entry.status === 'held' &&
+                            entry.starts_at === selectedStart,
+                    );
+                    if (appointment)
+                        router.visit(appointmentDetail(appointment.id));
                 }
             },
         },
@@ -562,7 +521,7 @@ function save() {
             novalidate
             v-if="!customer && requesting"
             class="grid gap-4"
-            @submit.prevent="save"
+            @submit.prevent="save()"
         >
             <div v-if="!professional" class="grid gap-2">
                 <Label for="appointment-professional"
@@ -677,10 +636,14 @@ function save() {
                     :message="form.errors.reason"
                 />
             </div>
-            <div class="flex flex-wrap gap-2">
-                <Button type="submit" :disabled="form.processing"
-                    >Registrar cita</Button
+            <div class="grid gap-2 md:flex md:items-center">
+                <Button
+                    type="submit"
+                    class="min-h-11"
+                    :disabled="form.processing"
                 >
+                    Registrar cita
+                </Button>
                 <Button v-if="professional" as-child variant="outline"
                     ><Link :href="calendar()">Volver a la agenda</Link></Button
                 >
@@ -705,26 +668,43 @@ function save() {
             >
                 <template #actions="{ row: appointment }">
                     <div
-                        v-if="isPaymentPending(appointment.status)"
+                        v-if="
+                            isPaymentPending(appointment.status) ||
+                            appointment.has_transfer
+                        "
                         class="grid justify-items-end gap-1"
                     >
                         <Button
-                            type="button"
+                            as-child
                             size="sm"
                             variant="outline"
                             class="h-auto min-h-8 max-w-full whitespace-normal"
-                            @click="
-                                assistant
-                                    ? openVerification(appointment.id)
-                                    : (paymentId = appointment.id)
-                            "
                         >
-                            {{
-                                assistant ? 'Verificar pago' : 'Registrar pago'
-                            }}
+                            <Link
+                                :href="
+                                    appointmentDetail(
+                                        appointment.id,
+                                        customer && !appointment.has_transfer,
+                                    )
+                                "
+                            >
+                                {{
+                                    assistant &&
+                                    isPaymentPending(appointment.status)
+                                        ? 'Revisar pago'
+                                        : appointment.has_transfer
+                                          ? appointment.has_receipt
+                                              ? 'Ver comprobante'
+                                              : 'Ver pago'
+                                          : 'Registrar pago'
+                                }}
+                            </Link>
                         </Button>
                         <span
-                            v-if="appointment.held_until"
+                            v-if="
+                                appointment.held_until &&
+                                isPaymentPending(appointment.status)
+                            "
                             class="text-xs text-muted-foreground"
                         >
                             Vence el
@@ -756,6 +736,7 @@ function save() {
                             </time>
                             <AppointmentStatusIcon
                                 :status="appointment.status"
+                                :has-transfer="appointment.has_transfer"
                                 show-label
                                 class="text-xs"
                             />
@@ -764,70 +745,5 @@ function save() {
                 </template>
             </DataTable>
         </section>
-        <Dialog v-if="assistant" v-model:open="verificationOpen">
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>Verificar pago</DialogTitle>
-                    <DialogDescription
-                        >Confirma únicamente un pago que ya verificaste. Al
-                        guardar, la cita quedará confirmada.</DialogDescription
-                    >
-                </DialogHeader>
-                <form
-                    novalidate
-                    class="grid gap-3"
-                    @submit.prevent="confirmPayment"
-                >
-                    <Label for="verified-payment-reference"
-                        >Referencia del pago (obligatoria)</Label
-                    >
-                    <Input
-                        id="verified-payment-reference"
-                        v-model="verification.reference"
-                        maxlength="120"
-                        required
-                    />
-                    <InputError :message="verification.errors.reference" />
-                    <Button type="submit" :disabled="verification.processing"
-                        >Confirmar pago</Button
-                    >
-                </form>
-            </DialogContent>
-        </Dialog>
-
-        <Dialog v-if="customer" v-model:open="paymentOpen">
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>Registrar pago</DialogTitle>
-                    <DialogDescription>
-                        {{ pendingPayment?.name }} ·
-                        {{
-                            pendingPayment
-                                ? describeMoment(pendingPayment.starts_at)
-                                : ''
-                        }}
-                    </DialogDescription>
-                </DialogHeader>
-                <p class="text-sm">
-                    Tu cita está pendiente de pago.
-                    <template v-if="pendingPayment?.held_until"
-                        >El apartado vence el
-                        {{
-                            describeMoment(pendingPayment.held_until)
-                        }}.</template
-                    >
-                </p>
-                <p class="text-sm text-muted-foreground">
-                    Aquí podrás registrar el comprobante del pago. Esta función
-                    es una vista previa y todavía no recibe pagos ni
-                    comprobantes.
-                </p>
-                <DialogClose as-child
-                    ><Button type="button" variant="outline"
-                        >Entendido</Button
-                    ></DialogClose
-                >
-            </DialogContent>
-        </Dialog>
     </section>
 </template>
