@@ -54,5 +54,6 @@
 - Vite genera el service worker de Amada Vida para la instalación y la caché de recursos estáticos. La plataforma admite recordar la sesión durante 30 días en el dispositivo y prepara la recepción de avisos push genéricos.
 - Se habilitan la instalación desde la plataforma, la bandeja de primer contacto con historial en base de datos y los avisos push por dispositivo para la asistente.
 - Se prepara el despliegue manual de la plataforma de pruebas al VPS mediante GitHub Actions y SSH, con comprobación de Nginx.
+- El workflow de pruebas compila los recursos de Vite antes de ejecutar Pest para que las pruebas dispongan del manifiesto.
 - Se compacta la navegación móvil, se retira el símbolo repetido de la portada y se mantiene «Agendar cita» visible al desplazarse.
 - «Agendar cita» abre las opciones de primer contacto y acceso para clientes con cuenta cuando se configura la URL de la plataforma (issue #24).
