@@ -55,5 +55,6 @@
 - Se habilitan la instalación desde la plataforma, la bandeja de primer contacto con historial en base de datos y los avisos push por dispositivo para la asistente.
 - Se prepara el despliegue manual de la plataforma de pruebas al VPS mediante GitHub Actions y SSH, con comprobación de Nginx.
 - El workflow de pruebas compila los recursos de Vite antes de ejecutar Pest para que las pruebas dispongan del manifiesto.
+- El despliegue acepta la configuración SSH existente en GitHub Secrets y comprueba el acceso y los requisitos del VPS antes de compilar.
 - Se compacta la navegación móvil, se retira el símbolo repetido de la portada y se mantiene «Agendar cita» visible al desplazarse.
 - «Agendar cita» abre las opciones de primer contacto y acceso para clientes con cuenta cuando se configura la URL de la plataforma (issue #24).

@@ -23,6 +23,16 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Comprobar el acceso SSH y los requisitos del VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_SSH_HOST || vars.VPS_SSH_HOST || 'amadavida.bvelastegui.dev' }}
+          VPS_PORT: ${{ secrets.VPS_SSH_PORT || vars.VPS_SSH_PORT || '22' }}
+          VPS_USER: ${{ secrets.VPS_SSH_USER || vars.VPS_SSH_USER }}
+          VPS_ROOT: ${{ secrets.VPS_DEPLOY_PATH || vars.VPS_DEPLOY_PATH }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: bash .github/scripts/publish-platform-testing.sh --check
+
       - name: Preparar Node.js
         uses: actions/setup-node@v6
         with:
@@ -54,51 +64,17 @@ jobs:
           artifact_dir="$(mktemp -d)"
           trap 'rm -rf -- "$artifact_dir"' EXIT
           git archive "${GITHUB_SHA}:apps/platform" | tar -xf - -C "$artifact_dir"
+          test -s apps/platform/public/build/manifest.json
+          test -s apps/platform/public/build/service-worker.js
           cp -R apps/platform/public/build "$artifact_dir/public/build"
           tar -czf "$RUNNER_TEMP/amada-vida-platform.tar.gz" -C "$artifact_dir" .
 
       - name: Publicar por SSH y verificar Nginx
         env:
-          VPS_HOST: ${{ vars.VPS_SSH_HOST || 'amadavida.bvelastegui.dev' }}
-          VPS_PORT: ${{ vars.VPS_SSH_PORT || '22' }}
-          VPS_USER: ${{ vars.VPS_SSH_USER }}
-          VPS_ROOT: ${{ vars.VPS_DEPLOY_PATH }}
+          VPS_HOST: ${{ secrets.VPS_SSH_HOST || vars.VPS_SSH_HOST || 'amadavida.bvelastegui.dev' }}
+          VPS_PORT: ${{ secrets.VPS_SSH_PORT || vars.VPS_SSH_PORT || '22' }}
+          VPS_USER: ${{ secrets.VPS_SSH_USER || vars.VPS_SSH_USER }}
+          VPS_ROOT: ${{ secrets.VPS_DEPLOY_PATH || vars.VPS_DEPLOY_PATH }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
-        run: |
-          if [[ ! "$VPS_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ||
-                ! "$VPS_PORT" =~ ^[1-9][0-9]{0,4}$ ||
-                "$VPS_PORT" -gt 65535 ||
-                ! "$VPS_USER" =~ ^[a-z_][a-z0-9_-]*$ ||
-                ! "$VPS_ROOT" =~ ^(/[a-zA-Z0-9_-]+)+$ ||
-                -z "$VPS_SSH_KEY" || -z "$VPS_KNOWN_HOSTS" ]]; then
-            echo "::error::La configuración SSH del entorno pruebas está incompleta o es inválida."
-            exit 1
-          fi
-
-          ssh_dir="$(mktemp -d)"
-          chmod 700 "$ssh_dir"
-          printf '%s\n' "$VPS_SSH_KEY" > "$ssh_dir/deploy_key"
-          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
-          chmod 600 "$ssh_dir/deploy_key" "$ssh_dir/known_hosts"
-
-          target="$VPS_USER@$VPS_HOST"
-          options=(-i "$ssh_dir/deploy_key" -o BatchMode=yes -o IdentitiesOnly=yes
-                   -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts"
-                   -o ConnectTimeout=15)
-          remote_dir=''
-          cleanup() {
-            if [[ "$remote_dir" =~ ^/tmp/amada-vida\.[a-zA-Z0-9]{8}$ ]]; then
-              ssh "${options[@]}" -p "$VPS_PORT" "$target" "rm -rf -- $remote_dir" || true
-            fi
-            rm -rf -- "$ssh_dir"
-          }
-          trap cleanup EXIT
-
-          remote_dir="$(ssh "${options[@]}" -p "$VPS_PORT" "$target" 'mktemp -d /tmp/amada-vida.XXXXXXXX')"
-          [[ "$remote_dir" =~ ^/tmp/amada-vida\.[a-zA-Z0-9]{8}$ ]]
-          scp "${options[@]}" -P "$VPS_PORT" "$RUNNER_TEMP/amada-vida-platform.tar.gz" "$target:$remote_dir/platform.tar.gz"
-
-          release_id="${GITHUB_SHA:0:12}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          ssh "${options[@]}" -p "$VPS_PORT" "$target" \
-            bash -s -- "$VPS_ROOT" "$release_id" "$remote_dir/platform.tar.gz" < .github/scripts/deploy-platform-testing.sh
+        run: bash .github/scripts/publish-platform-testing.sh

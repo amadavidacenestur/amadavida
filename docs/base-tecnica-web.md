@@ -62,19 +62,19 @@ La bandeja de la asistente guarda en base de datos cada aviso de primer contacto
 
 El workflow **Desplegar plataforma de pruebas** se ejecuta manualmente en GitHub Actions. Publica la revisión seleccionada de Laravel en `https://amadavida.bvelastegui.dev`. GitHub requiere que el archivo del workflow esté primero en la rama predeterminada para habilitar el disparo manual. [Ejecución manual de workflows](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
 
-Configurar el entorno `pruebas` en GitHub.
+Configurar el entorno `pruebas` en GitHub. Para usuario, ruta, host y puerto se admiten secretos o variables del entorno. Si se definen ambos, el secreto tiene prioridad.
 
 | Tipo | Nombre | Valor |
 |---|---|---|
-| Variable | `VPS_SSH_USER` | Usuario de despliegue sin privilegios de administración |
-| Variable | `VPS_DEPLOY_PATH` | Directorio absoluto de despliegue, por ejemplo `/var/www/amadavida-pruebas` |
-| Variable opcional | `VPS_SSH_HOST` | Host de acceso SSH directo. Por defecto, `amadavida.bvelastegui.dev` |
-| Variable opcional | `VPS_SSH_PORT` | Puerto de acceso SSH. Por defecto, `22` |
+| Secreto o variable | `VPS_SSH_USER` | Usuario de despliegue sin privilegios de administración |
+| Secreto o variable | `VPS_DEPLOY_PATH` | Directorio absoluto de despliegue, por ejemplo `/var/www/amadavida-pruebas` |
+| Secreto o variable opcional | `VPS_SSH_HOST` | Host de acceso SSH directo. Por defecto, `amadavida.bvelastegui.dev` |
+| Secreto o variable opcional | `VPS_SSH_PORT` | Puerto de acceso SSH. Por defecto, `22` |
 | Secreto | `VPS_SSH_KEY` | Clave privada dedicada al despliegue |
 | Secreto | `VPS_KNOWN_HOSTS` | Entrada de OpenSSH del VPS, verificada con el administrador del servidor |
 
 El VPS necesita PHP 8.5 CLI y FPM, Composer 2 y acceso a los paquetes bloqueados por Composer. El usuario SSH debe escribir en el directorio de despliegue. Configurar permisos de grupo compartidos con PHP-FPM para leer las versiones y escribir en `shared/storage`. Preparar `shared/.env` con `APP_URL=https://amadavida.bvelastegui.dev`, una `APP_KEY` persistente, `APP_DEBUG=false`, cookies seguras y credenciales de una base de datos de pruebas. Para SQLite, guardar el archivo en `shared` y usar una ruta absoluta. Copiar inicialmente la estructura de `apps/platform/storage` a `shared/storage`.
 
-Configurar Nginx con TLS, acceso desde localhost y raíz en `VPS_DEPLOY_PATH/current/public`. Para Laravel, usar `try_files $uri $uri/ /index.php?$query_string` y apuntar PHP-FPM a `$realpath_root$fastcgi_script_name` para que lea la versión que señala `current`. La comprobación del workflow consulta `/up` y compara el service worker servido por Nginx con el de la versión compilada.
+Configurar Nginx con TLS, acceso desde localhost y raíz en `VPS_DEPLOY_PATH/current/public`. Para Laravel, usar `try_files $uri $uri/ /index.php?$query_string` y apuntar PHP-FPM a `$realpath_root$fastcgi_script_name` para que lea la versión que señala `current`. El workflow comprueba primero el acceso SSH, los directorios compartidos y el TLS local. Un HTTP 404 en `/up` durante esa comprobación puede ser normal antes del primer despliegue. Tras publicar, el workflow exige que Laravel responda en `/up` y compara el service worker servido por Nginx con el de la versión compilada. Si Nginx usa una ubicación estática para los archivos `.js`, añadir `location = /service-worker.js { try_files $uri /index.php?$query_string; }` para que Laravel atienda esa ruta.
 
 Cada despliegue crea una versión independiente, comparte `.env` y `storage`, ejecuta migraciones y cambia `current`. Si falla la comprobación web, vuelve a la versión anterior sin revertir migraciones. Usar migraciones compatibles con ambas versiones y conservar un respaldo de la base de pruebas. Para activar los avisos push, mantener un trabajador de cola que arranque desde `current` y se reinicie al terminar. Usar datos ficticios en este entorno. [Entornos de despliegue en GitHub Actions](https://docs.github.com/en/actions/concepts/workflows-and-actions/deployment-environments)
