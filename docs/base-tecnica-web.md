@@ -57,3 +57,24 @@ El formulario enlaza al aviso de privacidad de Turnstile cuando la protección e
 Compilar con `npm run build` y aplicar las migraciones de Laravel para crear las tablas de notificaciones y suscripciones. En la plataforma desplegada con HTTPS, el menú móvil **Más** y la configuración incluyen **Instalar aplicación**.
 
 La bandeja de la asistente guarda en base de datos cada aviso de primer contacto, con el estado de lectura y un enlace al detalle restringido. Para habilitar los avisos push, generar un par de claves VAPID con `php artisan webpush:vapid` para cada entorno y configurar `VAPID_SUBJECT` con la URL de la plataforma o un contacto `mailto:`. Mantener `VAPID_PRIVATE_KEY` en la configuración privada del servidor. Ejecutar un trabajador de cola con `php artisan queue:work` para despachar los avisos. Cada asistente activa el dispositivo desde la configuración de notificaciones. El aviso que aparece fuera de la plataforma usa texto genérico, sin nombres ni detalles de la consulta.
+
+## Despliegue de pruebas de Laravel
+
+El workflow **Desplegar plataforma de pruebas** se ejecuta manualmente en GitHub Actions. Publica la revisión seleccionada de Laravel en `https://amadavida.bvelastegui.dev`. GitHub requiere que el archivo del workflow esté primero en la rama predeterminada para habilitar el disparo manual. [Ejecución manual de workflows](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+
+Configurar el entorno `pruebas` en GitHub.
+
+| Tipo | Nombre | Valor |
+|---|---|---|
+| Variable | `VPS_SSH_USER` | Usuario de despliegue sin privilegios de administración |
+| Variable | `VPS_DEPLOY_PATH` | Directorio absoluto de despliegue, por ejemplo `/var/www/amadavida-pruebas` |
+| Variable opcional | `VPS_SSH_HOST` | Host de acceso SSH directo. Por defecto, `amadavida.bvelastegui.dev` |
+| Variable opcional | `VPS_SSH_PORT` | Puerto de acceso SSH. Por defecto, `22` |
+| Secreto | `VPS_SSH_KEY` | Clave privada dedicada al despliegue |
+| Secreto | `VPS_KNOWN_HOSTS` | Entrada de OpenSSH del VPS, verificada con el administrador del servidor |
+
+El VPS necesita PHP 8.5 CLI y FPM, Composer 2 y acceso a los paquetes bloqueados por Composer. El usuario SSH debe escribir en el directorio de despliegue. Configurar permisos de grupo compartidos con PHP-FPM para leer las versiones y escribir en `shared/storage`. Preparar `shared/.env` con `APP_URL=https://amadavida.bvelastegui.dev`, una `APP_KEY` persistente, `APP_DEBUG=false`, cookies seguras y credenciales de una base de datos de pruebas. Para SQLite, guardar el archivo en `shared` y usar una ruta absoluta. Copiar inicialmente la estructura de `apps/platform/storage` a `shared/storage`.
+
+Configurar Nginx con TLS, acceso desde localhost y raíz en `VPS_DEPLOY_PATH/current/public`. Para Laravel, usar `try_files $uri $uri/ /index.php?$query_string` y apuntar PHP-FPM a `$realpath_root$fastcgi_script_name` para que lea la versión que señala `current`. La comprobación del workflow consulta `/up` y compara el service worker servido por Nginx con el de la versión compilada.
+
+Cada despliegue crea una versión independiente, comparte `.env` y `storage`, ejecuta migraciones y cambia `current`. Si falla la comprobación web, vuelve a la versión anterior sin revertir migraciones. Usar migraciones compatibles con ambas versiones y conservar un respaldo de la base de pruebas. Para activar los avisos push, mantener un trabajador de cola que arranque desde `current` y se reinicie al terminar. Usar datos ficticios en este entorno. [Entornos de despliegue en GitHub Actions](https://docs.github.com/en/actions/concepts/workflows-and-actions/deployment-environments)
