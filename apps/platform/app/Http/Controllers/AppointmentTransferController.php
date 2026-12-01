@@ -19,9 +19,13 @@ class AppointmentTransferController extends Controller
     {
         $user = $this->authorizeAccess($request, $appointment);
 
+        $request->validate(['confirm_payment' => ['sometimes', 'boolean']]);
+        $confirmPayment = $request->boolean('confirm_payment');
+        abort_if($confirmPayment && $user->role !== UserRole::Assistant, 403);
+
         $details = $transfers->validate($request, receiptRequired: true);
 
-        $transfers->save($request, function (?string $path) use ($appointment, $user, $details): void {
+        $transfers->save($request, function (?string $path) use ($appointment, $user, $details, $confirmPayment): void {
             // Payment confirmation also locks the professional before updating the appointment.
             User::query()->whereKey($appointment->professional_id)->lockForUpdate()->firstOrFail();
             $pending = Appointment::query()->whereKey($appointment->id)->blocking()
@@ -40,9 +44,19 @@ class AppointmentTransferController extends Controller
                 ...$details,
                 'receipt_path' => $path,
             ]);
+
+            if ($confirmPayment) {
+                $pending->markPaymentConfirmed($user, $details['voucher']);
+                $pending->save();
+            }
         });
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Comprobante registrado. El pago está pendiente de confirmación.']);
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => $confirmPayment
+                ? 'Pago confirmado. La cita quedó agendada.'
+                : 'Comprobante registrado. El pago está pendiente de confirmación.',
+        ]);
 
         $route = $user->role === UserRole::Applicant ? 'agenda.showAppointment' : 'agenda.showInternalAppointment';
 

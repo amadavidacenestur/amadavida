@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CalendarDays } from '@lucide/vue';
+import { CalendarDays, Info } from '@lucide/vue';
 import { createColumnHelper } from '@tanstack/vue-table';
 import {
     Head,
@@ -10,13 +10,17 @@ import {
     usePage,
 } from '@inertiajs/vue3';
 import { computed, h, nextTick, onMounted, ref, watch, watchEffect } from 'vue';
+import AppointmentTransferFields from '@/components/AppointmentTransferFields.vue';
 import AppointmentStatusIcon from '@/components/AppointmentStatusIcon.vue';
 import DataTable from '@/components/DataTable.vue';
 import MobileTableRow from '@/components/MobileTableRow.vue';
 import type { DataTableFeatures } from '@/components/dataTableFeatures';
 import InputError from '@/components/InputError.vue';
+import PaymentSheetContent from '@/components/PaymentSheetContent.vue';
 import ScheduleCalendar from '@/components/ScheduleCalendar.vue';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Sheet, SheetTrigger } from '@/components/ui/sheet';
 import { Label } from '@/components/ui/label';
 import {
     Select,
@@ -115,11 +119,16 @@ const filters = useForm({
     date: props.date,
     professional_id: props.professionalId ? String(props.professionalId) : '',
 });
+const confirmPaymentOpen = ref(false);
 const form = useForm({
     professional_id: props.professionalId ? String(props.professionalId) : '',
     client_id: props.clientId ? String(props.clientId) : '',
     starts_at: '',
     reason: '',
+    bank: '',
+    paid_on: '',
+    voucher: '',
+    receipt: null as File | null,
 });
 
 const month = ref(props.date.slice(0, 7));
@@ -337,36 +346,63 @@ function bookSession(start: string) {
     save();
 }
 
-function save() {
+function save(confirmPayment = false) {
     const selectedStart = form.starts_at;
-    form.post(
-        customer ? storeAppointment.url() : storeInternalAppointment.url(),
-        {
-            preserveScroll: true,
-            onFinish: async () => {
-                if (!form.errors.reason) return;
-                await nextTick();
-                document
-                    .getElementById(
-                        customer ? 'booking-reason' : 'internal-reason',
-                    )
-                    ?.focus();
-            },
-            onSuccess: () => {
-                form.reset('client_id', 'starts_at', 'reason');
-                requesting.value = false;
-                if (customer) {
-                    const appointment = props.appointments.find(
-                        (entry) =>
-                            entry.status === 'held' &&
-                            entry.starts_at === selectedStart,
-                    );
-                    if (appointment)
-                        router.visit(appointmentDetail(appointment.id));
-                }
-            },
+    form.transform(({ bank, paid_on, voucher, receipt, ...appointment }) =>
+        confirmPayment
+            ? {
+                  ...appointment,
+                  bank,
+                  paid_on,
+                  voucher,
+                  receipt,
+                  confirm_payment: true,
+              }
+            : appointment,
+    ).post(customer ? storeAppointment.url() : storeInternalAppointment.url(), {
+        preserveScroll: true,
+        onError: (errors) => {
+            if (
+                Object.keys(errors).some(
+                    (field) =>
+                        !['bank', 'paid_on', 'voucher', 'receipt'].includes(
+                            field,
+                        ),
+                )
+            ) {
+                confirmPaymentOpen.value = false;
+            }
         },
-    );
+        onFinish: async () => {
+            if (!form.errors.reason) return;
+            await nextTick();
+            document
+                .getElementById(customer ? 'booking-reason' : 'internal-reason')
+                ?.focus();
+        },
+        onSuccess: () => {
+            form.reset(
+                'client_id',
+                'starts_at',
+                'reason',
+                'bank',
+                'paid_on',
+                'voucher',
+                'receipt',
+            );
+            confirmPaymentOpen.value = false;
+            requesting.value = false;
+            if (customer) {
+                const appointment = props.appointments.find(
+                    (entry) =>
+                        entry.status === 'held' &&
+                        entry.starts_at === selectedStart,
+                );
+                if (appointment)
+                    router.visit(appointmentDetail(appointment.id));
+            }
+        },
+    });
 }
 </script>
 
@@ -642,8 +678,53 @@ function save() {
                     class="min-h-11"
                     :disabled="form.processing"
                 >
-                    Registrar cita
+                    {{ assistant ? 'Guardar' : 'Registrar cita' }}
                 </Button>
+                <Sheet v-if="assistant" v-model:open="confirmPaymentOpen">
+                    <SheetTrigger as-child>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            class="min-h-11"
+                            :disabled="form.processing"
+                        >
+                            Guardar y confirmar pago
+                        </Button>
+                    </SheetTrigger>
+                    <PaymentSheetContent
+                        title="Guardar y confirmar pago"
+                        description="La cita quedará confirmada de inmediato."
+                    >
+                        <form
+                            novalidate
+                            class="grid gap-3"
+                            @submit.prevent="save(true)"
+                        >
+                            <Alert>
+                                <Info aria-hidden="true" />
+                                <AlertDescription
+                                    >Usa esta opción si ya comprobaste el
+                                    pago.</AlertDescription
+                                >
+                            </Alert>
+                            <AppointmentTransferFields
+                                v-model:bank="form.bank"
+                                v-model:paid-on="form.paid_on"
+                                v-model:voucher="form.voucher"
+                                v-model:receipt="form.receipt"
+                                :errors="form.errors"
+                                optional-receipt
+                            />
+                            <Button
+                                type="submit"
+                                class="min-h-11 w-full"
+                                :disabled="form.processing"
+                            >
+                                Guardar y confirmar pago
+                            </Button>
+                        </form>
+                    </PaymentSheetContent>
+                </Sheet>
                 <Button v-if="professional" as-child variant="outline"
                     ><Link :href="calendar()">Volver a la agenda</Link></Button
                 >

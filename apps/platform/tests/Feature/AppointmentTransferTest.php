@@ -72,6 +72,14 @@ test('the client can register a 5 MB receipt without confirming the appointment'
 
     $this->post($store, transferDetails(transferReceipt()))->assertSessionHasErrors(['receipt']);
     expect(Storage::disk('local')->allFiles('appointment-transfers'))->toBe([$entry->receipt_path]);
+
+    $this->patch(route('agenda.verifyPayment', $appointment), ['voucher' => 'DIFERENTE'])->assertRedirect();
+    $this->assertDatabaseHas('appointments', [
+        'id' => $appointment->id,
+        'status' => Appointment::CONFIRMED,
+        'payment_reference' => '0007',
+        'payment_verified_by' => $assistant->id,
+    ]);
 });
 
 test('the assistant can submit proof for a registered appointment but expired holds cannot receive proof', function () {
@@ -107,4 +115,38 @@ test('receipt validation rejects the first byte over the limit and a disguised f
     $this->post($url, transferDetails($disguised))->assertSessionHasErrors(['receipt']);
     expect($appointment->transfer()->exists())->toBeFalse();
     expect(Storage::disk('local')->allFiles())->toBe([]);
+});
+
+test('only the assistant can register and confirm a transfer together without accepting future payment dates', function () {
+    $assistant = User::factory()->create(['role' => UserRole::Assistant]);
+    $client = User::factory()->create();
+    $professional = User::factory()->create(['role' => UserRole::Professional]);
+    $appointment = transferAppointment($client, $professional);
+    $url = route('agenda.storeTransfer', $appointment);
+
+    $this->actingAs($client)->post($url, [
+        ...transferDetails(transferReceipt()),
+        'confirm_payment' => true,
+    ])->assertForbidden();
+
+    $this->actingAs($assistant)->post($url, [
+        ...transferDetails(transferReceipt()),
+        'confirm_payment' => true,
+        'paid_on' => '2026-12-02',
+    ])->assertSessionHasErrors(['paid_on']);
+    expect($appointment->transfer()->exists())->toBeFalse();
+
+    $this->post($url, [
+        ...transferDetails(transferReceipt()),
+        'confirm_payment' => true,
+    ])->assertRedirect(route('agenda.showInternalAppointment', $appointment));
+
+    $this->assertDatabaseHas('appointments', [
+        'id' => $appointment->id,
+        'status' => Appointment::CONFIRMED,
+        'payment_reference' => '0007',
+        'payment_verified_by' => $assistant->id,
+    ]);
+    $receipt = $appointment->transfer()->sole()->receipt_path;
+    Storage::disk('local')->assertExists($receipt);
 });

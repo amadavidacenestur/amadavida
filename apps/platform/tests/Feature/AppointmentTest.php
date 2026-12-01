@@ -4,7 +4,9 @@ use App\Enums\UserRole;
 use App\Models\Appointment;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -257,16 +259,67 @@ test('the assistant sees appointments across professionals and can verify an ext
     $this->actingAs($client)->get(route('agenda.showAppointment', $appointment))->assertOk();
 
     $url = route('agenda.verifyPayment', $appointment);
-    $this->actingAs($client)->patchJson($url, ['reference' => 'TEST-001'])->assertForbidden();
-    $this->actingAs($assistant)->patchJson($url, [])->assertUnprocessable()->assertJsonValidationErrors('reference');
-    $this->patch($url, ['reference' => 'TEST-001'])->assertRedirect();
+    $this->actingAs($client)->patchJson($url, ['voucher' => 'TEST-001'])->assertForbidden();
+    $this->actingAs($assistant)->patchJson($url, ['voucher' => 'TEST-001'])
+        ->assertUnprocessable()->assertJsonValidationErrors('voucher');
+    $appointment->transfer()->create([
+        'submitted_by' => $assistant->id, 'bank' => 'Banco de pruebas',
+        'paid_on' => '2026-11-30', 'voucher' => 'TEST-001', 'receipt_path' => 'appointment-transfers/test.png',
+    ]);
+    $this->patch($url)->assertRedirect();
     $this->assertDatabaseHas('appointments', [
         'id' => $appointment->id, 'status' => Appointment::CONFIRMED,
         'payment_reference' => 'TEST-001', 'payment_verified_by' => $assistant->id,
     ]);
-    $this->patchJson($url, ['reference' => 'TEST-002'])->assertUnprocessable()->assertJsonValidationErrors('reference');
+    $this->patchJson($url, ['voucher' => 'TEST-002'])->assertUnprocessable()->assertJsonValidationErrors('voucher');
     $expired = Appointment::query()->whereKeyNot($appointment->id)->sole();
     $expired->update(['status' => Appointment::HELD, 'held_until' => now()]);
-    $this->patchJson(route('agenda.verifyPayment', $expired), ['reference' => 'TEST-003'])
-        ->assertUnprocessable()->assertJsonValidationErrors('reference');
+    $this->patchJson(route('agenda.verifyPayment', $expired), ['voucher' => 'TEST-003'])
+        ->assertUnprocessable()->assertJsonValidationErrors('voucher');
+});
+
+test('only assistants can save a new appointment with an already verified voucher', function () {
+    Storage::fake('local');
+    $assistant = User::factory()->create(['role' => UserRole::Assistant]);
+    $client = User::factory()->create();
+    $professional = User::factory()->create([
+        'role' => UserRole::Professional,
+        'availability_schedule' => ['duration_minutes' => 60, 'days' => array_fill(0, 7, [['start' => '09:00', 'end' => '12:00']])],
+    ]);
+    $url = route('agenda.storeInternalAppointment');
+    $details = [
+        'client_id' => $client->id, 'professional_id' => $professional->id,
+        'starts_at' => '2026-12-03T09:00', 'reason' => 'Motivo ficticio', 'confirm_payment' => true,
+        'bank' => 'Banco ficticio', 'paid_on' => '2026-11-30',
+    ];
+
+    $this->actingAs($professional)->postJson($url, [...$details, 'voucher' => '0008'])->assertForbidden();
+    $this->actingAs($client)->postJson(route('agenda.storeAppointment'), [...$details, 'voucher' => '0008'])->assertForbidden();
+    $this->actingAs($assistant)->postJson($url, $details)->assertUnprocessable()->assertJsonValidationErrors('voucher');
+    $this->assertDatabaseCount('appointments', 0);
+
+    $this->post($url, [...$details, 'voucher' => '0008'])->assertRedirect(route('agenda.internalAppointments'));
+    $this->assertDatabaseHas('appointments', [
+        'client_id' => $client->id,
+        'status' => Appointment::CONFIRMED,
+        'payment_reference' => '0008',
+        'payment_verified_by' => $assistant->id,
+        'held_until' => null,
+    ]);
+    $appointment = Appointment::query()->sole();
+    expect($appointment->payment_verified_at)->not->toBeNull()
+        ->and($appointment->transfer()->sole()->receipt_path)->toBeNull();
+    $this->get(route('agenda.previewReceipt', $appointment))->assertNotFound();
+
+    $this->post($url, [
+        ...$details,
+        'starts_at' => '2026-12-03T10:00',
+        'voucher' => '0009',
+        'receipt' => UploadedFile::fake()->createWithContent('comprobante.pdf', '%PDF-1.4'),
+    ])->assertRedirect(route('agenda.internalAppointments'));
+    $withReceipt = Appointment::query()->where('payment_reference', '0009')->sole();
+    Storage::disk('local')->assertExists($withReceipt->transfer()->sole()->receipt_path);
+    $this->get(route('agenda.previewReceipt', $withReceipt))->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf')
+        ->assertHeader('Content-Disposition', 'inline; filename=comprobante.pdf');
 });

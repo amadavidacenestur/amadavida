@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Models\Appointment;
 use App\Models\User;
 use App\Services\AppointmentAvailability;
+use App\Services\AppointmentTransfers;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -135,13 +136,16 @@ class AppointmentController extends Controller
         return $response;
     }
 
-    public function store(Request $request, AppointmentAvailability $availability): RedirectResponse
+    public function store(Request $request, AppointmentAvailability $availability, AppointmentTransfers $transfers): RedirectResponse
     {
         $user = $this->actor($request);
         $customer = $user->role === UserRole::Applicant;
+        $confirmPayment = $request->boolean('confirm_payment');
+        abort_if($confirmPayment && $user->role !== UserRole::Assistant, 403);
         $data = $request->validate([
             'professional_id' => [$user->role === UserRole::Professional ? 'exclude' : 'required', 'integer'],
             'client_id' => [$customer ? 'exclude' : 'required', 'integer'],
+            'confirm_payment' => ['sometimes', 'boolean'],
             'reason' => ['required', 'string', 'max:1000'],
             'starts_at' => ['required', 'date_format:'.AppointmentAvailability::LOCAL_FORMAT],
         ], [
@@ -152,12 +156,14 @@ class AppointmentController extends Controller
             'starts_at.*' => 'Selecciona una fecha y hora de inicio válidas.',
         ]);
 
+        $transfer = $confirmPayment ? $transfers->validate($request, receiptRequired: false) : null;
+
         $professionalId = $user->role === UserRole::Professional ? $user->id : (int) $data['professional_id'];
         $clientId = $customer ? $user->id : (int) $data['client_id'];
         $localStart = CarbonImmutable::parse($data['starts_at'], AppointmentAvailability::TIMEZONE);
         $start = $localStart->utc();
 
-        DB::transaction(function () use ($data, $customer, $professionalId, $clientId, $localStart, $start, $user, $availability): void {
+        $create = function (?string $receiptPath) use ($data, $customer, $professionalId, $clientId, $localStart, $start, $user, $availability, $transfer): void {
             // Each creation shares locks with any competing appointment for either account.
             $accounts = User::query()->whereKey([$professionalId, $clientId])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             $professional = $accounts->get($professionalId);
@@ -183,7 +189,7 @@ class AppointmentController extends Controller
                 throw ValidationException::withMessages(['starts_at' => 'El horario se cruza con otra cita del profesional o del cliente.']);
             }
 
-            Appointment::query()->create([
+            $appointment = Appointment::query()->make([
                 'professional_id' => $professionalId,
                 'client_id' => $clientId,
                 'created_by' => $user->id,
@@ -193,11 +199,35 @@ class AppointmentController extends Controller
                 'status' => $customer ? Appointment::HELD : Appointment::REGISTERED,
                 'held_until' => $customer ? CarbonImmutable::now('UTC')->addHours(AppointmentAvailability::HOLD_HOURS) : null,
             ]);
-        }, 3);
+
+            if ($transfer !== null) {
+                $appointment->markPaymentConfirmed($user, $transfer['voucher']);
+            }
+
+            $appointment->save();
+
+            if ($transfer !== null) {
+                $appointment->transfer()->create([
+                    ...$transfer,
+                    'submitted_by' => $user->id,
+                    'receipt_path' => $receiptPath,
+                ]);
+            }
+        };
+
+        if ($transfer !== null) {
+            $transfers->save($request, $create);
+        } else {
+            DB::transaction(fn () => $create(null), 3);
+        }
 
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => $customer ? 'Sesión apartada. Queda pendiente de pago.' : 'Cita registrada. Queda pendiente de pago.',
+            'message' => match (true) {
+                $confirmPayment => 'Cita y pago confirmados.',
+                $customer => 'Sesión apartada. Queda pendiente de pago.',
+                default => 'Cita registrada. Queda pendiente de pago.',
+            },
         ]);
 
         if ($user->role === UserRole::Assistant) {
@@ -213,28 +243,26 @@ class AppointmentController extends Controller
     public function verifyPayment(Request $request, Appointment $appointment): RedirectResponse
     {
         $assistant = $this->actor($request);
-        $data = $request->validate([
-            'reference' => ['required', 'string', 'max:120'],
-        ], ['reference.*' => 'Ingresa la referencia del pago verificado (hasta 120 caracteres).']);
-
-        $updated = DB::transaction(function () use ($appointment, $assistant, $data): int {
+        DB::transaction(function () use ($appointment, $assistant): void {
             User::query()->whereKey($appointment->professional_id)->lockForUpdate()->firstOrFail();
+            $pending = Appointment::query()->whereKey($appointment->id)->blocking()
+                ->whereIn('status', [Appointment::HELD, Appointment::REGISTERED])->first();
 
-            return Appointment::query()->whereKey($appointment->id)->blocking()
-                ->whereIn('status', [Appointment::HELD, Appointment::REGISTERED])
-                ->update([
-                    'status' => Appointment::CONFIRMED,
-                    'payment_verified_by' => $assistant->id,
-                    'payment_verified_at' => now(),
-                    'payment_reference' => $data['reference'],
-                ]);
+            if ($pending === null) {
+                throw ValidationException::withMessages(['voucher' => 'La cita venció o ya no tiene un pago pendiente.']);
+            }
+
+            $transfer = $pending->transfer()->first();
+
+            if ($transfer === null) {
+                throw ValidationException::withMessages(['voucher' => 'Registra el pago antes de confirmar la cita.']);
+            }
+
+            $pending->markPaymentConfirmed($assistant, $transfer->voucher);
+            $pending->save();
         }, 3);
 
-        if ($updated === 0) {
-            throw ValidationException::withMessages(['reference' => 'La cita venció o ya no tiene un pago pendiente.']);
-        }
-
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Pago verificado. La cita quedó confirmada.']);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Pago confirmado. La cita quedó agendada.']);
 
         return back();
     }

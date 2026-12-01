@@ -7,8 +7,6 @@ import AppointmentStatusIcon from '@/components/AppointmentStatusIcon.vue';
 import AppointmentTransferFields from '@/components/AppointmentTransferFields.vue';
 import InputError from '@/components/InputError.vue';
 import PaymentSheetContent from '@/components/PaymentSheetContent.vue';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -71,23 +69,25 @@ const transferForm = useForm({
     receipt: null as File | null,
 });
 
-function registerTransfer() {
-    transferForm.post(
-        storeTransfer.url(props.appointment.id, {
-            query: props.backLabel === 'Pagos' ? { from: 'payments' } : {},
-        }),
-        {
-            preserveScroll: true,
-            onSuccess: () => {
-                transferForm.reset();
-                transferOpen.value = false;
+function registerTransfer(confirm = false) {
+    transferForm
+        .transform((data) => ({ ...data, confirm_payment: confirm }))
+        .post(
+            storeTransfer.url(props.appointment.id, {
+                query: props.backLabel === 'Pagos' ? { from: 'payments' } : {},
+            }),
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    transferForm.reset();
+                    transferOpen.value = false;
+                },
             },
-        },
-    );
+        );
 }
 
 const confirmationOpen = ref(false);
-const verification = useForm({ reference: '' });
+const verification = useForm<{ voucher?: string }>({});
 
 function confirmPayment() {
     verification.patch(verifyPayment.url(props.appointment.id), {
@@ -211,7 +211,11 @@ function confirmPayment() {
                     Sin comprobante adjunto.
                 </p>
                 <Collapsible
-                    v-if="appointment.transfer.has_receipt"
+                    v-if="
+                        appointment.transfer.has_receipt &&
+                        (mode !== 'assistant' ||
+                            !isPaymentPending(appointment.status))
+                    "
                     class="grid gap-3"
                 >
                     <CollapsibleTrigger as-child>
@@ -290,6 +294,16 @@ function confirmPayment() {
                                 >
                                     Guardar comprobante
                                 </Button>
+                                <Button
+                                    v-if="mode === 'assistant'"
+                                    type="button"
+                                    variant="outline"
+                                    class="min-h-11"
+                                    :disabled="transferForm.processing"
+                                    @click="registerTransfer(true)"
+                                >
+                                    Guardar y confirmar pago
+                                </Button>
                             </div>
                         </form>
                     </PaymentSheetContent>
@@ -302,6 +316,7 @@ function confirmPayment() {
                         <Button
                             type="button"
                             variant="outline"
+                            :disabled="!appointment.transfer"
                             class="min-h-11 w-full md:w-fit"
                         >
                             Confirmar pago
@@ -323,17 +338,13 @@ function confirmPayment() {
                                     recibido.</AlertDescription
                                 >
                             </Alert>
-                            <Label for="payment-reference"
-                                >Referencia del pago</Label
-                            >
-                            <Input
-                                id="payment-reference"
-                                v-model="verification.reference"
-                                maxlength="120"
-                                required
+                            <AppointmentReceiptPreview
+                                v-if="appointment.transfer?.has_receipt"
+                                :url="previewReceipt.url(appointment.id)"
+                                :is-pdf="appointment.transfer.is_pdf"
                             />
                             <InputError
-                                :message="verification.errors.reference"
+                                :message="verification.errors.voucher"
                             />
                             <Button
                                 type="submit"

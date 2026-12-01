@@ -21,6 +21,16 @@ class Appointment extends Model
         return ['reason' => 'encrypted'];
     }
 
+    public function markPaymentConfirmed(User $assistant, string $voucher): void
+    {
+        $this->forceFill([
+            'status' => self::CONFIRMED,
+            'payment_verified_by' => $assistant->id,
+            'payment_verified_at' => now(),
+            'payment_reference' => $voucher,
+        ]);
+    }
+
     /** @return HasOne<AppointmentTransfer, $this> */
     public function transfer(): HasOne
     {

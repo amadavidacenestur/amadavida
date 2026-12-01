@@ -61,3 +61,5 @@
 - El despliegue prepara los directorios compartidos de Laravel que falten antes de compilar.
 - El despliegue registra la activación de current y el resultado HTTP de cada comprobación de Nginx.
 - La persona solicitante y la asistente pueden registrar los datos de una transferencia y adjuntar un comprobante de hasta 5 MB en el detalle de la cita (issue #20).
+- La asistente puede ver el comprobante en la plataforma, confirmar con el voucher existente y registrar una cita como confirmada si el pago ya fue verificado (issue #21).
+- El formulario de pago usa un panel inferior en móvil. Al guardar una cita con pago verificado, la asistente registra los datos de transferencia y puede adjuntar un comprobante.
