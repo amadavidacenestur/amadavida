@@ -49,7 +49,7 @@ Las rutas muestran la sección correspondiente para verificar el acceso. El cale
 - Cada franja admite al menos una sesión completa y la pantalla indica cuántas caben.
 - Las fechas y horas se presentan en la zona horaria de Quito.
 - El sistema rechaza rangos inválidos o superpuestos e impide que una profesional modifique la disponibilidad de otra.
-- Puedo limitar la vigencia y anticipación máxima, ajustar franjas por fecha y configurar pausas y un máximo diario. Las 48 horas, la vigencia y el máximo de anticipación y reservas aplican a clientes. El calendario operativo permite consultar cualquier fecha con independencia de la ventana de reserva.
+- Puedo limitar la vigencia, ajustar franjas por fecha y configurar pausas y un máximo diario. La reserva de clientes requiere 48 horas de anticipación como mínimo y está disponible mientras haya franjas vigentes. El calendario operativo permite consultar cualquier fecha con independencia de la ventana de reserva.
 - Un horario con una cita apartada o confirmada se protege de cambios directos.
 
 **Revisión manual.** Usar dos cuentas de profesional. Con una, configurar 50 minutos y dos franjas el lunes (09:00–12:00 y 14:00–17:00). Verificar que aparecen seis sesiones posibles. Probar un cruce, retirar una franja y guardar. Con la segunda cuenta, comprobar que la primera configuración no aparece. La protección de citas apartadas o confirmadas se verifica al integrar la issue #19.
@@ -64,13 +64,14 @@ Las rutas muestran la sección correspondiente para verificar el acceso. El cale
 
 - Los clientes pueden solicitar horarios con 48 horas exactas o más de anticipación, dentro de la ventana de reserva.
 - Como profesional, quiero registrar sesiones con mis pacientes en mi agenda. Como asistente, quiero registrar citas de clientes en la agenda del profesional correspondiente.
-- El registro interno permite elegir cualquier fecha con independencia de la ventana de reserva de clientes. Debe validar cruces con citas existentes y reflejar el registro en el calendario operativo.
-- Cada profesional gestiona su agenda. La asistente selecciona al profesional y al cliente al registrar una cita.
-- La solicitud queda pendiente de pago, muestra su vencimiento y aparta el horario por 12 horas.
+- El registro interno respeta las franjas, excepciones y duración configuradas por el profesional. Permite registrar citas el mismo día porque la anticipación de 48 horas aplica solo al cliente. Debe validar cruces con citas existentes y reflejar el registro en el calendario operativo.
+- Cada sesión registra un motivo obligatorio. Las actividades terapéuticas se vincularán a la sesión correspondiente cuando se implemente ese módulo.
+- Cada profesional gestiona su agenda. La asistente selecciona al profesional y al cliente al registrar una cita. El registro interno ocupa el horario y se muestra como «Pendiente de pago», sin vencimiento automático. La asistente puede iniciar el registro desde los listados de clientes o profesionales.
+- La solicitud queda pendiente de pago, muestra su vencimiento y aparta el horario por 12 horas. La opción provisional «Registrar pago» explica el siguiente paso sin recibir pagos ni comprobantes. La recepción de comprobantes se implementa en la issue #20.
 - Otra solicitud no puede ocupar un horario apartado. Al vencer sin confirmación de pago, se libera si sigue siendo elegible para una nueva solicitud.
 - Dos solicitudes simultáneas no pueden obtener el mismo turno.
 
-**Revisión manual.** Probar dos sesiones y usar un reloj de prueba para comprobar los límites de 48 y 12 horas.
+**Revisión manual.** Probar dos cuentas de cliente sobre el mismo turno y usar un reloj de prueba para comprobar los límites de 48 y 12 horas. Con cuentas profesional y asistente, registrar citas el mismo día, comprobar que ambas aparecen en la agenda del profesional y verificar que un horario cruzado se rechaza. Cambiar después una franja y comprobar que las citas ya registradas permanecen visibles.
 
 ## 4. Registro de transferencias
 
@@ -90,7 +91,7 @@ Las rutas muestran la sección correspondiente para verificar el acceso. El cale
 
 [Issue #21](https://github.com/amadavidacenestur/amadavida/issues/21)
 
-**Historia.** Como asistente, quiero revisar el comprobante y confirmar la transferencia para que la cita se formalice tras verificar el pago.
+**Historia.** Como asistente, quiero verificar el pago desde el listado de citas para confirmar la cita. La verificación manual registra la referencia, la persona que verificó y el momento. La carga de comprobantes en la plataforma corresponde a la issue #20.
 
 **Criterios de aceptación**
 
@@ -138,9 +139,10 @@ Las rutas muestran la sección correspondiente para verificar el acceso. El cale
 
 - La persona puede distinguir una solicitud pendiente, confirmada, vencida o cancelada y ver la fecha y hora que le corresponden.
 - El sistema informa los cambios por el canal acordado con Amada Vida.
-- En el entorno de revisión, «Agendar cita» abre el flujo del sistema. Se habilita en la página pública tras verificar el recorrido completo.
+- «Agendar cita» abre las opciones de agendamiento sobre la página actual. Quien ya tiene cuenta accede a Mis citas. Quien llega por primera vez envía nombre, correo, WhatsApp y motivo de consulta, y confirma su uso para responder a la solicitud y coordinar la entrevista. El sistema registra cuándo se confirmó y qué versión del aviso se mostró. El registro público de cuentas está deshabilitado. Las solicitudes se guardan como registros independientes. Después de la entrevista inicial, el profesional que la atiende decide si corresponde abrir una cuenta. La asistente puede crearla y enviar la invitación de activación cuando el profesional lo indique. El equipo consulta la solicitud, hace el primer contacto y coordina la entrevista inicial. En la entrevista se acuerda el plan de atención.
+- La agenda del sistema se usa para coordinar la entrevista inicial y las sesiones posteriores. Validar el traspaso del primer contacto al sistema antes de publicar el flujo.
 
-**Revisión manual.** Desde celular y computadora, recorrer la solicitud, el pago de prueba, la confirmación y un caso de vencimiento.
+**Revisión manual.** Desde celular y computadora, abrir «Agendar cita», probar el acceso a Mis citas y el envío del formulario como visitante y recorrer la coordinación de la entrevista inicial, el pago de prueba, la confirmación y un caso de vencimiento.
 
 ## Orden de revisión
 

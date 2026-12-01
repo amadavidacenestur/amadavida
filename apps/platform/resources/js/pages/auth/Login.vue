@@ -8,7 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
-import { register } from '@/routes';
+import { create as firstContact } from '@/routes/intake';
 import { store } from '@/routes/login';
 import { request } from '@/routes/password';
 import PasskeyVerify from '@/components/PasskeyVerify.vue';
@@ -39,6 +39,7 @@ defineProps<{
     <PasskeyVerify />
 
     <Form
+        novalidate
         v-bind="store.form()"
         :reset-on-success="['password']"
         v-slot="{ errors, processing }"
@@ -103,8 +104,10 @@ defineProps<{
         </div>
 
         <div class="text-center text-sm text-muted-foreground">
-            ¿Todavía no tienes cuenta?
-            <TextLink :href="register()" :tabindex="5">Crear cuenta</TextLink>
+            ¿Es tu primera vez en Amada Vida?
+            <TextLink :href="firstContact()" :tabindex="6"
+                >Solicitar primer contacto</TextLink
+            >
         </div>
     </Form>
 </template>

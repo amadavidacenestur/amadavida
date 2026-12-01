@@ -26,7 +26,7 @@ function submit() {
 <template>
     <Head title="Activa tu cuenta" />
 
-    <form class="space-y-5" @submit.prevent="submit">
+    <form novalidate class="space-y-5" @submit.prevent="submit">
         <div class="grid gap-2">
             <Label for="activation-password">Contraseña</Label>
             <PasswordInput

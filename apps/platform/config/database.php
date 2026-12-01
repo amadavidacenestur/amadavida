@@ -41,7 +41,8 @@ return [
             'busy_timeout' => null,
             'journal_mode' => null,
             'synchronous' => null,
-            'transaction_mode' => 'DEFERRED',
+            // Serialize SQLite writes before testing whether a time is already occupied.
+            'transaction_mode' => 'IMMEDIATE',
         ],
 
         'mysql' => [

@@ -73,7 +73,7 @@ function submit() {
             {{ status }}
         </p>
 
-        <form class="space-y-4" @submit.prevent="submit">
+        <form novalidate class="space-y-4" @submit.prevent="submit">
             <div v-if="hasRoleOptions" class="space-y-2">
                 <Label for="account-role">Tipo de cuenta</Label>
                 <select

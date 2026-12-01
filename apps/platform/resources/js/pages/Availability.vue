@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Head, setLayoutProps, useForm } from '@inertiajs/vue3';
+import { Head, Link, setLayoutProps, useForm } from '@inertiajs/vue3';
 import { Copy, Plus, X } from '@lucide/vue';
-import { computed, ref, watchEffect } from 'vue';
+import { computed, ref, watch, watchEffect } from 'vue';
 import AvailabilityTimeSelect from '@/components/AvailabilityTimeSelect.vue';
 import InputError from '@/components/InputError.vue';
 import ScheduleCalendar from '@/components/ScheduleCalendar.vue';
@@ -16,13 +16,19 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { availability, calendar, updateAvailability } from '@/routes/agenda';
+import {
+    availability,
+    calendar,
+    calendarAppointments,
+    internalAppointments,
+    updateAvailability,
+} from '@/routes/agenda';
+import { appointmentStatus, type AppointmentEntry } from '@/types/appointments';
 
 type TimeRange = { start: string; end: string };
 type ScheduleSettings = {
     starts_on: string | null;
     ends_on: string | null;
-    maximum_days: number | null;
     buffer_minutes: number | null;
     daily_limit: number | null;
     exceptions: { date: string; ranges: TimeRange[] }[];
@@ -44,13 +50,6 @@ function copySettings(settings: ScheduleSettings): ScheduleSettings {
 }
 
 const optionalLimits = [
-    {
-        key: 'maximum_days',
-        label: 'Anticipación máxima',
-        unit: 'días',
-        minimum: 3,
-        defaultValue: 60,
-    },
     {
         key: 'buffer_minutes',
         label: 'Pausa entre sesiones',
@@ -148,7 +147,6 @@ function minutes(time: string) {
 }
 
 const hour = 3_600_000;
-const day = 24 * hour;
 const now = Date.now();
 const earliest = now + 48 * hour;
 const quitoDate = new Intl.DateTimeFormat('sv-SE', {
@@ -157,6 +155,45 @@ const quitoDate = new Intl.DateTimeFormat('sv-SE', {
 const today = quitoDate.format(now);
 const selectedDate = ref(today);
 const previewMonth = ref(selectedDate.value.slice(0, 7));
+const appointments = ref<AppointmentEntry[]>([]);
+const calendarUnavailable = ref(false);
+watch(
+    [previewMonth, () => props.configuring],
+    async ([month, configuring], _, onCleanup) => {
+        appointments.value = [];
+        calendarUnavailable.value = false;
+        if (configuring || typeof window === 'undefined') return;
+
+        const request = new AbortController();
+        onCleanup(() => request.abort());
+        try {
+            const response = await fetch(
+                calendarAppointments.url({ query: { month } }),
+                {
+                    signal: request.signal,
+                    headers: { Accept: 'application/json' },
+                },
+            );
+            if (!response.ok) throw new Error(String(response.status));
+            const entries: AppointmentEntry[] = await response.json();
+            if (!request.signal.aborted) appointments.value = entries;
+        } catch {
+            if (!request.signal.aborted) calendarUnavailable.value = true;
+        }
+    },
+    { immediate: true },
+);
+
+const dayAppointments = computed(() =>
+    appointments.value.filter(
+        (appointment) =>
+            appointment.starts_at < `${selectedDate.value}T24:00` &&
+            appointment.ends_at > `${selectedDate.value}T00:00`,
+    ),
+);
+const appointmentDates = computed(() => [
+    ...new Set(appointments.value.map((entry) => entry.starts_at.slice(0, 10))),
+]);
 const selectedDateLabel = computed(() =>
     new Intl.DateTimeFormat('es-EC', {
         dateStyle: 'full',
@@ -176,25 +213,7 @@ const windowStart = computed(() => {
         ? configuredStart
         : earliestDate;
 });
-const latest = computed(() => {
-    const maximum = Number(form.settings.maximum_days);
-    const timestamp = now + maximum * day;
-
-    return maximum > 0 && Number.isFinite(new Date(timestamp).getTime())
-        ? timestamp
-        : Infinity;
-});
-const windowEnd = computed(() => {
-    const configuredEnd = form.settings.ends_on;
-    const lastBookableDate = Number.isFinite(latest.value)
-        ? quitoDate.format(latest.value)
-        : null;
-
-    return configuredEnd &&
-        (!lastBookableDate || configuredEnd < lastBookableDate)
-        ? configuredEnd
-        : lastBookableDate;
-});
+const windowEnd = computed(() => form.settings.ends_on);
 const exceptionDates = computed(() =>
     form.settings.exceptions
         .filter((exception) => exception.date)
@@ -264,7 +283,7 @@ function calendarSessions(date: string) {
     const midnight = Date.parse(date + 'T00:00:00-05:00');
     const sessions = configured.filter(({ start }) => {
         const startsAt = midnight + start * 60_000;
-        return startsAt >= earliest && startsAt <= latest.value;
+        return startsAt >= earliest;
     });
 
     return sessions.slice(0, daily_limit ?? sessions.length);
@@ -286,7 +305,42 @@ const previewMarkers = computed(() => {
         }),
     );
 });
-const selectedSessions = computed(() => calendarSessions(selectedDate.value));
+const dayEntries = computed(() => {
+    const date = selectedDate.value;
+    const sessions = calendarSessions(date)
+        .map(({ start, end }) => ({
+            start: `${date}T${formatTime(start)}`,
+            end: `${date}T${formatTime(end)}`,
+        }))
+        .filter(
+            ({ start, end }) =>
+                !dayAppointments.value.some(
+                    (entry) => entry.starts_at < end && entry.ends_at > start,
+                ),
+        )
+        .map(({ start, end }) => ({
+            key: start,
+            start,
+            end,
+            label: props.configuring
+                ? 'Disponible para reservar'
+                : 'Horario de atención',
+        }));
+    return [
+        ...sessions,
+        ...dayAppointments.value.map((entry) => ({
+            key: String(entry.id),
+            start: entry.starts_at,
+            end: entry.ends_at,
+            label: `${entry.name} · ${appointmentStatus(entry.status)}`,
+        })),
+    ].sort((first, second) => first.start.localeCompare(second.start));
+});
+
+function dayTime(timestamp: string) {
+    const [date, time] = timestamp.split('T');
+    return date === selectedDate.value ? time : `${describeDate(date)} ${time}`;
+}
 
 function save() {
     form.put(updateAvailability.url(), {
@@ -306,7 +360,7 @@ function save() {
 <template>
     <section class="mx-auto grid w-full max-w-5xl gap-6 p-4 sm:p-6">
         <Head :title="configuring ? 'Configurar disponibilidad' : 'Agenda'" />
-        <form @submit.prevent="save">
+        <form novalidate @submit.prevent="save">
             <fieldset :disabled="form.processing" class="grid gap-5">
                 <template v-if="configuring">
                     <section class="grid gap-4 border-b pb-6">
@@ -806,7 +860,7 @@ function save() {
                         <p class="text-sm text-muted-foreground">
                             {{
                                 configuring
-                                    ? 'Los puntos indican cuántos turnos permite la disponibilidad, incluidos los cambios sin guardar.'
+                                    ? 'Los puntos indican cuántas sesiones permite la disponibilidad, incluidos los cambios sin guardar.'
                                     : 'Selecciona una fecha para consultar el horario de atención.'
                             }}
                         </p>
@@ -843,9 +897,12 @@ function save() {
                             :markers="previewMarkers"
                             :show-capacity="configuring"
                             :exception-dates="exceptionDates"
+                            :appointment-dates="
+                                configuring ? undefined : appointmentDates
+                            "
                             :marker-label="
                                 configuring
-                                    ? 'turnos reservables'
+                                    ? 'sesiones reservables'
                                     : 'Con horario de atención'
                             "
                         />
@@ -866,8 +923,35 @@ function save() {
                                         : 'Cierre por excepción'
                                 }}
                             </p>
+                            <Button
+                                v-if="!configuring"
+                                as-child
+                                variant="outline"
+                                class="justify-self-start"
+                            >
+                                <Link
+                                    :href="
+                                        internalAppointments({
+                                            query: {
+                                                date: selectedDate,
+                                                request: 1,
+                                            },
+                                        })
+                                    "
+                                >
+                                    <Plus aria-hidden="true" /> Registrar cita
+                                </Link>
+                            </Button>
                             <p
-                                v-if="!selectedSessions.length"
+                                v-if="calendarUnavailable"
+                                role="alert"
+                                class="text-sm text-destructive"
+                            >
+                                No se pudieron cargar las citas del mes.
+                                Actualiza la página para reintentar.
+                            </p>
+                            <p
+                                v-if="!dayEntries.length"
                                 class="text-sm text-muted-foreground"
                             >
                                 {{
@@ -877,23 +961,21 @@ function save() {
                                             (windowEnd &&
                                                 selectedDate > windowEnd)
                                           ? 'Esta fecha está fuera de la ventana de reserva.'
-                                          : 'No hay turnos reservables para esta fecha.'
+                                          : 'No hay sesiones reservables para esta fecha.'
                                 }}
                             </p>
                             <ul v-else class="divide-y divide-border border-y">
                                 <li
-                                    v-for="session in selectedSessions"
-                                    :key="session.start"
+                                    v-for="entry in dayEntries"
+                                    :key="entry.key"
                                     class="grid gap-1 py-3 text-sm sm:grid-cols-[8rem_1fr] sm:items-baseline"
                                 >
                                     <span class="font-medium tabular-nums">
-                                        {{ formatTime(session.start) }} –
-                                        {{ formatTime(session.end) }}
+                                        {{ dayTime(entry.start) }} –
+                                        {{ dayTime(entry.end) }}
                                     </span>
                                     <span class="text-muted-foreground">{{
-                                        configuring
-                                            ? 'Disponible para reservar'
-                                            : 'Horario de atención'
+                                        entry.label
                                     }}</span>
                                 </li>
                             </ul>

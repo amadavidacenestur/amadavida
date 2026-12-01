@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import { Head, Link, setLayoutProps } from '@inertiajs/vue3';
-import { Plus } from '@lucide/vue';
+import { CircleCheck, Clock3 } from '@lucide/vue';
+import { h } from 'vue';
+import { createColumnHelper } from '@tanstack/vue-table';
+import DataTable from '@/components/DataTable.vue';
+import StatusIcon from '@/components/StatusIcon.vue';
+import type { DataTableFeatures } from '@/components/dataTableFeatures';
 import { Button } from '@/components/ui/button';
+import { internalAppointments } from '@/routes/agenda';
 import { clients, create, professionals } from '@/routes/staff';
 
+type Account = { id: number; name: string; email: string; active: boolean };
+
 const props = defineProps<{
-    accounts: {
-        data: { id: number; name: string; email: string; active: boolean }[];
-        current_page: number;
-        last_page: number;
-        prev_page_url: string | null;
-        next_page_url: string | null;
-    };
+    accounts: { data: Account[] };
     accountRole: 'applicant' | 'professional';
     status?: string | null;
 }>();
@@ -19,93 +21,132 @@ const props = defineProps<{
 const isProfessional = props.accountRole === 'professional';
 const title = isProfessional ? 'Profesionales' : 'Clientes';
 const directory = isProfessional ? professionals() : clients();
+setLayoutProps({
+    breadcrumbs: [{ title, href: directory }],
+    actionLink: {
+        title: isProfessional ? 'Nuevo profesional' : 'Nuevo cliente',
+        href: create({ query: { directory: props.accountRole } }),
+    },
+});
 
-setLayoutProps({ breadcrumbs: [{ title, href: directory }] });
+function accountStatus(active: boolean) {
+    return active
+        ? { label: 'Activa', icon: CircleCheck, color: 'text-emerald-700' }
+        : {
+              label: 'Pendiente de activación',
+              icon: Clock3,
+              color: 'text-amber-700',
+          };
+}
+
+function appointmentLink(id: number) {
+    return internalAppointments({
+        query: {
+            request: 1,
+            [isProfessional ? 'professional_id' : 'client_id']: id,
+        },
+    });
+}
+
+const columnWidths = {
+    name: '29%',
+    email: '34%',
+    status: '13%',
+    actions: '24%',
+};
+
+const column = createColumnHelper<DataTableFeatures, Account>();
+const columns = column.columns([
+    column.accessor('name', {
+        header: 'Nombre',
+        sortFn: 'text',
+        enableHiding: false,
+    }),
+    column.accessor('email', { header: 'Correo electrónico', sortFn: 'text' }),
+    column.accessor((row) => accountStatus(row.active).label, {
+        id: 'status',
+        header: 'Estado',
+        cell: ({ row }) => h(StatusIcon, accountStatus(row.original.active)),
+        filterFn: 'equalsString',
+        sortFn: 'text',
+    }),
+    column.display({ id: 'actions', header: 'Acciones', enableHiding: false }),
+]);
+const filters = [
+    {
+        id: 'status',
+        label: 'Estado',
+        options: ['Activa', 'Pendiente de activación'].map((label) => ({
+            value: label,
+            label,
+        })),
+    },
+];
 </script>
 
 <template>
     <section class="mx-auto grid w-full max-w-5xl gap-5 p-4 sm:p-6">
         <Head :title="title" />
-        <header class="flex flex-wrap items-center justify-between gap-3">
-            <h1 class="text-2xl font-semibold tracking-tight">{{ title }}</h1>
-            <Button as-child>
-                <Link :href="create({ query: { directory: accountRole } })">
-                    <Plus aria-hidden="true" />
-                    {{ isProfessional ? 'Nuevo profesional' : 'Nuevo cliente' }}
-                </Link>
-            </Button>
-        </header>
-
+        <h1 class="sr-only">{{ title }}</h1>
         <p v-if="status" role="status" class="text-sm text-muted-foreground">
             {{ status }}
         </p>
 
-        <p
-            v-if="!accounts.data.length"
-            class="border-y py-4 text-sm text-muted-foreground"
-        >
-            {{
+        <DataTable
+            :data="accounts.data"
+            :columns="columns"
+            :column-widths="columnWidths"
+            :column-alignments="{ status: 'center', actions: 'right' }"
+            :filters="filters"
+            search-label="Buscar por nombre o correo"
+            :empty-message="
                 isProfessional
                     ? 'Todavía no hay profesionales registrados.'
                     : 'Todavía no hay clientes registrados.'
-            }}
-        </p>
-        <div v-else class="overflow-x-auto">
-            <table class="w-full text-left text-sm">
-                <thead class="border-y text-muted-foreground">
-                    <tr>
-                        <th scope="col" class="py-3 pr-4 font-medium">
-                            Nombre
-                        </th>
-                        <th scope="col" class="py-3 pr-4 font-medium">
-                            Correo electrónico
-                        </th>
-                        <th scope="col" class="py-3 font-medium">Estado</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y border-b">
-                    <tr v-for="account in accounts.data" :key="account.id">
-                        <th scope="row" class="py-3 pr-4 font-medium">
-                            {{ account.name }}
-                        </th>
-                        <td class="py-3 pr-4">{{ account.email }}</td>
-                        <td class="py-3 text-muted-foreground">
-                            {{
-                                account.active
-                                    ? 'Activa'
-                                    : 'Pendiente de activación'
-                            }}
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-
-        <nav
-            v-if="accounts.last_page > 1"
-            aria-label="Páginas del listado"
-            class="flex flex-wrap items-center gap-3"
+            "
         >
-            <Button
-                v-if="accounts.prev_page_url"
-                as-child
-                variant="outline"
-                size="sm"
-            >
-                <Link :href="accounts.prev_page_url">Anterior</Link>
-            </Button>
-            <span class="text-sm text-muted-foreground"
-                >Página {{ accounts.current_page }} de
-                {{ accounts.last_page }}</span
-            >
-            <Button
-                v-if="accounts.next_page_url"
-                as-child
-                variant="outline"
-                size="sm"
-            >
-                <Link :href="accounts.next_page_url">Siguiente</Link>
-            </Button>
-        </nav>
+            <template #actions="{ row }">
+                <Button
+                    as-child
+                    size="sm"
+                    variant="outline"
+                    class="h-auto min-h-8 max-w-full whitespace-normal"
+                >
+                    <Link
+                        :href="appointmentLink(row.id)"
+                        :aria-label="`Registrar cita para ${row.name}`"
+                        >Registrar cita</Link
+                    >
+                </Button>
+            </template>
+            <template #mobile="{ rows }">
+                <ul class="divide-y">
+                    <li
+                        v-for="row in rows"
+                        :key="row.id"
+                        class="grid gap-2 py-3 text-sm wrap-anywhere"
+                    >
+                        <strong>{{ row.name }}</strong>
+                        <span>{{ row.email }}</span>
+                        <StatusIcon
+                            v-bind="accountStatus(row.active)"
+                            show-label
+                        />
+                        <Button
+                            as-child
+                            size="sm"
+                            variant="outline"
+                            class="min-h-11 justify-self-end"
+                        >
+                            <Link
+                                :href="appointmentLink(row.id)"
+                                :aria-label="`Registrar cita para ${row.name}`"
+                                >Registrar cita</Link
+                            >
+                        </Button>
+                    </li>
+                </ul>
+            </template>
+        </DataTable>
     </section>
 </template>

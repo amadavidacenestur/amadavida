@@ -2,12 +2,21 @@
 
 use App\Enums\UserRole;
 use App\Http\Controllers\AccountInvitationController;
+use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\AvailabilityController;
+use App\Http\Controllers\IntakeRequestController;
 use App\Http\Controllers\StaffAccountController;
 use App\Http\Middleware\RequireUserRole;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'Welcome')->name('home');
+
+Route::get('register', fn () => to_route('intake.create'));
+
+Route::get('primer-contacto', [IntakeRequestController::class, 'create'])->name('intake.create');
+Route::post('primer-contacto', [IntakeRequestController::class, 'store'])
+    ->middleware('throttle:5,1')
+    ->name('intake.store');
 
 Route::middleware(['guest', 'signed'])->group(function () {
     Route::get('cuentas/activar/{user}', [AccountInvitationController::class, 'show'])
@@ -20,23 +29,33 @@ Route::middleware(['guest', 'signed'])->group(function () {
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dashboard', 'Dashboard')->name('dashboard');
 
-    Route::inertia('citas', 'AgendaArea', ['title' => 'Mis citas'])
-        ->middleware(RequireUserRole::class.':'.UserRole::Applicant->value)
-        ->name('agenda.appointments');
+    Route::middleware(RequireUserRole::class.':'.UserRole::Applicant->value)->group(function () {
+        Route::get('citas', [AppointmentController::class, 'index'])->name('agenda.appointments');
+        Route::post('citas', [AppointmentController::class, 'store'])->name('agenda.storeAppointment');
+    });
+
+    Route::middleware(RequireUserRole::class.':'.UserRole::Professional->value.','.UserRole::Assistant->value)->group(function () {
+        Route::get('agenda/citas', [AppointmentController::class, 'index'])->name('agenda.internalAppointments');
+        Route::post('agenda/citas', [AppointmentController::class, 'store'])->name('agenda.storeInternalAppointment');
+    });
 
     Route::prefix('agenda')
         ->middleware(RequireUserRole::class.':'.UserRole::Professional->value)
         ->group(function () {
             Route::get('/', [AvailabilityController::class, 'calendar'])->name('agenda.calendar');
+            Route::get('registros', [AppointmentController::class, 'calendar'])->name('agenda.calendarAppointments');
             Route::get('disponibilidad', [AvailabilityController::class, 'index'])->name('agenda.availability');
             Route::put('disponibilidad', [AvailabilityController::class, 'update'])->name('agenda.updateAvailability');
         });
 
-    Route::inertia('pagos', 'AgendaArea', ['title' => 'Verificación de pagos'])
+    Route::get('pagos', [AppointmentController::class, 'index'])
         ->middleware(RequireUserRole::class.':'.UserRole::Assistant->value)
         ->name('agenda.payments');
 
     Route::middleware(RequireUserRole::class.':'.UserRole::Assistant->value)->group(function () {
+        Route::patch('agenda/citas/{appointment}/pago', [AppointmentController::class, 'verifyPayment'])->name('agenda.verifyPayment');
+        Route::get('solicitudes/{intakeRequest}/motivo', [IntakeRequestController::class, 'showReason'])->name('intake.showReason');
+        Route::get('solicitudes', [IntakeRequestController::class, 'index'])->name('intake.index');
         Route::get('clientes', [StaffAccountController::class, 'clients'])->name('staff.clients');
         Route::get('profesionales', [StaffAccountController::class, 'professionals'])->name('staff.professionals');
     });

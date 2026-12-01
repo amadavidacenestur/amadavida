@@ -32,8 +32,8 @@ class StaffAccountController extends Controller
     {
         $accounts = User::query()->where('role', $role->value)
             ->orderBy('name')->orderBy('id')
-            ->paginate(20, ['id', 'name', 'email', 'email_verified_at'])
-            ->through(fn (User $user): array => [
+            ->get(['id', 'name', 'email', 'email_verified_at'])
+            ->map(fn (User $user): array => [
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
@@ -41,7 +41,7 @@ class StaffAccountController extends Controller
             ]);
 
         return Inertia::render('AccountDirectory', [
-            'accounts' => $accounts,
+            'accounts' => ['data' => $accounts->all()],
             'accountRole' => $role->value,
             'status' => $request->session()->get('staff_status'),
         ]);

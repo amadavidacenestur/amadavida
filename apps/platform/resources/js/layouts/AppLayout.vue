@@ -5,10 +5,12 @@ import type { BreadcrumbItem } from '@/types';
 const {
     breadcrumbs = [],
     settingsLink,
+    actionLink,
     headerDescription,
 } = defineProps<{
     breadcrumbs?: BreadcrumbItem[];
     settingsLink?: BreadcrumbItem | null;
+    actionLink?: BreadcrumbItem | null;
     headerDescription?: string;
 }>();
 </script>
@@ -17,6 +19,7 @@ const {
     <AppLayout
         :breadcrumbs="breadcrumbs"
         :settings-link="settingsLink"
+        :action-link="actionLink"
         :header-description="headerDescription"
     >
         <slot />

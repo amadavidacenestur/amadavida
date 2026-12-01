@@ -1,0 +1,261 @@
+<?php
+
+use App\Enums\UserRole;
+use App\Models\Appointment;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Assert;
+
+beforeEach(function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-30 14:00:00', 'UTC'));
+});
+
+test('customers can book at exactly 48 hours and receive a 12-hour hold', function () {
+    $days = array_fill(0, 7, []);
+    $days[2] = [['start' => '08:00', 'end' => '12:00']];
+    $professional = User::factory()->create(['role' => UserRole::Professional, 'availability_schedule' => [
+        'duration_minutes' => 60,
+        'days' => $days,
+    ]]);
+    $client = User::factory()->create();
+    $this->actingAs($client);
+    $this->postJson(route('agenda.storeAppointment'), [
+        'professional_id' => $professional->id, 'starts_at' => '2026-12-02T09:00',
+    ])->assertUnprocessable()->assertJsonValidationErrors('reason');
+    $this->assertDatabaseCount('appointments', 0);
+    $this->postJson(route('agenda.storeAppointment'), [
+        'professional_id' => $professional->id, 'starts_at' => '2026-12-02T08:00', 'reason' => 'Motivo ficticio de la sesión',
+    ])->assertUnprocessable()->assertJsonValidationErrors('starts_at');
+
+    $this->post(route('agenda.storeAppointment'), [
+        'professional_id' => $professional->id, 'starts_at' => '2026-12-02T09:00', 'reason' => 'Motivo ficticio de la sesión',
+    ])->assertRedirect();
+
+    $appointment = Appointment::query()->sole();
+    expect($appointment->client_id)->toBe($client->id)
+        ->and($appointment->reason)->toBe('Motivo ficticio de la sesión')
+        ->and(DB::table('appointments')->value('reason'))->not->toContain('Motivo ficticio de la sesión')
+        ->and($appointment->starts_at)->toBe('2026-12-02 14:00:00')
+        ->and($appointment->ends_at)->toBe('2026-12-02 15:00:00')
+        ->and($appointment->held_until)->toBe('2026-12-01 02:00:00');
+
+    $this->get(route('agenda.appointments'))->assertInertia(fn (Assert $page) => $page
+        ->where('appointments.0.status', 'held')
+        ->missing('appointments.0.reason')
+        ->where('appointments.0.held_until', '2026-11-30T21:00'));
+});
+
+test('a competing booking fails during the hold and can succeed exactly at expiry', function () {
+    $days = array_fill(0, 7, []);
+    $days[3] = [['start' => '09:00', 'end' => '12:00']];
+    $professional = User::factory()->create(['role' => UserRole::Professional, 'availability_schedule' => [
+        'duration_minutes' => 60, 'days' => $days,
+    ]]);
+    $original = User::factory()->create();
+    $other = User::factory()->create();
+    $selection = ['professional_id' => $professional->id, 'starts_at' => '2026-12-03T09:00', 'reason' => 'Motivo ficticio de la sesión'];
+
+    $this->actingAs($original)->post(route('agenda.storeAppointment'), $selection)->assertRedirect();
+    $this->actingAs($other)->postJson(route('agenda.storeAppointment'), $selection)
+        ->assertUnprocessable()->assertJsonValidationErrors('starts_at');
+
+    $this->travel(12)->hours();
+    $this->actingAs($original)->get(route('agenda.appointments'))->assertInertia(fn (Assert $page) => $page
+        ->where('appointments.0.status', 'expired'));
+    $this->actingAs($other)->post(route('agenda.storeAppointment'), $selection)->assertRedirect();
+
+    expect(Appointment::query()->blocking()->sole()->client_id)->toBe($other->id);
+});
+
+test('an assistant and professional can register appointments outside the customer window and the calendar stays scoped', function () {
+    $professional = User::factory()->create(['role' => UserRole::Professional, 'availability_schedule' => ['duration_minutes' => 60, 'days' => array_fill(0, 7, [['start' => '09:00', 'end' => '12:00']])]]);
+    $otherProfessional = User::factory()->create(['role' => UserRole::Professional, 'availability_schedule' => ['duration_minutes' => 60, 'days' => array_fill(0, 7, [['start' => '09:00', 'end' => '12:00']])]]);
+    $assistant = User::factory()->create(['role' => UserRole::Assistant]);
+    $client = User::factory()->create();
+    $selection = [
+        'professional_id' => $professional->id,
+        'client_id' => $client->id,
+        'starts_at' => '2026-11-30T10:00', 'reason' => 'Motivo ficticio de la sesión',
+        'ends_at' => '2026-11-30T11:00',
+    ];
+    $this->actingAs($assistant)->postJson(route('agenda.storeInternalAppointment'), array_replace($selection, [
+        'starts_at' => '2026-11-30T08:00',
+    ]))->assertUnprocessable()->assertJsonValidationErrors('starts_at');
+    $this->post(route('agenda.storeInternalAppointment'), $selection)->assertRedirect();
+    $this->actingAs($professional)->postJson(route('agenda.storeInternalAppointment'), $selection)
+        ->assertUnprocessable()->assertJsonValidationErrors('starts_at');
+
+    $this->post(route('agenda.storeInternalAppointment'), array_replace($selection, [
+        'starts_at' => '2026-11-30T11:00', 'reason' => 'Motivo ficticio de la sesión', 'ends_at' => '2026-11-30T12:00',
+        'professional_id' => $otherProfessional->id,
+    ]))->assertRedirect();
+
+    $month = route('agenda.calendarAppointments', ['month' => '2026-11']);
+    $this->getJson($month)->assertOk()->assertJsonCount(2)->assertJsonPath('0.status', 'registered');
+    $this->actingAs($otherProfessional)->getJson($month)->assertOk()->assertExactJson([]);
+    $this->actingAs($client)->postJson(route('agenda.storeInternalAppointment'), $selection)->assertForbidden();
+});
+
+test('a closed exception prevents public booking and changing availability preserves an existing hold', function () {
+    $days = array_fill(0, 7, []);
+    $days[3] = [['start' => '09:00', 'end' => '12:00']];
+    $professional = User::factory()->create(['role' => UserRole::Professional, 'availability_schedule' => [
+        'duration_minutes' => 60, 'days' => $days,
+    ]]);
+    $client = User::factory()->create();
+    $selection = ['professional_id' => $professional->id, 'starts_at' => '2026-12-03T09:00', 'reason' => 'Motivo ficticio de la sesión'];
+    $this->actingAs($client)->post(route('agenda.storeAppointment'), $selection)->assertRedirect();
+
+    $this->actingAs($professional)->put(route('agenda.updateAvailability'), [
+        'duration_minutes' => 90, 'days' => $days,
+        'settings' => ['exceptions' => [['date' => '2026-12-03', 'ranges' => []]]],
+    ])->assertRedirect();
+
+    $this->actingAs($client)->get(route('agenda.appointments', [
+        'professional_id' => $professional->id, 'date' => '2026-12-03',
+    ]))->assertInertia(fn (Assert $page) => $page->where('slots', [])->where('appointments.0.ends_at', '2026-12-03T10:00'));
+});
+
+test('public booking honors the pause and daily limit while internal appointments can fill the agenda', function () {
+    $days = array_fill(0, 7, []);
+    $days[3] = [['start' => '09:00', 'end' => '13:00']];
+    $professional = User::factory()->create(['role' => UserRole::Professional, 'availability_schedule' => [
+        'duration_minutes' => 60, 'days' => $days,
+        'settings' => ['buffer_minutes' => 15, 'daily_limit' => 1],
+    ]]);
+    $client = User::factory()->create();
+    $filters = ['professional_id' => $professional->id, 'date' => '2026-12-03'];
+
+    $this->actingAs($client)->get(route('agenda.appointments', $filters))->assertInertia(fn (Assert $page) => $page
+        ->has('slots', 3)
+        ->where('availableDays.2026-12-03', 3)
+        ->where('slots.1.start', '2026-12-03T10:15'));
+
+    $this->post(route('agenda.storeAppointment'), [
+        'professional_id' => $professional->id, 'starts_at' => '2026-12-03T09:00', 'reason' => 'Motivo ficticio de la sesión',
+    ])->assertRedirect();
+    $this->get(route('agenda.appointments', $filters))->assertInertia(fn (Assert $page) => $page->where('slots', [])->missing('availableDays.2026-12-03'));
+
+    $this->actingAs($professional)->post(route('agenda.storeInternalAppointment'), [
+        'client_id' => $client->id, 'starts_at' => '2026-12-03T10:15', 'reason' => 'Motivo ficticio de la sesión',
+    ])->assertRedirect();
+    expect(Appointment::query()->count())->toBe(2);
+});
+
+test('customer calendars show multiple eligible dates and ignore a former advance limit', function () {
+    $professional = User::factory()->create([
+        'role' => UserRole::Professional,
+        'availability_schedule' => [
+            'duration_minutes' => 60,
+            'days' => array_fill(0, 7, [['start' => '09:00', 'end' => '11:00']]),
+            'settings' => ['maximum_days' => 3],
+        ],
+    ]);
+    $this->actingAs(User::factory()->create());
+
+    $this->get(route('agenda.appointments', ['professional_id' => $professional->id, 'date' => '2026-12-02']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->missing('availableDays.2026-12-01')
+            ->where('availableDays.2026-12-02', 2)
+            ->where('availableDays.2026-12-03', 2)
+            ->where('availableDays.2026-12-31', 2));
+
+    $this->get(route('agenda.appointments', ['professional_id' => $professional->id, 'date' => '2027-01-10']))
+        ->assertInertia(fn (Assert $page) => $page->where('availableDays.2027-01-10', 2));
+
+    $this->post(route('agenda.storeAppointment'), [
+        'professional_id' => $professional->id, 'starts_at' => '2027-01-10T09:00', 'reason' => 'Motivo ficticio de la sesión',
+    ])->assertRedirect()->assertInertiaFlash('toast', [
+        'type' => 'success',
+        'message' => 'Sesión apartada. Queda pendiente de pago.',
+    ]);
+
+    expect(Appointment::query()->sole()->status)->toBe(Appointment::HELD);
+});
+
+test('an assistant can open the internal booking form with either account preselected', function () {
+    $assistant = User::factory()->create(['role' => UserRole::Assistant]);
+    $professional = User::factory()->create(['role' => UserRole::Professional, 'availability_schedule' => ['duration_minutes' => 60, 'days' => array_fill(0, 7, [['start' => '09:00', 'end' => '12:00']])]]);
+    $client = User::factory()->create();
+
+    $this->actingAs($assistant)->get(route('agenda.internalAppointments', [
+        'request' => 1, 'client_id' => $client->id,
+    ]))->assertInertia(fn (Assert $page) => $page
+        ->where('requesting', true)->where('clientId', $client->id)->where('professionalId', null));
+
+    $this->get(route('agenda.internalAppointments', [
+        'request' => 1, 'professional_id' => $professional->id,
+    ]))->assertInertia(fn (Assert $page) => $page
+        ->where('requesting', true)->where('professionalId', $professional->id)->where('clientId', null));
+
+    $this->post(route('agenda.storeInternalAppointment'), [
+        'professional_id' => $professional->id,
+        'client_id' => $client->id,
+        'starts_at' => '2026-12-01T09:00',
+        'ends_at' => '2026-12-01T10:00',
+        'reason' => 'Motivo ficticio',
+    ])->assertRedirect()->assertInertiaFlash('toast.message', 'Cita registrada. Queda pendiente de pago.');
+
+    $this->actingAs($client)->get(route('agenda.appointments'))->assertInertia(fn (Assert $page) => $page
+        ->where('appointments.0.status', Appointment::REGISTERED)
+        ->where('appointments.0.held_until', null));
+});
+
+test('the internal calendar suggests same-day hours that public booking cannot offer', function () {
+    $professional = User::factory()->create([
+        'role' => UserRole::Professional,
+        'availability_schedule' => [
+            'duration_minutes' => 60,
+            'days' => array_fill(0, 7, [['start' => '10:00', 'end' => '12:00']]),
+        ],
+    ]);
+    $filters = ['professional_id' => $professional->id, 'date' => '2026-11-30'];
+
+    $this->actingAs(User::factory()->create(['role' => UserRole::Assistant]))
+        ->get(route('agenda.internalAppointments', $filters + ['request' => 1]))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('availableDays.2026-11-30', 2)
+            ->where('slots.0.start', '2026-11-30T10:00'));
+
+    $this->actingAs(User::factory()->create())
+        ->get(route('agenda.appointments', $filters))
+        ->assertInertia(fn (Assert $page) => $page
+            ->missing('availableDays.2026-11-30')
+            ->where('slots', []));
+});
+
+test('the assistant sees appointments across professionals and can verify an externally checked payment', function () {
+    $assistant = User::factory()->create(['role' => UserRole::Assistant]);
+    $client = User::factory()->create();
+    $professionals = User::factory()->count(2)->create([
+        'role' => UserRole::Professional,
+        'availability_schedule' => ['duration_minutes' => 60, 'days' => array_fill(0, 7, [['start' => '09:00', 'end' => '12:00']])],
+    ]);
+    $this->actingAs($assistant);
+    foreach ($professionals as $index => $professional) {
+        $this->post(route('agenda.storeInternalAppointment'), [
+            'professional_id' => $professional->id, 'client_id' => $client->id,
+            'starts_at' => '2026-12-0'.($index + 1).'T09:00', 'reason' => 'Motivo ficticio',
+        ])->assertRedirect();
+    }
+    $this->get(route('agenda.internalAppointments'))->assertInertia(fn (Assert $page) => $page
+        ->has('appointments', 2)->where('appointments.0.professional_name', $professionals[1]->name));
+    $this->get(route('agenda.internalAppointments', ['professional_id' => $professionals[0]->id]))
+        ->assertInertia(fn (Assert $page) => $page->has('appointments', 1));
+
+    $appointment = Appointment::query()->firstOrFail();
+    $url = route('agenda.verifyPayment', $appointment);
+    $this->actingAs($client)->patchJson($url, ['reference' => 'TEST-001'])->assertForbidden();
+    $this->actingAs($assistant)->patchJson($url, [])->assertUnprocessable()->assertJsonValidationErrors('reference');
+    $this->patch($url, ['reference' => 'TEST-001'])->assertRedirect();
+    $this->assertDatabaseHas('appointments', [
+        'id' => $appointment->id, 'status' => Appointment::CONFIRMED,
+        'payment_reference' => 'TEST-001', 'payment_verified_by' => $assistant->id,
+    ]);
+    $this->patchJson($url, ['reference' => 'TEST-002'])->assertUnprocessable()->assertJsonValidationErrors('reference');
+    $expired = Appointment::query()->whereKeyNot($appointment->id)->sole();
+    $expired->update(['status' => Appointment::HELD, 'held_until' => now()]);
+    $this->patchJson(route('agenda.verifyPayment', $expired), ['reference' => 'TEST-003'])
+        ->assertUnprocessable()->assertJsonValidationErrors('reference');
+});
