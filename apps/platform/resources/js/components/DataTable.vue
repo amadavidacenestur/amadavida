@@ -34,6 +34,8 @@ const props = defineProps<{
     columns: ColumnDef<DataTableFeatures, TData>[];
     searchLabel: string;
     emptyMessage: string;
+    columnWidths?: Record<string, string>;
+    columnAlignments?: Record<string, 'center' | 'right'>;
     filters?: {
         id: string;
         label: string;
@@ -53,6 +55,14 @@ const table = useTable({
     globalFilterFn: 'includesString',
 });
 
+function columnAlignment(id: string) {
+    const alignment = props.columnAlignments?.[id];
+
+    if (alignment === 'center') return 'text-center';
+    if (alignment === 'right') return 'text-right';
+    return undefined;
+}
+
 function reset() {
     table.setGlobalFilter('');
     table.resetColumnFilters();
@@ -60,7 +70,7 @@ function reset() {
 </script>
 
 <template>
-    <div class="grid gap-4">
+    <div class="grid min-w-0 gap-4">
         <div class="flex flex-wrap items-center gap-2">
             <Input
                 type="search"
@@ -166,8 +176,15 @@ function reset() {
         </div>
 
         <template v-if="table.getRowModel().rows.length">
-            <div :class="$slots.mobile ? 'hidden md:block' : ''">
-                <Table>
+            <div :class="['min-w-0', $slots.mobile ? 'hidden md:block' : '']">
+                <Table :class="columnWidths ? 'table-fixed' : undefined">
+                    <colgroup v-if="columnWidths">
+                        <col
+                            v-for="column in table.getVisibleLeafColumns()"
+                            :key="column.id"
+                            :style="{ width: columnWidths[column.id] }"
+                        />
+                    </colgroup>
                     <TableHeader>
                         <TableRow
                             v-for="group in table.getHeaderGroups()"
@@ -176,6 +193,12 @@ function reset() {
                             <TableHead
                                 v-for="header in group.headers"
                                 :key="header.id"
+                                :class="[
+                                    columnWidths
+                                        ? 'whitespace-normal'
+                                        : undefined,
+                                    columnAlignment(header.column.id),
+                                ]"
                                 :aria-sort="
                                     header.column.getIsSorted() === 'asc'
                                         ? 'ascending'
@@ -192,7 +215,19 @@ function reset() {
                                     type="button"
                                     size="sm"
                                     variant="ghost"
-                                    class="-ml-2"
+                                    :class="[
+                                        columnWidths
+                                            ? 'h-auto min-h-8 max-w-full whitespace-normal [&_svg]:shrink-0'
+                                            : undefined,
+                                        columnAlignments?.[header.column.id] ===
+                                        'center'
+                                            ? 'justify-center gap-1 px-0 text-center [&_svg]:size-3'
+                                            : columnAlignments?.[
+                                                    header.column.id
+                                                ] === 'right'
+                                              ? 'justify-end px-0 text-right'
+                                              : '-ml-2 justify-start text-left',
+                                    ]"
                                     @click="
                                         header.column.getToggleSortingHandler()?.(
                                             $event,
@@ -231,6 +266,12 @@ function reset() {
                             <TableCell
                                 v-for="cell in row.getVisibleCells()"
                                 :key="cell.id"
+                                :class="[
+                                    columnWidths
+                                        ? 'wrap-anywhere whitespace-normal'
+                                        : undefined,
+                                    columnAlignment(cell.column.id),
+                                ]"
                             >
                                 <slot
                                     v-if="cell.column.id === 'actions'"

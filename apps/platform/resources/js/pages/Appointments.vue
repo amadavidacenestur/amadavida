@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { createColumnHelper } from '@tanstack/vue-table';
 import { Head, Link, router, useForm, setLayoutProps } from '@inertiajs/vue3';
-import { computed, nextTick, onMounted, ref, watch, watchEffect } from 'vue';
+import { computed, h, nextTick, onMounted, ref, watch, watchEffect } from 'vue';
+import AppointmentStatusIcon from '@/components/AppointmentStatusIcon.vue';
 import DataTable from '@/components/DataTable.vue';
 import type { DataTableFeatures } from '@/components/dataTableFeatures';
 import InputError from '@/components/InputError.vue';
@@ -153,9 +154,21 @@ function describeMoment(timestamp: string) {
     return `${describeDate(date)} a las ${time}`;
 }
 
-function describeSession(start: string, end: string) {
-    return `${describeMoment(start)} – ${end.slice(0, 10) === start.slice(0, 10) ? end.slice(11) : describeMoment(end)}`;
+function describeSessionTime(start: string, end: string) {
+    return `${start.slice(11)} – ${end.slice(0, 10) === start.slice(0, 10) ? end.slice(11) : describeMoment(end)}`;
 }
+
+const appointmentColumnWidths: Record<string, string> = assistant
+    ? {
+          name: '19%',
+          professional_name: '20%',
+          starts_at: '27%',
+          status: '12%',
+          actions: '22%',
+      }
+    : customer
+      ? { name: '28%', starts_at: '35%', status: '13%', actions: '24%' }
+      : { name: '38%', starts_at: '45%', status: '17%' };
 
 const column = createColumnHelper<DataTableFeatures, AppointmentEntry>();
 const appointmentColumns = column.columns([
@@ -178,11 +191,27 @@ const appointmentColumns = column.columns([
         filterFn: 'includesString',
         sortFn: 'alphanumeric',
         cell: ({ row }) =>
-            describeSession(row.original.starts_at, row.original.ends_at),
+            h('div', { class: 'grid gap-0.5' }, [
+                h(
+                    'time',
+                    { datetime: row.original.starts_at.slice(0, 10) },
+                    describeDate(row.original.starts_at.slice(0, 10)),
+                ),
+                h(
+                    'span',
+                    { class: 'text-muted-foreground tabular-nums' },
+                    describeSessionTime(
+                        row.original.starts_at,
+                        row.original.ends_at,
+                    ),
+                ),
+            ]),
     }),
     column.accessor((row) => appointmentStatus(row.status), {
         id: 'status',
         header: 'Estado',
+        cell: ({ row }) =>
+            h(AppointmentStatusIcon, { status: row.original.status }),
         filterFn: 'equalsString',
         sortFn: 'text',
     }),
@@ -656,6 +685,8 @@ function save() {
             <DataTable
                 :data="props.appointments"
                 :columns="appointmentColumns"
+                :column-widths="appointmentColumnWidths"
+                :column-alignments="{ status: 'center', actions: 'right' }"
                 :filters="appointmentFilters"
                 search-label="Buscar citas"
                 empty-message="Todavía no hay citas para mostrar."
@@ -663,13 +694,13 @@ function save() {
                 <template #actions="{ row: appointment }">
                     <div
                         v-if="isPaymentPending(appointment.status)"
-                        class="grid gap-1"
+                        class="grid justify-items-end gap-1"
                     >
                         <Button
                             type="button"
                             size="sm"
                             variant="outline"
-                            class="justify-self-start"
+                            class="h-auto min-h-8 max-w-full whitespace-normal"
                             @click="
                                 assistant
                                     ? openVerification(appointment.id)
@@ -698,9 +729,12 @@ function save() {
                             class="grid gap-1 py-3 text-sm"
                         >
                             <p class="font-medium">
-                                {{ appointment.name }} ·
-                                {{ appointmentStatus(appointment.status) }}
+                                {{ appointment.name }}
                             </p>
+                            <AppointmentStatusIcon
+                                :status="appointment.status"
+                                show-label
+                            />
                             <p
                                 v-if="
                                     assistant && appointment.professional_name
@@ -709,13 +743,26 @@ function save() {
                             >
                                 {{ appointment.professional_name }}
                             </p>
-                            <p>
-                                {{
-                                    describeSession(
-                                        appointment.starts_at,
-                                        appointment.ends_at,
-                                    )
-                                }}
+                            <p class="grid gap-0.5">
+                                <time
+                                    :datetime="
+                                        appointment.starts_at.slice(0, 10)
+                                    "
+                                    >{{
+                                        describeDate(
+                                            appointment.starts_at.slice(0, 10),
+                                        )
+                                    }}</time
+                                >
+                                <span
+                                    class="text-muted-foreground tabular-nums"
+                                    >{{
+                                        describeSessionTime(
+                                            appointment.starts_at,
+                                            appointment.ends_at,
+                                        )
+                                    }}</span
+                                >
                             </p>
                             <p
                                 v-if="
@@ -734,7 +781,7 @@ function save() {
                                 "
                                 type="button"
                                 variant="outline"
-                                class="mt-2 min-h-11 justify-self-start"
+                                class="mt-2 min-h-11 justify-self-end"
                                 @click="
                                     assistant
                                         ? openVerification(appointment.id)

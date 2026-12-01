@@ -40,3 +40,7 @@
 - El formulario de primer contacto sustituye el registro público de cuentas. Comparte el diseño de acceso, registra la confirmación de uso de datos y permite configurar Turnstile invisible (issue #24).
 - La asistente gestiona el primer contacto desde Solicitudes. El motivo cifrado se consulta bajo demanda y el profesional decide después de la entrevista si corresponde crear una cuenta.
 - Los formularios de la plataforma muestran los errores de validación devueltos por Laravel.
+- Citas ajusta el ancho de sus columnas, separa fecha y hora y representa los estados con iconos accesibles.
+- Solicitudes, Clientes y Profesionales ajustan sus columnas y muestran los estados con iconos accesibles. La fecha y hora de recepción se separan en Solicitudes.
+- Los iconos de estado se centran y las acciones se alinean a la derecha en Citas, Solicitudes, Clientes y Profesionales.
+- Se retira la columna de aceptación del uso de datos del listado de Solicitudes, ya que el formulario exige esa confirmación al enviar.

@@ -19,8 +19,7 @@ type Intake = {
     name: string;
     email: string;
     whatsapp: string;
-    data_use_confirmed: boolean;
-    received_at: string;
+    received_at: string | null;
 };
 
 defineOptions({
@@ -31,10 +30,19 @@ defineProps<{ requests: { data: Intake[] } }>();
 const column = createColumnHelper<DataTableFeatures, Intake>();
 const dateFormat = new Intl.DateTimeFormat('es-EC', {
     dateStyle: 'long',
-    timeStyle: 'short',
     timeZone: 'UTC',
 });
-const confirmations = ['Confirmada', 'Sin registro'];
+function receivedDate(timestamp: string) {
+    return dateFormat.format(new Date(timestamp.slice(0, 10) + 'T00:00:00Z'));
+}
+const columnWidths = {
+    name: '22%',
+    email: '27%',
+    whatsapp: '16%',
+    received_at: '19%',
+    actions: '16%',
+};
+
 const columns = column.columns([
     column.accessor('name', {
         header: 'Nombre',
@@ -70,28 +78,27 @@ const columns = column.columns([
         header: 'Recibida',
         filterFn: 'includesString',
         sortFn: 'alphanumeric',
-        cell: ({ row }) =>
-            dateFormat.format(new Date(row.original.received_at + 'Z')),
-    }),
-    column.accessor(
-        (row) => (row.data_use_confirmed ? confirmations[0] : confirmations[1]),
-        {
-            id: 'confirmation',
-            header: 'Uso de datos',
-            filterFn: 'equalsString',
-            sortFn: 'text',
+        cell: ({ row }) => {
+            const received = row.original.received_at;
+            return received
+                ? h('div', { class: 'grid gap-0.5' }, [
+                      h(
+                          'time',
+                          { datetime: received.slice(0, 10) },
+                          receivedDate(received),
+                      ),
+                      h(
+                          'span',
+                          { class: 'text-muted-foreground tabular-nums' },
+                          received.slice(11),
+                      ),
+                  ])
+                : '—';
         },
-    ),
+    }),
     column.display({ id: 'actions', header: 'Acciones', enableHiding: false }),
 ]);
-const filters = [
-    { id: 'received_at', label: 'Fecha de recepción' },
-    {
-        id: 'confirmation',
-        label: 'Uso de datos',
-        options: confirmations.map((label) => ({ value: label, label })),
-    },
-];
+const filters = [{ id: 'received_at', label: 'Fecha de recepción' }];
 
 const selected = ref<Intake | null>(null);
 const reason = ref('');
@@ -125,6 +132,8 @@ watch(selected, async (request, _, onCleanup) => {
         <DataTable
             :data="requests.data"
             :columns="columns"
+            :column-widths="columnWidths"
+            :column-alignments="{ actions: 'right' }"
             :filters="filters"
             search-label="Buscar por nombre, correo o WhatsApp"
             empty-message="Todavía no hay solicitudes."
@@ -134,6 +143,7 @@ watch(selected, async (request, _, onCleanup) => {
                     type="button"
                     variant="outline"
                     size="sm"
+                    class="h-auto min-h-8 max-w-full whitespace-normal"
                     :aria-label="`Ver motivo de ${row.name}`"
                     @click="selected = row"
                     >Ver motivo</Button
@@ -147,9 +157,14 @@ watch(selected, async (request, _, onCleanup) => {
                         class="grid gap-2 py-3 text-sm"
                     >
                         <strong>{{ row.name }}</strong>
-                        <span>{{
-                            dateFormat.format(new Date(row.received_at + 'Z'))
-                        }}</span>
+                        <p v-if="row.received_at" class="grid gap-0.5">
+                            <time :datetime="row.received_at.slice(0, 10)">{{
+                                receivedDate(row.received_at)
+                            }}</time>
+                            <span class="text-muted-foreground tabular-nums">{{
+                                row.received_at.slice(11)
+                            }}</span>
+                        </p>
                         <a
                             class="break-all text-primary"
                             :href="`mailto:${row.email}`"
@@ -162,19 +177,11 @@ watch(selected, async (request, _, onCleanup) => {
                             >WhatsApp {{ row.whatsapp }}</a
                         >
                         <span v-else>WhatsApp {{ row.whatsapp }}</span>
-                        <span
-                            >Confirmación de uso de datos:
-                            {{
-                                row.data_use_confirmed
-                                    ? 'Confirmada'
-                                    : 'Sin registro'
-                            }}</span
-                        >
                         <Button
                             type="button"
                             variant="outline"
                             size="sm"
-                            class="justify-self-start"
+                            class="justify-self-end"
                             :aria-label="`Ver motivo de ${row.name}`"
                             @click="selected = row"
                             >Ver motivo</Button

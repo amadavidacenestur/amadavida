@@ -106,13 +106,12 @@ class IntakeRequestController extends Controller
 
     public function index(Request $request): HttpResponse
     {
-        $requests = IntakeRequest::query()->orderByDesc('id')->get(['id', 'name', 'email', 'whatsapp', 'data_use_accepted_at', 'created_at'])
+        $requests = IntakeRequest::query()->orderByDesc('id')->get(['id', 'name', 'email', 'whatsapp', 'created_at'])
             ->map(fn (IntakeRequest $intake): array => [
                 'id' => $intake->id,
                 'name' => $intake->name,
                 'email' => $intake->email,
                 'whatsapp' => $intake->whatsapp,
-                'data_use_confirmed' => $intake->data_use_accepted_at !== null,
                 'received_at' => $intake->created_at?->setTimezone('America/Guayaquil')->format('Y-m-d\TH:i'),
             ]);
 
