@@ -27,7 +27,11 @@ done
 [[ -d "$root" && -w "$root" ]] || fail 'El usuario SSH necesita permisos de escritura en VPS_DEPLOY_PATH.'
 [[ -r "$shared/.env" && -s "$shared/.env" ]] || fail 'Prepara shared/.env y da permiso de lectura al usuario SSH.'
 for dir in storage/logs storage/framework/cache/data storage/framework/sessions storage/framework/views; do
-    [[ -d "$shared/$dir" && -w "$shared/$dir" ]] || fail "Prepara shared/$dir con permisos de escritura para el despliegue y PHP-FPM."
+    if [[ ! -d "$shared/$dir" ]]; then
+        (umask 0007; mkdir -p -- "$shared/$dir") ||
+            fail "El usuario SSH no pudo crear shared/$dir. Revisa los permisos del directorio compartido."
+    fi
+    [[ -w "$shared/$dir" ]] || fail "El usuario SSH necesita permisos de escritura en shared/$dir."
 done
 if [[ -e "$root/releases" && ( ! -d "$root/releases" || ! -w "$root/releases" ) ]]; then
     fail 'El usuario SSH necesita permisos de escritura en releases.'
