@@ -9,6 +9,7 @@ import type { BreadcrumbItem } from '@/types';
 type Props = {
     breadcrumbs?: BreadcrumbItem[];
     settingsLink?: BreadcrumbItem | null;
+    actionLink?: BreadcrumbItem | null;
     headerDescription?: string;
 };
 
@@ -24,6 +25,7 @@ withDefaults(defineProps<Props>(), {
             <AppSidebarHeader
                 :breadcrumbs="breadcrumbs"
                 :settings-link="settingsLink"
+                :action-link="actionLink"
                 :header-description="headerDescription"
             />
             <slot />

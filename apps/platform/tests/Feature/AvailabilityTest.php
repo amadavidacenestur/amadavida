@@ -69,7 +69,6 @@ test('a professional can save booking settings and date exceptions', function ()
     $settings = [
         'starts_on' => '2026-12-01',
         'ends_on' => '2027-01-31',
-        'maximum_days' => 60,
         'buffer_minutes' => 15,
         'daily_limit' => 4,
         'exceptions' => [
@@ -85,9 +84,8 @@ test('a professional can save booking settings and date exceptions', function ()
         ->where('schedule.settings', $settings));
 
     $payload['settings']['ends_on'] = '2026-11-30';
-    $payload['settings']['maximum_days'] = 1;
     $this->putJson(route('agenda.updateAvailability'), $payload)
-        ->assertUnprocessable()->assertJsonValidationErrors(['settings.ends_on', 'settings.maximum_days']);
+        ->assertUnprocessable()->assertJsonValidationErrors('settings.ends_on');
 
     $payload['settings'] = $settings;
     $payload['settings']['exceptions'][1]['date'] = '2026-12-24';

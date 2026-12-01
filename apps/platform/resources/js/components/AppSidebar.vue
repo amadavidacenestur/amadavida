@@ -6,7 +6,6 @@ import {
     LayoutGrid,
     Contact,
     Users,
-    Receipt,
     UserPlus,
 } from '@lucide/vue';
 import { computed } from 'vue';
@@ -23,7 +22,7 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
-import { appointments, calendar, payments } from '@/routes/agenda';
+import { appointments, calendar, internalAppointments } from '@/routes/agenda';
 import { clients, create as createStaff, professionals } from '@/routes/staff';
 import type { NavItem, User } from '@/types';
 
@@ -34,11 +33,6 @@ const agendaNavItems: Partial<Record<User['role'], NavItem>> = {
         title: 'Agenda',
         href: calendar(),
         icon: CalendarDays,
-    },
-    assistant: {
-        title: 'Verificación de pagos',
-        href: payments(),
-        icon: Receipt,
     },
 };
 
@@ -51,6 +45,11 @@ const mainNavItems = computed<NavItem[]>(() => {
         ...(agendaItem ? [agendaItem] : []),
         ...(role === 'assistant'
             ? [
+                  {
+                      title: 'Citas',
+                      href: internalAppointments(),
+                      icon: Calendar,
+                  },
                   { title: 'Clientes', href: clients(), icon: Users },
                   {
                       title: 'Profesionales',

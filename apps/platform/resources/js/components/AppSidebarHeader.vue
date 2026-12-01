@@ -10,6 +10,7 @@ withDefaults(
     defineProps<{
         breadcrumbs?: BreadcrumbItem[];
         settingsLink?: BreadcrumbItem | null;
+        actionLink?: BreadcrumbItem | null;
         headerDescription?: string;
     }>(),
     {
@@ -50,6 +51,9 @@ withDefaults(
                     settingsLink.title
                 }}</span>
             </Link>
+        </Button>
+        <Button v-if="actionLink" as-child class="min-h-11 shrink-0">
+            <Link :href="actionLink.href">{{ actionLink.title }}</Link>
         </Button>
     </header>
 </template>

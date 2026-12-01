@@ -34,3 +34,6 @@
 - La agenda muestra la ventana de reserva y distingue los días con turnos disponibles de las excepciones por fecha (issue #18).
 - Se distingue el calendario operativo de la vista previa de reservas de clientes y se documenta el registro interno de citas por profesionales y asistentes (issues #18 y #19).
 - La asistente puede consultar los listados de clientes y profesionales y crear cuentas desde cada listado (issue #17).
+- Los clientes pueden apartar sesiones que quedan pendientes de pago durante 12 horas. La Agenda permite registrar citas dentro de las franjas del profesional y evita cruces (issue #19).
+- Mis citas incluye un calendario para solicitar sesiones, historial y un motivo de consulta obligatorio cifrado. Citas, Clientes y Profesionales usan Data Table para buscar, filtrar y paginar.
+- La asistente puede verificar manualmente el pago desde el listado de citas y registrar su referencia (issue #21).

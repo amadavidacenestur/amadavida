@@ -14,7 +14,6 @@ class AvailabilityController extends Controller
     private const array DEFAULT_SETTINGS = [
         'starts_on' => null,
         'ends_on' => null,
-        'maximum_days' => null,
         'buffer_minutes' => null,
         'daily_limit' => null,
         'exceptions' => [],
@@ -39,7 +38,7 @@ class AvailabilityController extends Controller
             'duration_minutes' => 60,
             'days' => array_fill(0, 7, []),
         ];
-        $schedule['settings'] = $schedule['settings'] ?? self::DEFAULT_SETTINGS;
+        $schedule['settings'] = array_intersect_key($schedule['settings'] ?? [], self::DEFAULT_SETTINGS) + self::DEFAULT_SETTINGS;
 
         return Inertia::render('Availability', [
             'schedule' => $schedule,
@@ -62,7 +61,6 @@ class AvailabilityController extends Controller
             'settings' => ['sometimes', 'required', 'array:starts_on,ends_on,maximum_days,buffer_minutes,daily_limit,exceptions'],
             'settings.starts_on' => ['nullable', 'required_with:settings.ends_on', 'date_format:Y-m-d'],
             'settings.ends_on' => ['nullable', 'required_with:settings.starts_on', 'date_format:Y-m-d', 'after_or_equal:settings.starts_on'],
-            'settings.maximum_days' => ['nullable', 'integer', 'min:3'],
             'settings.buffer_minutes' => ['nullable', 'integer', 'between:1,1439'],
             'settings.daily_limit' => ['nullable', 'integer', 'min:1'],
             'settings.exceptions' => ['sometimes', 'array', 'list'],
@@ -75,7 +73,6 @@ class AvailabilityController extends Controller
         ], [
             'settings.starts_on.*' => 'Indica una fecha de inicio válida.',
             'settings.ends_on.*' => 'Indica una fecha de fin igual o posterior al inicio.',
-            'settings.maximum_days.*' => 'El máximo debe ser de al menos 3 días para respetar las 48 horas de anticipación.',
             'settings.buffer_minutes.*' => 'Introduce una pausa válida en minutos.',
             'settings.daily_limit.*' => 'Introduce un límite diario de al menos una reserva.',
             'settings.exceptions.*.date.distinct' => 'Esta fecha ya tiene una excepción.',
@@ -112,7 +109,6 @@ class AvailabilityController extends Controller
             'settings' => [
                 'starts_on' => $settings['starts_on'] ?? null,
                 'ends_on' => $settings['ends_on'] ?? null,
-                'maximum_days' => isset($settings['maximum_days']) ? (int) $settings['maximum_days'] : null,
                 'buffer_minutes' => isset($settings['buffer_minutes']) ? (int) $settings['buffer_minutes'] : null,
                 'daily_limit' => isset($settings['daily_limit']) ? (int) $settings['daily_limit'] : null,
                 'exceptions' => $exceptions,

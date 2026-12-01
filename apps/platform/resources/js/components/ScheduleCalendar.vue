@@ -9,6 +9,7 @@ const props = defineProps<{
     markerLabel?: string;
     showCapacity?: boolean;
     exceptionDates?: string[];
+    appointmentDates?: string[];
 }>();
 const selected = defineModel<string>({ required: true });
 const month = defineModel<string>('month', { required: true });
@@ -23,6 +24,7 @@ function loadLevel(count: number) {
     return loadLevels[count >= 7 ? 2 : count >= 4 ? 1 : 0];
 }
 
+const appointments = computed(() => new Set(props.appointmentDates));
 const exceptions = computed(() => new Set(props.exceptionDates));
 
 function describeDay(date: string) {
@@ -34,9 +36,10 @@ function describeDay(date: string) {
             ? props.showCapacity && props.markerLabel
                 ? `${count} ${props.markerLabel}`
                 : count
-                  ? (props.markerLabel ?? 'Con turnos disponibles')
+                  ? (props.markerLabel ?? 'Con horarios disponibles')
                   : 'Sin horarios indicados'
             : null,
+        appointments.value.has(date) ? 'Con citas' : null,
         exceptions.value.has(date) ? 'Excepción de disponibilidad' : null,
     ]
         .filter(Boolean)
@@ -70,12 +73,13 @@ const cells = computed(() => {
 
 function changeMonth(offset: number) {
     const date = monthStart.value;
-    month.value = new Date(
+    const nextMonth = new Date(
         Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + offset, 1),
     )
         .toISOString()
         .slice(0, 7);
-    selected.value = month.value + '-01';
+    month.value = nextMonth;
+    selected.value = nextMonth + '-01';
 }
 
 function showToday() {
@@ -163,6 +167,10 @@ function showToday() {
                             class="size-1.5 rounded-full bg-primary"
                         />
                         <span
+                            v-if="appointments.has(date)"
+                            class="size-1.5 rounded-full bg-rose-600"
+                        />
+                        <span
                             v-if="exceptions.has(date)"
                             class="size-1.5 rotate-45 border border-primary"
                         />
@@ -197,7 +205,7 @@ function showToday() {
                     class="size-1.5 rounded-full bg-primary"
                     aria-hidden="true"
                 />
-                {{ markerLabel ?? 'Con turnos disponibles' }}
+                {{ markerLabel ?? 'Con horarios disponibles' }}
             </li>
             <li v-if="exceptionDates" class="flex items-center gap-1.5">
                 <span
@@ -205,6 +213,13 @@ function showToday() {
                     aria-hidden="true"
                 />
                 Excepción
+            </li>
+            <li v-if="appointmentDates" class="flex items-center gap-1.5">
+                <span
+                    class="size-1.5 rounded-full bg-rose-600"
+                    aria-hidden="true"
+                />
+                Con citas
             </li>
         </ul>
     </div>
