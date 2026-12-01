@@ -1,6 +1,6 @@
 # Base técnica de Amada Vida
 
-La landing se desarrolla con Astro, TypeScript, Tailwind CSS y npm. Vive en `apps/landing`, genera archivos estáticos en `dist/` y mantiene el botón «Agendar cita» deshabilitado en el piloto.
+La landing se desarrolla con Astro, TypeScript, Tailwind CSS y npm. Vive en `apps/landing`, genera archivos estáticos en `dist/` y usa `PUBLIC_PLATFORM_URL` en la compilación para conectar «Soy nuevo» y «Ya tengo cuenta» con la plataforma. El ejemplo local apunta a `http://localhost:8000`. Configurar la URL HTTPS de la plataforma en el alojamiento de la landing cuando estén disponibles las rutas `/primer-contacto` y `/citas`. Sin ese valor, «Agendar cita» abre el canal de WhatsApp de Amada Vida.
 
 ## Desarrollo local
 
