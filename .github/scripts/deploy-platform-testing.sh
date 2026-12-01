@@ -76,15 +76,31 @@ php artisan migrate --force
 ln -s "$release" "$next"
 mv -Tf "$next" "$current"
 
+printf 'Enlace current activado para la versión %s.\n' "$release_id"
+
 check_nginx() {
-    local -a options=(--fail --silent --show-error --max-time 15
+    local -a options=(--silent --show-error --max-time 15
                       --resolve "$domain:443:127.0.0.1"
-                      --retry 3 --retry-delay 2 --retry-all-errors)
+                      --retry 3 --retry-delay 2 --retry-all-errors
+                      --write-out '%{http_code}')
+    local health_status worker_status
     local deployed_worker="$release/.worker-check"
 
-    curl "${options[@]}" "https://$domain/up" --output /dev/null || return 1
-    curl "${options[@]}" "https://$domain/service-worker.js" --output "$deployed_worker" || return 1
-    cmp -s "$deployed_worker" "$release/public/build/service-worker.js"
+    health_status="$(curl "${options[@]}" "https://$domain/up" --output /dev/null)" || health_status=000
+    worker_status="$(curl "${options[@]}" "https://$domain/service-worker.js" --output "$deployed_worker")" || worker_status=000
+    printf 'Nginx local: /up HTTP %s, /service-worker.js HTTP %s.\n' "$health_status" "$worker_status"
+
+    if [[ "$health_status" != 200 ]]; then
+        echo 'Revisa la raíz pública de Nginx, try_files y la conexión a PHP-FPM para /up.' >&2
+    fi
+    if [[ "$worker_status" != 200 ]]; then
+        echo 'Revisa que Nginx dirija /service-worker.js a Laravel.' >&2
+    elif ! cmp -s "$deployed_worker" "$release/public/build/service-worker.js"; then
+        echo 'Nginx sirve un service worker distinto al de la versión activa.' >&2
+        return 1
+    fi
+
+    [[ "$health_status" == 200 && "$worker_status" == 200 ]]
 }
 
 if ! check_nginx; then
@@ -94,7 +110,7 @@ if ! check_nginx; then
         echo 'Falló la comprobación de Nginx. Se restauró la versión anterior.' >&2
     else
         rm -- "$current"
-        echo 'Falló la comprobación de Nginx durante el primer despliegue.' >&2
+        echo 'Falló la comprobación de Nginx durante el primer despliegue. Se retiró current y se conservó la versión en releases.' >&2
     fi
     exit 1
 fi

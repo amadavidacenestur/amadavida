@@ -59,3 +59,4 @@
 - Se compacta la navegación móvil, se retira el símbolo repetido de la portada y se mantiene «Agendar cita» visible al desplazarse.
 - «Agendar cita» abre las opciones de primer contacto y acceso para clientes con cuenta cuando se configura la URL de la plataforma (issue #24).
 - El despliegue prepara los directorios compartidos de Laravel que falten antes de compilar.
+- El despliegue registra la activación de current y el resultado HTTP de cada comprobación de Nginx.
