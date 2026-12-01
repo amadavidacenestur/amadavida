@@ -48,3 +48,4 @@
 - La navegación móvil reúne la cuenta y los accesos secundarios en Más y muestra las acciones principales en un botón flotante.
 - Los listados móviles muestran un borde completo por registro, agrupan los datos y reservan espacio para las acciones.
 - Los listados móviles cargan más registros al desplazarse, mientras las tablas de escritorio conservan la paginación.
+- Los filtros móviles se integran con la búsqueda y muestran chips de estado, un calendario y un selector de profesional desde paneles inferiores.

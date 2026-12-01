@@ -76,6 +76,7 @@ const filters = [
     {
         id: 'status',
         label: 'Estado',
+        mobileChips: true,
         options: ['Activa', 'Pendiente de activación'].map((label) => ({
             value: label,
             label,

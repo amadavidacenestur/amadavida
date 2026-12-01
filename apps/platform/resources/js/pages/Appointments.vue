@@ -243,6 +243,7 @@ const appointmentFilters = computed(() => [
     {
         id: 'status',
         label: 'Estado',
+        mobileChips: true,
         options: ['Pendiente de pago', 'Confirmada', 'Apartado vencido'].map(
             (label) => ({ value: label, label }),
         ),

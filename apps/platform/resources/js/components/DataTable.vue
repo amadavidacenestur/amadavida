@@ -1,11 +1,23 @@
 <script setup lang="ts" generic="TData extends { id: number }">
 import { FlexRender, useTable, type ColumnDef } from '@tanstack/vue-table';
-import { ArrowDown, ArrowUp, ArrowUpDown, Columns3 } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import {
+    ArrowDown,
+    ArrowUp,
+    ArrowUpDown,
+    Check,
+    ChevronDown,
+    Columns3,
+    Search,
+    UserRound,
+    X,
+} from '@lucide/vue';
+import { useMediaQuery } from '@vueuse/core';
+import { computed, ref, useId, watch } from 'vue';
 import {
     features,
     type DataTableFeatures,
 } from '@/components/dataTableFeatures';
+import DateFilterPicker from '@/components/DateFilterPicker.vue';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -21,6 +33,15 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import {
+    Sheet,
+    SheetClose,
+    SheetContent,
+    SheetDescription,
+    SheetHeader,
+    SheetTitle,
+    SheetTrigger,
+} from '@/components/ui/sheet';
 import {
     Table,
     TableBody,
@@ -40,6 +61,7 @@ const props = defineProps<{
     filters?: {
         id: string;
         label: string;
+        mobileChips?: boolean;
         options?: { value: string; label: string }[];
     }[];
 }>();
@@ -55,6 +77,31 @@ const table = useTable({
     getRowId: (row: TData) => String(row.id),
     globalFilterFn: 'includesString',
 });
+
+const isMobile = useMediaQuery('(width < 48rem)');
+const filtersExpanded = ref(false);
+const filtersId = useId();
+const mobileChipFilters = computed(() =>
+    isMobile.value
+        ? (props.filters ?? []).filter(
+              (filter) => filter.mobileChips && filter.options,
+          )
+        : [],
+);
+const additionalFilters = computed(() =>
+    (props.filters ?? []).filter(
+        (filter) => !filter.mobileChips || !filter.options,
+    ),
+);
+const visibleFilters = computed(() =>
+    isMobile.value ? additionalFilters.value : props.filters,
+);
+
+const hasActiveFilters = computed(
+    () =>
+        Boolean(table.atoms.globalFilter.get()) ||
+        table.atoms.columnFilters.get().length > 0,
+);
 
 const mobileBatchSize = 10;
 const mobileLimit = ref(mobileBatchSize);
@@ -113,78 +160,238 @@ function reset() {
 <template>
     <div class="grid min-w-0 gap-4">
         <div class="flex flex-wrap items-center gap-2">
-            <Input
-                type="search"
-                class="min-h-10 w-full sm:w-56"
-                :aria-label="searchLabel"
-                :placeholder="searchLabel"
-                :model-value="String(table.atoms.globalFilter.get() ?? '')"
-                @update:model-value="table.setGlobalFilter(String($event))"
-            />
-            <template v-for="filter in filters" :key="filter.id">
-                <Select
-                    v-if="filter.options"
-                    :model-value="
-                        String(
-                            table.getColumn(filter.id)?.getFilterValue() ??
-                                '__all',
-                        )
-                    "
-                    @update:model-value="
-                        table
-                            .getColumn(filter.id)
-                            ?.setFilterValue(
-                                $event === '__all' ? undefined : $event,
-                            )
-                    "
-                >
-                    <SelectTrigger
-                        :aria-label="filter.label"
-                        class="max-w-full"
+            <div class="flex w-full min-w-0 items-center gap-2 md:w-auto">
+                <div class="relative flex min-w-0 flex-1 md:w-56">
+                    <Search
+                        class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                        aria-hidden="true"
+                    />
+                    <Input
+                        type="search"
+                        class="min-h-11 w-full min-w-0 pl-9 md:min-h-10"
+                        :class="
+                            additionalFilters.length > 0 &&
+                            'rounded-r-none border-r-0 md:rounded-r-md md:border-r'
+                        "
+                        :aria-label="searchLabel"
+                        :placeholder="searchLabel"
+                        :model-value="
+                            String(table.atoms.globalFilter.get() ?? '')
+                        "
+                        @update:model-value="
+                            table.setGlobalFilter(String($event))
+                        "
+                    />
+                    <Button
+                        v-if="additionalFilters.length"
+                        type="button"
+                        variant="outline"
+                        class="h-11 rounded-l-none px-2.5 md:hidden"
+                        :aria-expanded="filtersExpanded"
+                        :aria-controls="filtersId"
+                        @click="filtersExpanded = !filtersExpanded"
                     >
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="__all"
-                            >Todos · {{ filter.label }}</SelectItem
-                        >
-                        <SelectItem
-                            v-for="option in filter.options"
-                            :key="option.value"
-                            :value="option.value"
-                        >
-                            {{ option.label }}
-                        </SelectItem>
-                    </SelectContent>
-                </Select>
-                <Input
-                    v-else
-                    type="date"
-                    class="w-auto"
-                    :aria-label="filter.label"
-                    :model-value="
-                        String(
-                            table.getColumn(filter.id)?.getFilterValue() ?? '',
-                        )
-                    "
-                    @update:model-value="
-                        table
-                            .getColumn(filter.id)
-                            ?.setFilterValue($event || undefined)
-                    "
-                />
-            </template>
-            <Button
-                v-if="
-                    table.atoms.globalFilter.get() ||
-                    table.atoms.columnFilters.get().length
-                "
-                type="button"
-                variant="ghost"
-                @click="reset"
+                        Filtros
+                        <span v-if="table.atoms.columnFilters.get().length">
+                            ({{ table.atoms.columnFilters.get().length }})
+                        </span>
+                        <ChevronDown
+                            class="ml-auto"
+                            :class="{ 'rotate-180': filtersExpanded }"
+                            aria-hidden="true"
+                        />
+                    </Button>
+                </div>
+                <Button
+                    v-if="hasActiveFilters"
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    class="size-11 md:size-9"
+                    aria-label="Limpiar filtros"
+                    title="Limpiar filtros"
+                    @click="reset"
+                >
+                    <X aria-hidden="true" />
+                </Button>
+            </div>
+            <div
+                v-for="filter in mobileChipFilters"
+                :key="filter.id"
+                class="grid w-full min-w-0 gap-2"
+                role="group"
+                :aria-label="filter.label"
             >
-                Limpiar filtros
-            </Button>
+                <span class="text-sm font-medium">{{ filter.label }}</span>
+                <div
+                    class="flex [scrollbar-width:none] gap-2 overflow-x-auto py-1 [&::-webkit-scrollbar]:hidden"
+                >
+                    <Button
+                        v-for="option in [
+                            { value: '', label: 'Todos' },
+                            ...(filter.options ?? []),
+                        ]"
+                        :key="option.value"
+                        type="button"
+                        :variant="
+                            (table.getColumn(filter.id)?.getFilterValue() ??
+                                '') === option.value
+                                ? 'default'
+                                : 'outline'
+                        "
+                        :aria-pressed="
+                            (table.getColumn(filter.id)?.getFilterValue() ??
+                                '') === option.value
+                        "
+                        class="h-auto min-h-11 shrink-0 rounded-full px-4"
+                        @click="
+                            table
+                                .getColumn(filter.id)
+                                ?.setFilterValue(option.value || undefined)
+                        "
+                    >
+                        {{ option.label }}
+                    </Button>
+                </div>
+            </div>
+            <div
+                :id="filtersId"
+                class="w-full min-w-0 gap-2 md:contents"
+                :class="filtersExpanded ? 'grid' : 'hidden'"
+            >
+                <template v-for="filter in visibleFilters" :key="filter.id">
+                    <Sheet v-if="isMobile && filter.options">
+                        <SheetTrigger as-child>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                class="min-h-11 w-full justify-start"
+                            >
+                                <UserRound aria-hidden="true" />
+                                <span class="truncate">
+                                    {{ filter.label }} ·
+                                    {{
+                                        table
+                                            .getColumn(filter.id)
+                                            ?.getFilterValue() ?? 'Todos'
+                                    }}
+                                </span>
+                                <ChevronDown
+                                    class="ml-auto"
+                                    aria-hidden="true"
+                                />
+                            </Button>
+                        </SheetTrigger>
+                        <SheetContent
+                            side="bottom"
+                            class="max-h-[85svh] gap-0 overflow-y-auto rounded-t-xl pb-[env(safe-area-inset-bottom)]"
+                        >
+                            <SheetHeader>
+                                <SheetTitle>{{ filter.label }}</SheetTitle>
+                                <SheetDescription
+                                    >Selecciona una opción para filtrar la
+                                    lista.</SheetDescription
+                                >
+                            </SheetHeader>
+                            <div class="grid gap-1 px-4 pb-4">
+                                <SheetClose
+                                    v-for="option in [
+                                        { value: '', label: 'Todos' },
+                                        ...filter.options,
+                                    ]"
+                                    :key="option.value"
+                                    as-child
+                                >
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        class="h-auto min-h-11 w-full justify-start text-left whitespace-normal"
+                                        :aria-pressed="
+                                            (table
+                                                .getColumn(filter.id)
+                                                ?.getFilterValue() ?? '') ===
+                                            option.value
+                                        "
+                                        @click="
+                                            table
+                                                .getColumn(filter.id)
+                                                ?.setFilterValue(
+                                                    option.value || undefined,
+                                                )
+                                        "
+                                    >
+                                        {{ option.label }}
+                                        <Check
+                                            v-if="
+                                                (table
+                                                    .getColumn(filter.id)
+                                                    ?.getFilterValue() ??
+                                                    '') === option.value
+                                            "
+                                            class="ml-auto"
+                                            aria-hidden="true"
+                                        />
+                                    </Button>
+                                </SheetClose>
+                            </div>
+                        </SheetContent>
+                    </Sheet>
+                    <Select
+                        v-else-if="filter.options"
+                        :model-value="
+                            String(
+                                table.getColumn(filter.id)?.getFilterValue() ??
+                                    '__all',
+                            )
+                        "
+                        @update:model-value="
+                            table
+                                .getColumn(filter.id)
+                                ?.setFilterValue(
+                                    $event === '__all' ? undefined : $event,
+                                )
+                        "
+                    >
+                        <SelectTrigger
+                            :aria-label="filter.label"
+                            class="max-w-full"
+                        >
+                            <UserRound
+                                v-if="!filter.mobileChips"
+                                aria-hidden="true"
+                            />
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="__all"
+                                >Todos · {{ filter.label }}</SelectItem
+                            >
+                            <SelectItem
+                                v-for="option in filter.options"
+                                :key="option.value"
+                                :value="option.value"
+                            >
+                                {{ option.label }}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
+                    <DateFilterPicker
+                        v-else
+                        :label="filter.label"
+                        :model-value="
+                            String(
+                                table.getColumn(filter.id)?.getFilterValue() ??
+                                    '',
+                            )
+                        "
+                        @update:model-value="
+                            table
+                                .getColumn(filter.id)
+                                ?.setFilterValue($event || undefined)
+                        "
+                    />
+                </template>
+            </div>
             <DropdownMenu>
                 <DropdownMenuTrigger as-child>
                     <Button
@@ -338,7 +545,7 @@ function reset() {
                     <Button
                         type="button"
                         variant="outline"
-                        class="min-h-11"
+                        class="min-h-11 w-full"
                         @click="loadMoreMobileRows"
                     >
                         Cargar más
