@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
-import { dashboard, login, register } from '@/routes';
+import { dashboard, login } from '@/routes';
+import { create as firstContact } from '@/routes/intake';
 </script>
 
 <template>
@@ -34,7 +35,9 @@ import { dashboard, login, register } from '@/routes';
                     <Link :href="login()">Iniciar sesión</Link>
                 </Button>
                 <Button variant="outline" as-child>
-                    <Link :href="register()">Crear cuenta</Link>
+                    <Link :href="firstContact()"
+                        >Solicitar primer contacto</Link
+                    >
                 </Button>
             </template>
         </div>

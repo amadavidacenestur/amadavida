@@ -37,3 +37,6 @@
 - Los clientes pueden apartar sesiones que quedan pendientes de pago durante 12 horas. La Agenda permite registrar citas dentro de las franjas del profesional y evita cruces (issue #19).
 - Mis citas incluye un calendario para solicitar sesiones, historial y un motivo de consulta obligatorio cifrado. Citas, Clientes y Profesionales usan Data Table para buscar, filtrar y paginar.
 - La asistente puede verificar manualmente el pago desde el listado de citas y registrar su referencia (issue #21).
+- El formulario de primer contacto sustituye el registro público de cuentas. Comparte el diseño de acceso, registra la confirmación de uso de datos y permite configurar Turnstile invisible (issue #24).
+- La asistente gestiona el primer contacto desde Solicitudes. El motivo cifrado se consulta bajo demanda y el profesional decide después de la entrevista si corresponde crear una cuenta.
+- Los formularios de la plataforma muestran los errores de validación devueltos por Laravel.

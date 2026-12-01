@@ -139,9 +139,10 @@ Las rutas muestran la sección correspondiente para verificar el acceso. El cale
 
 - La persona puede distinguir una solicitud pendiente, confirmada, vencida o cancelada y ver la fecha y hora que le corresponden.
 - El sistema informa los cambios por el canal acordado con Amada Vida.
-- En el entorno de revisión, «Agendar cita» abre el flujo del sistema. Se habilita en la página pública tras verificar el recorrido completo.
+- «Agendar cita» abre las opciones de agendamiento sobre la página actual. Quien ya tiene cuenta accede a Mis citas. Quien llega por primera vez envía nombre, correo, WhatsApp y motivo de consulta, y confirma su uso para responder a la solicitud y coordinar la entrevista. El sistema registra cuándo se confirmó y qué versión del aviso se mostró. El registro público de cuentas está deshabilitado. Las solicitudes se guardan como registros independientes. Después de la entrevista inicial, el profesional que la atiende decide si corresponde abrir una cuenta. La asistente puede crearla y enviar la invitación de activación cuando el profesional lo indique. El equipo consulta la solicitud, hace el primer contacto y coordina la entrevista inicial. En la entrevista se acuerda el plan de atención.
+- La agenda del sistema se usa para coordinar la entrevista inicial y las sesiones posteriores. Validar el traspaso del primer contacto al sistema antes de publicar el flujo.
 
-**Revisión manual.** Desde celular y computadora, recorrer la solicitud, el pago de prueba, la confirmación y un caso de vencimiento.
+**Revisión manual.** Desde celular y computadora, abrir «Agendar cita», probar el acceso a Mis citas y el envío del formulario como visitante y recorrer la coordinación de la entrevista inicial, el pago de prueba, la confirmación y un caso de vencimiento.
 
 ## Orden de revisión
 

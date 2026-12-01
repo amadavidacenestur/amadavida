@@ -4,11 +4,19 @@ use App\Enums\UserRole;
 use App\Http\Controllers\AccountInvitationController;
 use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\AvailabilityController;
+use App\Http\Controllers\IntakeRequestController;
 use App\Http\Controllers\StaffAccountController;
 use App\Http\Middleware\RequireUserRole;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'Welcome')->name('home');
+
+Route::get('register', fn () => to_route('intake.create'));
+
+Route::get('primer-contacto', [IntakeRequestController::class, 'create'])->name('intake.create');
+Route::post('primer-contacto', [IntakeRequestController::class, 'store'])
+    ->middleware('throttle:5,1')
+    ->name('intake.store');
 
 Route::middleware(['guest', 'signed'])->group(function () {
     Route::get('cuentas/activar/{user}', [AccountInvitationController::class, 'show'])
@@ -46,6 +54,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::middleware(RequireUserRole::class.':'.UserRole::Assistant->value)->group(function () {
         Route::patch('agenda/citas/{appointment}/pago', [AppointmentController::class, 'verifyPayment'])->name('agenda.verifyPayment');
+        Route::get('solicitudes/{intakeRequest}/motivo', [IntakeRequestController::class, 'showReason'])->name('intake.showReason');
+        Route::get('solicitudes', [IntakeRequestController::class, 'index'])->name('intake.index');
         Route::get('clientes', [StaffAccountController::class, 'clients'])->name('staff.clients');
         Route::get('profesionales', [StaffAccountController::class, 'professionals'])->name('staff.professionals');
     });

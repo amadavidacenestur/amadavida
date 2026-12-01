@@ -7,17 +7,19 @@ use Database\Seeders\AdministratorSeeder;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia;
 
-test('public registration cannot assign an internal role', function () {
-    $this->post(route('register.store'), [
+test('a first-contact request cannot assign itself an internal role', function () {
+    $this->post(route('intake.store'), [
         'name' => 'Solicitante ficticio',
         'email' => 'solicitante@example.test',
-        'password' => 'password',
-        'password_confirmation' => 'password',
+        'whatsapp' => '+593987654321',
+        'reason' => 'Quisiera conocer las opciones de atención.',
+        'accepts_data_use' => true,
+        'data_use_notice_version' => '1',
         'role' => UserRole::Assistant->value,
-    ])->assertRedirect(route('dashboard', absolute: false));
+    ])->assertRedirect(route('intake.create'));
 
-    expect(User::query()->where('email', 'solicitante@example.test')->firstOrFail()->role)
-        ->toBe(UserRole::Applicant);
+    $this->assertGuest();
+    $this->assertDatabaseCount('users', 0);
 });
 
 test('each verified role can access only its scheduling area', function () {

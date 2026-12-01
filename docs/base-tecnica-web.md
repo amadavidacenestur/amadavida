@@ -44,3 +44,9 @@ La plataforma utiliza un único tema claro. Los tokens semánticos de shadcn-vue
 
 - [Versión Node.js 26.13.1 LTS](https://nodejs.org/en/blog/release/v26.13.1)
 - [Entorno de compilación de Cloudflare Pages](https://developers.cloudflare.com/pages/configuration/build-image/)
+
+## Protección del primer contacto
+
+La plataforma puede usar Cloudflare Turnstile en modo invisible. Para activarlo, crear un widget de tipo **Invisible** para el dominio donde se sirve el formulario. Configurar `APP_URL` con esa URL y establecer `TURNSTILE_ENABLED=true`, `TURNSTILE_SITE_KEY` y `TURNSTILE_SECRET_KEY` en Laravel. Usar claves independientes para revisión y producción. El servidor verifica el token, la acción y el dominio con Siteverify. Cloudflare recibe el token y la clave del servidor en esta verificación, sin el contenido del formulario.
+
+El formulario enlaza al aviso de privacidad de Turnstile cuando la protección está activa. Antes de activar el modo invisible en producción, incorporar esa referencia en la política de privacidad de Amada Vida. [Configuración del modo invisible](https://developers.cloudflare.com/turnstile/concepts/widget/) · [Aviso de privacidad de Turnstile](https://www.cloudflare.com/turnstile-privacy-policy/)

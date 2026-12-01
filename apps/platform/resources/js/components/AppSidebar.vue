@@ -4,6 +4,7 @@ import {
     Calendar,
     CalendarDays,
     LayoutGrid,
+    Inbox,
     Contact,
     Users,
     UserPlus,
@@ -23,6 +24,7 @@ import {
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
 import { appointments, calendar, internalAppointments } from '@/routes/agenda';
+import { index as intakeRequests } from '@/routes/intake';
 import { clients, create as createStaff, professionals } from '@/routes/staff';
 import type { NavItem, User } from '@/types';
 
@@ -50,6 +52,7 @@ const mainNavItems = computed<NavItem[]>(() => {
                       href: internalAppointments(),
                       icon: Calendar,
                   },
+                  { title: 'Solicitudes', href: intakeRequests(), icon: Inbox },
                   { title: 'Clientes', href: clients(), icon: Users },
                   {
                       title: 'Profesionales',
