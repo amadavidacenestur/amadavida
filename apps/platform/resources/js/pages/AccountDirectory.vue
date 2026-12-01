@@ -120,30 +120,36 @@ const filters = [
                 </Button>
             </template>
             <template #mobile="{ rows }">
-                <ul class="divide-y">
+                <ul>
                     <li
                         v-for="row in rows"
                         :key="row.id"
-                        class="grid gap-2 py-3 text-sm wrap-anywhere"
+                        class="grid gap-4 text-sm wrap-anywhere"
                     >
-                        <strong>{{ row.name }}</strong>
-                        <span>{{ row.email }}</span>
-                        <StatusIcon
-                            v-bind="accountStatus(row.active)"
-                            show-label
-                        />
-                        <Button
-                            as-child
-                            size="sm"
-                            variant="outline"
-                            class="min-h-11 justify-self-end"
-                        >
-                            <Link
-                                :href="appointmentLink(row.id)"
-                                :aria-label="`Registrar cita para ${row.name}`"
-                                >Registrar cita</Link
+                        <div class="grid gap-2">
+                            <strong>{{ row.name }}</strong>
+                            <StatusIcon
+                                v-bind="accountStatus(row.active)"
+                                show-label
+                            />
+                        </div>
+                        <dl class="grid gap-1 border-t pt-3">
+                            <dt
+                                class="text-xs font-medium text-muted-foreground"
                             >
-                        </Button>
+                                Correo electrónico
+                            </dt>
+                            <dd>{{ row.email }}</dd>
+                        </dl>
+                        <div class="flex justify-end border-t pt-3">
+                            <Button as-child variant="outline" class="min-h-11">
+                                <Link
+                                    :href="appointmentLink(row.id)"
+                                    :aria-label="`Registrar cita para ${row.name}`"
+                                    >Registrar cita</Link
+                                >
+                            </Button>
+                        </div>
                     </li>
                 </ul>
             </template>

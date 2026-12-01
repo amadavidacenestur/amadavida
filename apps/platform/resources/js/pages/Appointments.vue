@@ -722,78 +722,117 @@ function save() {
                     <span v-else aria-label="Sin acción de pago">—</span>
                 </template>
                 <template #mobile="{ rows }">
-                    <ul class="divide-y">
+                    <ul>
                         <li
                             v-for="appointment in rows"
                             :key="appointment.id"
-                            class="grid gap-1 py-3 text-sm"
+                            class="grid gap-4 text-sm"
                         >
-                            <p class="font-medium">
-                                {{ appointment.name }}
-                            </p>
-                            <AppointmentStatusIcon
-                                :status="appointment.status"
-                                show-label
-                            />
-                            <p
-                                v-if="
-                                    assistant && appointment.professional_name
-                                "
-                                class="text-muted-foreground"
-                            >
-                                {{ appointment.professional_name }}
-                            </p>
-                            <p class="grid gap-0.5">
-                                <time
-                                    :datetime="
-                                        appointment.starts_at.slice(0, 10)
+                            <div class="grid gap-2">
+                                <p class="font-semibold wrap-anywhere">
+                                    {{ appointment.name }}
+                                </p>
+                                <AppointmentStatusIcon
+                                    :status="appointment.status"
+                                    show-label
+                                />
+                            </div>
+                            <dl class="grid gap-3 border-t pt-3">
+                                <div
+                                    v-if="
+                                        assistant &&
+                                        appointment.professional_name
                                     "
-                                    >{{
-                                        describeDate(
-                                            appointment.starts_at.slice(0, 10),
-                                        )
-                                    }}</time
+                                    class="grid gap-1"
                                 >
-                                <span
-                                    class="text-muted-foreground tabular-nums"
-                                    >{{
-                                        describeSessionTime(
-                                            appointment.starts_at,
-                                            appointment.ends_at,
-                                        )
-                                    }}</span
+                                    <dt
+                                        class="text-xs font-medium text-muted-foreground"
+                                    >
+                                        Profesional
+                                    </dt>
+                                    <dd class="wrap-anywhere">
+                                        {{ appointment.professional_name }}
+                                    </dd>
+                                </div>
+                                <div class="grid gap-1">
+                                    <dt
+                                        class="text-xs font-medium text-muted-foreground"
+                                    >
+                                        Fecha y hora
+                                    </dt>
+                                    <dd class="grid gap-0.5">
+                                        <time
+                                            :datetime="
+                                                appointment.starts_at.slice(
+                                                    0,
+                                                    10,
+                                                )
+                                            "
+                                            >{{
+                                                describeDate(
+                                                    appointment.starts_at.slice(
+                                                        0,
+                                                        10,
+                                                    ),
+                                                )
+                                            }}</time
+                                        >
+                                        <span
+                                            class="text-muted-foreground tabular-nums"
+                                            >{{
+                                                describeSessionTime(
+                                                    appointment.starts_at,
+                                                    appointment.ends_at,
+                                                )
+                                            }}</span
+                                        >
+                                    </dd>
+                                </div>
+                                <div
+                                    v-if="
+                                        appointment.status === 'held' &&
+                                        appointment.held_until
+                                    "
+                                    class="grid gap-1"
                                 >
-                            </p>
-                            <p
-                                v-if="
-                                    appointment.status === 'held' &&
-                                    appointment.held_until
-                                "
-                                class="text-muted-foreground"
-                            >
-                                Vence el
-                                {{ describeMoment(appointment.held_until) }}
-                            </p>
-                            <Button
+                                    <dt
+                                        class="text-xs font-medium text-muted-foreground"
+                                    >
+                                        Vence el
+                                    </dt>
+                                    <dd>
+                                        {{
+                                            describeMoment(
+                                                appointment.held_until,
+                                            )
+                                        }}
+                                    </dd>
+                                </div>
+                            </dl>
+                            <div
                                 v-if="
                                     (customer || assistant) &&
                                     isPaymentPending(appointment.status)
                                 "
-                                type="button"
-                                variant="outline"
-                                class="mt-2 min-h-11 justify-self-end"
-                                @click="
-                                    assistant
-                                        ? openVerification(appointment.id)
-                                        : (paymentId = appointment.id)
-                                "
+                                class="flex justify-end border-t pt-3"
                             >
-                                {{
-                                    assistant
-                                        ? 'Verificar pago'
-                                        : 'Registrar pago'
-                                }}
-                            </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    class="min-h-11"
+                                    @click="
+                                        assistant
+                                            ? openVerification(appointment.id)
+                                            : (paymentId = appointment.id)
+                                    "
+                                >
+                                    {{
+                                        assistant
+                                            ? 'Verificar pago'
+                                            : 'Registrar pago'
+                                    }}
+                                </Button>
+                            </div>
                         </li>
                     </ul>
                 </template>

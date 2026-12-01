@@ -46,3 +46,5 @@
 - Se retira la columna de aceptación del uso de datos del listado de Solicitudes, ya que el formulario exige esa confirmación al enviar.
 - La plataforma utiliza una barra inferior de hasta cuatro accesos en móvil y una flecha para regresar desde las subpáginas.
 - La navegación móvil reúne la cuenta y los accesos secundarios en Más y muestra las acciones principales en un botón flotante.
+- Los listados móviles muestran un borde completo por registro, agrupan los datos y reservan espacio para las acciones.
+- Los listados móviles cargan más registros al desplazarse, mientras las tablas de escritorio conservan la paginación.

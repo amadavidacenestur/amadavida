@@ -1,6 +1,7 @@
 <script setup lang="ts" generic="TData extends { id: number }">
 import { FlexRender, useTable, type ColumnDef } from '@tanstack/vue-table';
 import { ArrowDown, ArrowUp, ArrowUpDown, Columns3 } from '@lucide/vue';
+import { computed, ref, watch } from 'vue';
 import {
     features,
     type DataTableFeatures,
@@ -54,6 +55,46 @@ const table = useTable({
     getRowId: (row: TData) => String(row.id),
     globalFilterFn: 'includesString',
 });
+
+const mobileBatchSize = 10;
+const mobileLimit = ref(mobileBatchSize);
+const mobileSentinel = ref<HTMLElement | null>(null);
+const rowsBeforePagination = computed(
+    () => table.getPrePaginatedRowModel().rows,
+);
+const mobileRows = computed(() =>
+    rowsBeforePagination.value
+        .slice(0, mobileLimit.value)
+        .map((row) => row.original),
+);
+const hasMoreMobileRows = computed(
+    () => mobileLimit.value < rowsBeforePagination.value.length,
+);
+
+function loadMoreMobileRows() {
+    if (hasMoreMobileRows.value) mobileLimit.value += mobileBatchSize;
+}
+
+watch(rowsBeforePagination, () => {
+    mobileLimit.value = mobileBatchSize;
+});
+watch(
+    [mobileSentinel, mobileLimit],
+    ([element], _, onCleanup) => {
+        if (!element || typeof IntersectionObserver === 'undefined') return;
+
+        const observer = new IntersectionObserver(
+            (entries) => {
+                if (entries.some((entry) => entry.isIntersecting))
+                    loadMoreMobileRows();
+            },
+            { rootMargin: '0px 0px 160px 0px' },
+        );
+        observer.observe(element);
+        onCleanup(() => observer.disconnect());
+    },
+    { flush: 'post' },
+);
 
 function columnAlignment(id: string) {
     const alignment = props.columnAlignments?.[id];
@@ -175,7 +216,7 @@ function reset() {
             </DropdownMenu>
         </div>
 
-        <template v-if="table.getRowModel().rows.length">
+        <template v-if="rowsBeforePagination.length">
             <div :class="['min-w-0', $slots.mobile ? 'hidden md:block' : '']">
                 <Table :class="columnWidths ? 'table-fixed' : undefined">
                     <colgroup v-if="columnWidths">
@@ -284,11 +325,29 @@ function reset() {
                     </TableBody>
                 </Table>
             </div>
-            <div v-if="$slots.mobile" class="md:hidden">
-                <slot
-                    name="mobile"
-                    :rows="table.getRowModel().rows.map((row) => row.original)"
-                />
+            <div
+                v-if="$slots.mobile"
+                class="md:hidden [&>ul]:grid [&>ul]:gap-4 [&>ul>li]:min-w-0 [&>ul>li]:rounded-lg [&>ul>li]:border [&>ul>li]:border-border [&>ul>li]:bg-background [&>ul>li]:p-4"
+            >
+                <slot name="mobile" :rows="mobileRows" />
+                <div
+                    v-if="hasMoreMobileRows"
+                    ref="mobileSentinel"
+                    class="flex justify-center pt-4"
+                >
+                    <Button
+                        type="button"
+                        variant="outline"
+                        class="min-h-11"
+                        @click="loadMoreMobileRows"
+                    >
+                        Cargar más
+                    </Button>
+                </div>
+                <p class="sr-only" aria-live="polite">
+                    {{ mobileRows.length }} de
+                    {{ rowsBeforePagination.length }} resultados mostrados
+                </p>
             </div>
         </template>
         <p v-else class="py-3 text-sm text-muted-foreground" role="status">
@@ -301,7 +360,8 @@ function reset() {
 
         <div
             v-if="table.getRowModel().rows.length"
-            class="flex flex-wrap items-center justify-between gap-2 text-sm"
+            class="flex-wrap items-center justify-between gap-2 text-sm"
+            :class="$slots.mobile ? 'hidden md:flex' : 'flex'"
         >
             <p aria-live="polite" class="text-muted-foreground">
                 {{ table.getRowCount() }} resultados · Página
