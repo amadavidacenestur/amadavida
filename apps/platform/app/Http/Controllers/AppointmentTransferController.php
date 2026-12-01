@@ -54,7 +54,7 @@ class AppointmentTransferController extends Controller
         $this->authorizeAccess($request, $appointment);
         $transfer = $appointment->transfer()->firstOrFail();
         $disk = Storage::disk('local');
-        abort_unless($transfer->receipt_path !== null && $transfer->receipt_path !== '' && $disk->exists($transfer->receipt_path), 404);
+        abort_unless($transfer->receipt_path && $disk->exists($transfer->receipt_path), 404);
 
         return $disk->response($transfer->receipt_path, 'comprobante.'.pathinfo($transfer->receipt_path, PATHINFO_EXTENSION), [
             'Cache-Control' => 'private, no-store',
