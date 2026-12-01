@@ -46,8 +46,8 @@ jobs:
           php artisan key:generate --no-interaction
           npm ci
           php artisan wayfinder:generate --with-form
-          composer ci:check
           npm run build
+          composer ci:check
 
       - name: Construir el paquete de despliegue
         run: |
