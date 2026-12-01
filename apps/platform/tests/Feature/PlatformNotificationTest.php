@@ -51,6 +51,8 @@ test('an assistant can manage push subscriptions for their own device', function
         'keys' => ['p256dh' => 'B'.str_repeat('a', 86), 'auth' => str_repeat('a', 22)],
     ];
 
+    config(['webpush.vapid.public_key' => null, 'webpush.vapid.private_key' => null]);
+
     $this->actingAs($assistant)->postJson(route('notifications.subscribe'), $subscription)
         ->assertServiceUnavailable();
 
