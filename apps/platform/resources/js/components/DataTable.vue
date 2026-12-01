@@ -8,6 +8,8 @@ import {
     ChevronDown,
     Columns3,
     Search,
+    SearchX,
+    List,
     UserRound,
     X,
 } from '@lucide/vue';
@@ -25,6 +27,14 @@ import {
     DropdownMenuContent,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+    Empty,
+    EmptyContent,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
 import {
     Select,
@@ -81,6 +91,8 @@ const table = useTable({
 const isMobile = useMediaQuery('(width < 48rem)');
 const filtersExpanded = ref(false);
 const filtersId = useId();
+const toolbarControlClass =
+    'h-11 rounded-md border-input bg-background text-base font-normal shadow-xs md:h-10 md:text-sm';
 const mobileChipFilters = computed(() =>
     isMobile.value
         ? (props.filters ?? []).filter(
@@ -168,11 +180,12 @@ function reset() {
                     />
                     <Input
                         type="search"
-                        class="min-h-11 w-full min-w-0 pl-9 md:min-h-10"
-                        :class="
+                        class="w-full min-w-0 pl-9"
+                        :class="[
+                            toolbarControlClass,
                             additionalFilters.length > 0 &&
-                            'rounded-r-none border-r-0 md:rounded-r-md md:border-r'
-                        "
+                                'rounded-r-none border-r-0 md:rounded-r-md md:border-r',
+                        ]"
                         :aria-label="searchLabel"
                         :placeholder="searchLabel"
                         :model-value="
@@ -186,7 +199,10 @@ function reset() {
                         v-if="additionalFilters.length"
                         type="button"
                         variant="outline"
-                        class="h-11 rounded-l-none px-2.5 md:hidden"
+                        :class="[
+                            toolbarControlClass,
+                            'rounded-l-none px-2.5 md:hidden',
+                        ]"
                         :aria-expanded="filtersExpanded"
                         :aria-controls="filtersId"
                         @click="filtersExpanded = !filtersExpanded"
@@ -207,7 +223,8 @@ function reset() {
                     type="button"
                     variant="outline"
                     size="icon"
-                    class="size-11 md:size-9"
+                    class="w-11 md:w-10"
+                    :class="toolbarControlClass"
                     aria-label="Limpiar filtros"
                     title="Limpiar filtros"
                     @click="reset"
@@ -265,7 +282,8 @@ function reset() {
                             <Button
                                 type="button"
                                 variant="outline"
-                                class="min-h-11 w-full justify-start"
+                                class="w-full justify-start"
+                                :class="toolbarControlClass"
                             >
                                 <UserRound aria-hidden="true" />
                                 <span class="truncate">
@@ -354,7 +372,8 @@ function reset() {
                     >
                         <SelectTrigger
                             :aria-label="filter.label"
-                            class="max-w-full"
+                            class="max-w-full data-[size=default]:h-11 md:data-[size=default]:h-10"
+                            :class="toolbarControlClass"
                         >
                             <UserRound
                                 v-if="!filter.mobileChips"
@@ -378,6 +397,7 @@ function reset() {
                     <DateFilterPicker
                         v-else
                         :label="filter.label"
+                        :trigger-class="toolbarControlClass"
                         :model-value="
                             String(
                                 table.getColumn(filter.id)?.getFilterValue() ??
@@ -397,11 +417,12 @@ function reset() {
                     <Button
                         type="button"
                         variant="outline"
-                        :class="
+                        :class="[
+                            toolbarControlClass,
                             $slots.mobile
                                 ? 'ml-auto hidden md:inline-flex'
-                                : 'ml-auto'
-                        "
+                                : 'ml-auto',
+                        ]"
                     >
                         <Columns3 aria-hidden="true" /> Columnas
                     </Button>
@@ -557,13 +578,36 @@ function reset() {
                 </p>
             </div>
         </template>
-        <p v-else class="py-3 text-sm text-muted-foreground" role="status">
-            {{
-                data.length
-                    ? 'No hay resultados para estos filtros.'
-                    : emptyMessage
-            }}
-        </p>
+        <Empty v-else class="border border-dashed border-border">
+            <EmptyHeader role="status">
+                <EmptyMedia variant="icon">
+                    <SearchX v-if="data.length" aria-hidden="true" />
+                    <List v-else aria-hidden="true" />
+                </EmptyMedia>
+                <EmptyTitle>
+                    {{
+                        data.length
+                            ? 'No hay resultados para estos filtros'
+                            : emptyMessage
+                    }}
+                </EmptyTitle>
+                <EmptyDescription v-if="data.length">
+                    Cambia la búsqueda o limpia los filtros para volver a ver
+                    los registros.
+                </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent v-if="data.length && hasActiveFilters">
+                <Button
+                    type="button"
+                    variant="outline"
+                    class="w-full md:w-auto"
+                    :class="toolbarControlClass"
+                    @click="reset"
+                >
+                    Limpiar filtros
+                </Button>
+            </EmptyContent>
+        </Empty>
 
         <div
             v-if="table.getRowModel().rows.length"
