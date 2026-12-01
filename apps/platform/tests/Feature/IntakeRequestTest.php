@@ -54,10 +54,16 @@ test('only the assistant can read the submitted reasons in the intake inbox', fu
         ->component('IntakeRequests')
         ->missing('requests.data.0.reason'));
 
+    $detail = route('intake.show', $intake);
+    $this->get($detail)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+        ->assertInertia(fn (Assert $page) => $page->component('IntakeRequestDetails')
+            ->where('intake.reason', 'Motivo ficticio'));
+
     $url = route('intake.showReason', $intake);
     $this->getJson($url)->assertOk()->assertJsonPath('reason', 'Motivo ficticio');
     $this->actingAs(User::factory()->create(['role' => UserRole::Professional]))
         ->getJson($url)->assertForbidden();
+    $this->get($detail)->assertForbidden();
 });
 
 test('first-contact submissions validate contact data and the reason', function () {

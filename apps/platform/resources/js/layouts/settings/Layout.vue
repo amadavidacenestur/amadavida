@@ -1,15 +1,19 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
 import { toUrl } from '@/lib/utils';
+import { settings as notificationSettings } from '@/routes/notifications';
+import { install } from '@/routes/platform-app';
 import { edit as editProfile } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
 import type { NavItem } from '@/types';
 
-const sidebarNavItems: NavItem[] = [
+const page = usePage();
+const sidebarNavItems = computed<NavItem[]>(() => [
     {
         title: 'Perfil',
         href: editProfile(),
@@ -18,7 +22,11 @@ const sidebarNavItems: NavItem[] = [
         title: 'Seguridad',
         href: editSecurity(),
     },
-];
+    { title: 'Instalar aplicación', href: install() },
+    ...(page.props.auth.user.role === 'assistant'
+        ? [{ title: 'Notificaciones', href: notificationSettings() }]
+        : []),
+]);
 
 const { isCurrentOrParentUrl } = useCurrentUrl();
 </script>
@@ -27,7 +35,7 @@ const { isCurrentOrParentUrl } = useCurrentUrl();
     <div class="px-4 py-6">
         <Heading
             title="Configuración"
-            description="Gestiona tu perfil y la seguridad de tu cuenta"
+            description="Gestiona tu perfil, la seguridad y las preferencias de la plataforma"
         />
 
         <div class="flex flex-col lg:flex-row lg:space-x-12">
@@ -47,7 +55,11 @@ const { isCurrentOrParentUrl } = useCurrentUrl();
                         as-child
                     >
                         <Link :href="item.href">
-                            <component :is="item.icon" class="h-4 w-4" />
+                            <component
+                                v-if="item.icon"
+                                :is="item.icon"
+                                class="h-4 w-4"
+                            />
                             {{ item.title }}
                         </Link>
                     </Button>

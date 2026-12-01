@@ -136,7 +136,13 @@ test('an assistant can browse clients and professionals separately while other r
         ->has('accounts.data', 1)
         ->where('accounts.data.0.id', $professional->id));
 
+    $this->get(route('staff.showClient', $client))->assertInertia(fn (AssertableInertia $page) => $page
+        ->component('AccountDetails')->where('account.id', $client->id)->missing('account.password'));
+    $this->get(route('staff.showProfessional', $professional))->assertOk();
+    $this->get(route('staff.showClient', $professional))->assertNotFound();
+
     $this->actingAs($professional)->get(route('staff.clients'))->assertForbidden();
+    $this->get(route('staff.showProfessional', $professional))->assertForbidden();
     $this->get(route('staff.professionals'))->assertForbidden();
 });
 

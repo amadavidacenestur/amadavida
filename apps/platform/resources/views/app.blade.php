@@ -8,6 +8,12 @@
         <meta name="theme-color" content="#fffcff">
         <link rel="icon" href="{{ asset('brand/logo.webp') }}" type="image/webp">
 
+        @if (! \Illuminate\Support\Facades\Vite::isRunningHot())
+            <link rel="manifest" href="{{ asset('app.webmanifest') }}">
+            <link rel="apple-touch-icon" href="{{ asset('brand/pwa-192.png') }}">
+            <meta name="service-worker" content="{{ route('pwa.worker', absolute: false) }}">
+        @endif
+
         @vite(['resources/css/app.css', 'resources/js/app.ts', "resources/js/pages/{$page['component']}.vue"])
         <x-inertia::head>
             <title>Amada Vida</title>

@@ -10,7 +10,9 @@ const props = defineProps<{
     showCapacity?: boolean;
     exceptionDates?: string[];
     appointmentDates?: string[];
+    browseOnly?: boolean;
 }>();
+const emit = defineEmits<{ select: [date: string] }>();
 const selected = defineModel<string>({ required: true });
 const month = defineModel<string>('month', { required: true });
 const weekdays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -79,12 +81,17 @@ function changeMonth(offset: number) {
         .toISOString()
         .slice(0, 7);
     month.value = nextMonth;
-    selected.value = nextMonth + '-01';
+    if (!props.browseOnly) selected.value = nextMonth + '-01';
 }
 
 function showToday() {
     month.value = props.today.slice(0, 7);
-    selected.value = props.today;
+    if (!props.browseOnly) selected.value = props.today;
+}
+
+function selectDate(date: string) {
+    selected.value = date;
+    emit('select', date);
 }
 </script>
 
@@ -145,7 +152,7 @@ function showToday() {
                     :aria-pressed="selected === date"
                     :aria-current="date === today ? 'date' : undefined"
                     :aria-label="describeDay(date)"
-                    @click="selected = date"
+                    @click="selectDate(date)"
                 >
                     {{ Number(date.slice(-2)) }}
                     <span

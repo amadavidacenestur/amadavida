@@ -1,3 +1,5 @@
+import { describeMoment } from '@/lib/localDate';
+
 export type AppointmentEntry = {
     id: number;
     name: string;
@@ -24,4 +26,8 @@ export function appointmentStatus(status: string): string {
         default:
             return 'Registrada';
     }
+}
+
+export function describeSessionTime(start: string, end: string) {
+    return `${start.slice(11)} – ${end.slice(0, 10) === start.slice(0, 10) ? end.slice(11) : describeMoment(end)}`;
 }

@@ -2,11 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\UserRole;
 use App\Models\IntakeRequest;
+use App\Models\User;
+use App\Notifications\FirstContactReceived;
+use App\Notifications\PlatformPush;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -62,14 +67,25 @@ class IntakeRequestController extends Controller
 
         $phone = preg_replace('/[^0-9+]/', '', $details['whatsapp']);
         $details['whatsapp'] = preg_match('/^09[0-9]{8}$/D', $phone) === 1 ? '+593'.substr($phone, 1) : $phone;
-        IntakeRequest::query()->create([
-            'name' => $details['name'],
-            'email' => $details['email'],
-            'whatsapp' => $details['whatsapp'],
-            'reason' => $details['reason'],
-            'data_use_accepted_at' => now(),
-            'data_use_notice_version' => self::DATA_USE_NOTICE_VERSION,
-        ]);
+        DB::transaction(function () use ($details): void {
+            $intake = IntakeRequest::query()->create([
+                'name' => $details['name'],
+                'email' => $details['email'],
+                'whatsapp' => $details['whatsapp'],
+                'reason' => $details['reason'],
+                'data_use_accepted_at' => now(),
+                'data_use_notice_version' => self::DATA_USE_NOTICE_VERSION,
+            ]);
+
+            User::query()->where('role', UserRole::Assistant->value)->whereNotNull('email_verified_at')
+                ->eachById(function (User $assistant) use ($intake): void {
+                    $assistant->notify(new FirstContactReceived($intake->id));
+
+                    if (PlatformPush::configured() && $assistant->pushSubscriptions()->exists()) {
+                        $assistant->notify((new PlatformPush)->afterCommit());
+                    }
+                });
+        });
 
         return to_route('intake.create')->with('intake_received', true);
     }
@@ -107,18 +123,36 @@ class IntakeRequestController extends Controller
     public function index(Request $request): HttpResponse
     {
         $requests = IntakeRequest::query()->orderByDesc('id')->get(['id', 'name', 'email', 'whatsapp', 'created_at'])
-            ->map(fn (IntakeRequest $intake): array => [
-                'id' => $intake->id,
-                'name' => $intake->name,
-                'email' => $intake->email,
-                'whatsapp' => $intake->whatsapp,
-                'received_at' => $intake->created_at?->setTimezone('America/Guayaquil')->format('Y-m-d\TH:i'),
-            ]);
+            ->map($this->present(...));
 
         $response = Inertia::render('IntakeRequests', ['requests' => ['data' => $requests->all()]])->toResponse($request);
         $response->headers->set('Cache-Control', 'private, no-store');
 
         return $response;
+    }
+
+    public function show(Request $request, IntakeRequest $intakeRequest): HttpResponse
+    {
+        Inertia::encryptHistory();
+
+        $response = Inertia::render('IntakeRequestDetails', [
+            'intake' => [...$this->present($intakeRequest), 'reason' => $intakeRequest->reason],
+        ])->toResponse($request);
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
+    }
+
+    /** @return array{id: int, name: string, email: string, whatsapp: string, received_at: string|null} */
+    private function present(IntakeRequest $intake): array
+    {
+        return [
+            'id' => $intake->id,
+            'name' => $intake->name,
+            'email' => $intake->email,
+            'whatsapp' => $intake->whatsapp,
+            'received_at' => $intake->created_at?->setTimezone('America/Guayaquil')->format('Y-m-d\TH:i'),
+        ];
     }
 
     public function showReason(IntakeRequest $intakeRequest): JsonResponse

@@ -1,9 +1,18 @@
 <script setup lang="ts">
+import { CalendarDays } from '@lucide/vue';
 import { createColumnHelper } from '@tanstack/vue-table';
-import { Head, Link, router, useForm, setLayoutProps } from '@inertiajs/vue3';
+import {
+    Head,
+    Link,
+    router,
+    useForm,
+    setLayoutProps,
+    usePage,
+} from '@inertiajs/vue3';
 import { computed, h, nextTick, onMounted, ref, watch, watchEffect } from 'vue';
 import AppointmentStatusIcon from '@/components/AppointmentStatusIcon.vue';
 import DataTable from '@/components/DataTable.vue';
+import MobileTableRow from '@/components/MobileTableRow.vue';
 import type { DataTableFeatures } from '@/components/dataTableFeatures';
 import InputError from '@/components/InputError.vue';
 import ScheduleCalendar from '@/components/ScheduleCalendar.vue';
@@ -32,9 +41,14 @@ import {
     storeAppointment,
     storeInternalAppointment,
     verifyPayment,
+    showAppointment,
+    showInternalAppointment,
+    payments,
 } from '@/routes/agenda';
+import { describeDate, describeMoment } from '@/lib/localDate';
 import {
     appointmentStatus,
+    describeSessionTime,
     isPaymentPending,
     type AppointmentEntry,
 } from '@/types/appointments';
@@ -58,6 +72,19 @@ const professional = props.mode === 'professional';
 const assistant = props.mode === 'assistant';
 const title = customer ? 'Mis citas' : 'Citas';
 const route = customer ? appointments : internalAppointments;
+const page = usePage();
+
+function appointmentDetail(id: number) {
+    if (customer) return showAppointment.url(id);
+
+    return showInternalAppointment.url(id, {
+        query:
+            page.url.split('?')[0] === payments.url()
+                ? { from: 'payments' }
+                : {},
+    });
+}
+
 const requesting = ref(props.requesting);
 const requestLink = {
     title: customer ? 'Solicitar cita' : 'Registrar cita',
@@ -141,22 +168,6 @@ const paymentOpen = computed({
         if (!open) paymentId.value = null;
     },
 });
-const dateLabel = new Intl.DateTimeFormat('es-EC', {
-    dateStyle: 'full',
-    timeZone: 'UTC',
-});
-function describeDate(date: string) {
-    return dateLabel.format(new Date(date + 'T00:00:00Z'));
-}
-
-function describeMoment(timestamp: string) {
-    const [date, time] = timestamp.split('T');
-    return `${describeDate(date)} a las ${time}`;
-}
-
-function describeSessionTime(start: string, end: string) {
-    return `${start.slice(11)} – ${end.slice(0, 10) === start.slice(0, 10) ? end.slice(11) : describeMoment(end)}`;
-}
 
 const appointmentColumnWidths: Record<string, string> = assistant
     ? {
@@ -243,6 +254,7 @@ const appointmentFilters = computed(() => [
     {
         id: 'status',
         label: 'Estado',
+        mobileChips: true,
         options: ['Pendiente de pago', 'Confirmada', 'Apartado vencido'].map(
             (label) => ({ value: label, label }),
         ),
@@ -722,79 +734,32 @@ function save() {
                     <span v-else aria-label="Sin acción de pago">—</span>
                 </template>
                 <template #mobile="{ rows }">
-                    <ul class="divide-y">
-                        <li
+                    <ul>
+                        <MobileTableRow
                             v-for="appointment in rows"
                             :key="appointment.id"
-                            class="grid gap-1 py-3 text-sm"
+                            :href="appointmentDetail(appointment.id)"
+                            :title="appointment.name"
+                            :icon="CalendarDays"
                         >
-                            <p class="font-medium">
-                                {{ appointment.name }}
-                            </p>
-                            <AppointmentStatusIcon
-                                :status="appointment.status"
-                                show-label
-                            />
                             <p
-                                v-if="
-                                    assistant && appointment.professional_name
-                                "
-                                class="text-muted-foreground"
+                                v-if="appointment.professional_name"
+                                class="text-xs wrap-anywhere text-muted-foreground"
                             >
                                 {{ appointment.professional_name }}
                             </p>
-                            <p class="grid gap-0.5">
-                                <time
-                                    :datetime="
-                                        appointment.starts_at.slice(0, 10)
-                                    "
-                                    >{{
-                                        describeDate(
-                                            appointment.starts_at.slice(0, 10),
-                                        )
-                                    }}</time
-                                >
-                                <span
-                                    class="text-muted-foreground tabular-nums"
-                                    >{{
-                                        describeSessionTime(
-                                            appointment.starts_at,
-                                            appointment.ends_at,
-                                        )
-                                    }}</span
-                                >
-                            </p>
-                            <p
-                                v-if="
-                                    appointment.status === 'held' &&
-                                    appointment.held_until
-                                "
-                                class="text-muted-foreground"
+                            <time
+                                :datetime="appointment.starts_at"
+                                class="text-xs text-muted-foreground"
                             >
-                                Vence el
-                                {{ describeMoment(appointment.held_until) }}
-                            </p>
-                            <Button
-                                v-if="
-                                    (customer || assistant) &&
-                                    isPaymentPending(appointment.status)
-                                "
-                                type="button"
-                                variant="outline"
-                                class="mt-2 min-h-11 justify-self-end"
-                                @click="
-                                    assistant
-                                        ? openVerification(appointment.id)
-                                        : (paymentId = appointment.id)
-                                "
-                            >
-                                {{
-                                    assistant
-                                        ? 'Verificar pago'
-                                        : 'Registrar pago'
-                                }}
-                            </Button>
-                        </li>
+                                {{ describeMoment(appointment.starts_at) }}
+                            </time>
+                            <AppointmentStatusIcon
+                                :status="appointment.status"
+                                show-label
+                                class="text-xs"
+                            />
+                        </MobileTableRow>
                     </ul>
                 </template>
             </DataTable>

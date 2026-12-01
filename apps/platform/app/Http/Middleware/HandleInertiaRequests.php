@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\UserRole;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -41,6 +43,13 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user(),
             ],
+            'unreadNotificationCount' => function () use ($request): int {
+                $user = $request->user();
+
+                return $user instanceof User && $user->role === UserRole::Assistant && $user->hasVerifiedEmail()
+                    ? $user->unreadNotifications()->count()
+                    : 0;
+            },
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }

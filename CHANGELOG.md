@@ -44,5 +44,15 @@
 - Solicitudes, Clientes y Profesionales ajustan sus columnas y muestran los estados con iconos accesibles. La fecha y hora de recepción se separan en Solicitudes.
 - Los iconos de estado se centran y las acciones se alinean a la derecha en Citas, Solicitudes, Clientes y Profesionales.
 - Se retira la columna de aceptación del uso de datos del listado de Solicitudes, ya que el formulario exige esa confirmación al enviar.
+- La plataforma utiliza una barra inferior de hasta cuatro accesos en móvil y una flecha para regresar desde las subpáginas.
+- La navegación móvil reúne la cuenta y los accesos secundarios en Más y muestra las acciones principales en un botón flotante.
+- Los listados móviles muestran un borde completo por registro, agrupan los datos y reservan espacio para las acciones.
+- Los listados móviles cargan más registros al desplazarse, mientras las tablas de escritorio conservan la paginación.
+- Los filtros móviles se integran con la búsqueda y muestran chips de estado, un calendario y un selector de profesional desde paneles inferiores.
+- Las listas móviles de citas, solicitudes, clientes y profesionales abren páginas de detalle al tocar un registro. Las acciones de cada registro quedan disponibles en su detalle.
+- Los estados de las listas móviles y sus detalles se muestran como badges con icono y texto.
+- Vite genera el service worker de Amada Vida para la instalación y la caché de recursos estáticos. La plataforma admite recordar la sesión durante 30 días en el dispositivo y prepara la recepción de avisos push genéricos.
+- Se habilitan la instalación desde la plataforma, la bandeja de primer contacto con historial en base de datos y los avisos push por dispositivo para la asistente.
+- Se prepara el despliegue manual de la plataforma de pruebas al VPS mediante GitHub Actions y SSH, con comprobación de Nginx.
 - Se compacta la navegación móvil, se retira el símbolo repetido de la portada y se mantiene «Agendar cita» visible al desplazarse.
 - «Agendar cita» abre las opciones de primer contacto y acceso para clientes con cuenta cuando se configura la URL de la plataforma (issue #24).
