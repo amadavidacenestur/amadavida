@@ -21,13 +21,13 @@ class Appointment extends Model
         return ['reason' => 'encrypted'];
     }
 
-    public function markPaymentConfirmed(User $assistant, string $voucher): void
+    public function markPaymentConfirmed(?User $assistant, string $reference): void
     {
         $this->forceFill([
             'status' => self::CONFIRMED,
-            'payment_verified_by' => $assistant->id,
+            'payment_verified_by' => $assistant?->id,
             'payment_verified_at' => now(),
-            'payment_reference' => $voucher,
+            'payment_reference' => $reference,
         ]);
     }
 
@@ -35,6 +35,21 @@ class Appointment extends Model
     public function transfer(): HasOne
     {
         return $this->hasOne(AppointmentTransfer::class);
+    }
+
+    /** @return HasOne<AppointmentPayPalPayment, $this> */
+    public function paypalPayment(): HasOne
+    {
+        return $this->hasOne(AppointmentPayPalPayment::class);
+    }
+
+    public function hasPayPalPaymentInProgress(): bool
+    {
+        return $this->paypalPayment()->whereIn('status', [
+            AppointmentPayPalPayment::PROCESSING,
+            AppointmentPayPalPayment::PENDING,
+            AppointmentPayPalPayment::COMPLETED,
+        ])->exists();
     }
 
     /** @param Builder<Appointment> $query */

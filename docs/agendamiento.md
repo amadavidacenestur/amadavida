@@ -59,3 +59,13 @@ La prueba de implementación deberá usar datos ficticios y el entorno de prueba
 ## Base de implementación
 
 El calendario se implementará en `apps/platform` sobre el starter de Laravel con Vue, Inertia y shadcn-vue. El frontend y las reglas de agenda deberán respetar los roles de solicitante, profesional y asistente. El bloqueo y la liberación de horarios se verificarán en el servidor mediante pruebas con datos ficticios.
+
+## Configuración de PayPal Sandbox
+
+En PayPal Developer Dashboard, seleccionar **Sandbox** en **Apps & Credentials** y crear una aplicación REST de tipo **Merchant**, vinculada a una cuenta **Business** de Sandbox. Usar una cuenta **Personal** de Sandbox como compradora. [Configuración de aplicaciones REST](https://developer.paypal.com/api/get-started/)
+
+En el entorno privado de Laravel, configurar `PAYPAL_MODE=sandbox`, `PAYPAL_CLIENT_ID` y `PAYPAL_CLIENT_SECRET`. En el VPS de pruebas, estos valores van en `shared/.env`. Mantener el secreto fuera de Git y del código del navegador. La tarifa se configura con `APPOINTMENT_SESSION_PRICE_USD`, cuyo valor predeterminado es `20.00` en dólares estadounidenses.
+
+Tras desplegar la plataforma de pruebas, registrar `https://amadavida.bvelastegui.dev/pagos/paypal/webhook` en **Sandbox Webhooks** de la misma aplicación y guardar su identificador en `PAYPAL_WEBHOOK_ID`. Para el flujo de agendamiento seleccionar los eventos `PAYMENT.CAPTURE.COMPLETED`, `PAYMENT.CAPTURE.PENDING` y `PAYMENT.CAPTURE.DENIED`. [Eventos de captura de PayPal](https://developer.paypal.com/payment-methods/webhooks/)
+
+Actualizar la caché de configuración de Laravel tras guardar el ID. Una captura recibida después de vencer el apartado queda registrada para revisión y el horario permanece libre.

@@ -7,6 +7,7 @@ use App\Models\Appointment;
 use App\Models\User;
 use App\Services\AppointmentAvailability;
 use App\Services\AppointmentTransfers;
+use App\Services\PayPalApi;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -95,6 +96,8 @@ class AppointmentController extends Controller
         $assistant = $user->role === UserRole::Assistant;
         $customer = $user->role === UserRole::Applicant;
         $transfer = $assistant || $customer ? $appointment->transfer()->first() : null;
+        $paypal = $assistant || $customer ? $appointment->paypalPayment()->first() : null;
+        $paypalAmount = $paypal->amount ?? PayPalApi::amount(config('appointments.session_price_usd'));
         $fromPayments = $assistant && $request->query('from') === 'payments';
         $appointmentDetails = $this->present([$appointment], $customer, $assistant)[0];
         $backUrl = match (true) {
@@ -119,11 +122,18 @@ class AppointmentController extends Controller
                     'has_receipt' => filled($transfer->receipt_path),
                     'is_pdf' => str_ends_with($transfer->receipt_path ?? '', '.pdf'),
                 ],
-                'payment_reference' => $assistant ? $appointment->payment_reference : null,
+                'payment_reference' => $assistant && $paypal?->applied_at === null ? $appointment->payment_reference : null,
                 'payment_verified_at' => $appointment->payment_verified_at === null ? null : $this->displayDate($appointment->payment_verified_at),
             ],
             'mode' => $user->role->value,
             'backUrl' => $backUrl,
+            'paypal' => [
+                'enabled' => $customer && $transfer === null && $paypalAmount !== null && PayPalApi::configured(),
+                'returning' => $customer && $request->boolean('paypal_return') && $paypal?->order_id !== null,
+                'amount' => $paypalAmount,
+                'status' => $paypal?->status,
+                'applied' => $paypal?->applied_at !== null,
+            ],
             'openPaymentForm' => $customer && $request->boolean('register_payment'),
             'backLabel' => match (true) {
                 $customer => 'Mis citas',
@@ -250,6 +260,10 @@ class AppointmentController extends Controller
 
             if ($pending === null) {
                 throw ValidationException::withMessages(['voucher' => 'La cita venció o ya no tiene un pago pendiente.']);
+            }
+
+            if ($pending->hasPayPalPaymentInProgress()) {
+                throw ValidationException::withMessages(['voucher' => 'Hay un pago de PayPal en curso. Consulta su estado antes de confirmar otro pago.']);
             }
 
             $transfer = $pending->transfer()->first();

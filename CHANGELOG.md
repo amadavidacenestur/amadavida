@@ -2,6 +2,8 @@
 
 ## Sin publicar
 
+- Se incorpora el pago de citas por PayPal Sandbox con tarifa configurable de 20 USD por defecto y confirmación automática tras validar la captura.
+
 - Se incorpora el código del proyecto `PRYAV202611` al levantamiento de requerimientos.
 - Se documentan las reglas de commits semánticos, atómicos y en español, el versionamiento semántico y la actualización obligatoria de este registro en cada PR.
 - Se oficializan los roles del equipo, se registra la responsabilidad de Scrum Master y se documenta el uso de Kanban en el proyecto.

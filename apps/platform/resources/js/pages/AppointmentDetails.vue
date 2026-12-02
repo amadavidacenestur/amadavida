@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, setLayoutProps, useForm } from '@inertiajs/vue3';
 import { CalendarDays, CircleAlert, Clock3, Info } from '@lucide/vue';
-import { ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import AppointmentReceiptPreview from '@/components/AppointmentReceiptPreview.vue';
 import AppointmentStatusIcon from '@/components/AppointmentStatusIcon.vue';
 import AppointmentTransferFields from '@/components/AppointmentTransferFields.vue';
@@ -17,6 +17,8 @@ import {
 import { Sheet, SheetTrigger } from '@/components/ui/sheet';
 import { describeDate, describeMoment } from '@/lib/localDate';
 import {
+    paypalCapture,
+    paypalStart,
     previewReceipt,
     storeTransfer,
     showAppointment,
@@ -46,6 +48,19 @@ const props = defineProps<{
     backLabel: string;
     backUrl: string;
     openPaymentForm: boolean;
+    paypal: {
+        enabled: boolean;
+        returning: boolean;
+        amount: string | null;
+        status:
+            | 'created'
+            | 'processing'
+            | 'pending'
+            | 'denied'
+            | 'completed'
+            | null;
+        applied: boolean;
+    };
 }>();
 
 setLayoutProps({
@@ -61,7 +76,32 @@ setLayoutProps({
     headerDescription: 'Hora de Quito (UTC−5)',
 });
 
-const transferOpen = ref(props.openPaymentForm);
+const transferOpen = ref(props.openPaymentForm && !props.paypal.enabled);
+const paypalForm = useForm<{ paypal?: string }>({});
+const awaitingPayPal = computed(
+    () =>
+        props.paypal.status === 'processing' ||
+        props.paypal.status === 'pending',
+);
+const paypalNeedsReview = computed(
+    () => props.paypal.status === 'completed' && !props.paypal.applied,
+);
+
+function startPayPal() {
+    paypalForm.post(paypalStart.url(props.appointment.id), {
+        preserveScroll: true,
+    });
+}
+
+function checkPayPal() {
+    paypalForm.post(paypalCapture.url(props.appointment.id), {
+        preserveScroll: true,
+    });
+}
+
+onMounted(() => {
+    if (props.paypal.enabled && props.paypal.returning) checkPayPal();
+});
 const transferForm = useForm({
     bank: '',
     paid_on: '',
@@ -157,7 +197,8 @@ function confirmPayment() {
                 (mode !== 'professional' &&
                     isPaymentPending(appointment.status)) ||
                 appointment.payment_verified_at ||
-                appointment.transfer
+                appointment.transfer ||
+                paypal.status
             "
             aria-labelledby="payment-heading"
             class="grid gap-4 border-t pt-5"
@@ -173,6 +214,44 @@ function confirmPayment() {
                     transferencia.</AlertDescription
                 >
             </Alert>
+            <Alert v-if="paypalNeedsReview">
+                <CircleAlert aria-hidden="true" />
+                <AlertTitle>Pago de PayPal en revisión</AlertTitle>
+                <AlertDescription
+                    >PayPal confirmó el cobro. Amada Vida debe revisar el pago
+                    antes de asignar una cita.</AlertDescription
+                >
+            </Alert>
+            <Alert v-else-if="awaitingPayPal">
+                <Info aria-hidden="true" />
+                <AlertTitle>Pago de PayPal en proceso</AlertTitle>
+                <AlertDescription
+                    >La cita se confirmará cuando PayPal complete el pago y el
+                    apartado siga vigente.</AlertDescription
+                >
+            </Alert>
+            <Alert v-else-if="paypal.status === 'denied'">
+                <CircleAlert aria-hidden="true" />
+                <AlertTitle>PayPal no completó el pago</AlertTitle>
+                <AlertDescription
+                    >Si el apartado sigue vigente, puedes registrar una
+                    transferencia.</AlertDescription
+                >
+            </Alert>
+            <p v-else-if="paypal.applied" class="text-sm font-medium">
+                Pago con PayPal · USD {{ paypal.amount }}
+            </p>
+            <Button
+                v-if="paypal.enabled && awaitingPayPal"
+                type="button"
+                variant="outline"
+                class="min-h-11 w-full md:w-fit"
+                :disabled="paypalForm.processing"
+                @click="checkPayPal"
+            >
+                Consultar pago de PayPal
+            </Button>
+            <InputError :message="paypalForm.errors.paypal" />
             <p
                 v-if="appointment.status === 'held' && appointment.held_until"
                 class="flex items-center gap-2 text-sm text-muted-foreground"
@@ -260,18 +339,24 @@ function confirmPayment() {
                 v-else-if="
                     mode !== 'professional' &&
                     isPaymentPending(appointment.status) &&
+                    !awaitingPayPal &&
+                    !paypalNeedsReview &&
                     (!appointment.transfer || mode === 'assistant')
                 "
                 class="grid gap-2 md:flex md:items-center"
             >
                 <Sheet v-if="!appointment.transfer" v-model:open="transferOpen">
                     <SheetTrigger as-child>
-                        <Button type="button" class="min-h-11 w-full md:w-fit">
-                            Registrar pago
+                        <Button
+                            type="button"
+                            variant="outline"
+                            class="min-h-11 w-full md:w-fit"
+                        >
+                            Registrar transferencia bancaria
                         </Button>
                     </SheetTrigger>
                     <PaymentSheetContent
-                        title="Registrar pago"
+                        title="Registrar transferencia bancaria"
                         description="Ingresa los datos de la transferencia y adjunta el comprobante."
                     >
                         <form
@@ -308,6 +393,20 @@ function confirmPayment() {
                         </form>
                     </PaymentSheetContent>
                 </Sheet>
+                <Button
+                    v-if="
+                        paypal.enabled &&
+                        appointment.status === 'held' &&
+                        paypal.status !== 'denied'
+                    "
+                    type="button"
+                    variant="outline"
+                    class="min-h-11 w-full md:w-fit"
+                    :disabled="paypalForm.processing"
+                    @click="startPayPal"
+                >
+                    Pagar USD {{ paypal.amount }} con PayPal
+                </Button>
                 <Sheet
                     v-if="mode === 'assistant'"
                     v-model:open="confirmationOpen"

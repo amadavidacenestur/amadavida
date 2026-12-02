@@ -35,6 +35,10 @@ class AppointmentTransferController extends Controller
                 throw ValidationException::withMessages(['receipt' => 'La cita venció o ya no tiene un pago pendiente.']);
             }
 
+            if ($pending->hasPayPalPaymentInProgress()) {
+                throw ValidationException::withMessages(['receipt' => 'Hay un pago de PayPal en curso. Consulta su estado antes de registrar otra forma de pago.']);
+            }
+
             if ($pending->transfer()->exists()) {
                 throw ValidationException::withMessages(['receipt' => 'Esta cita ya tiene un comprobante registrado.']);
             }

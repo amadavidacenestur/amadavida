@@ -6,6 +6,7 @@ use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\AppointmentTransferController;
 use App\Http\Controllers\AvailabilityController;
 use App\Http\Controllers\IntakeRequestController;
+use App\Http\Controllers\PayPalAppointmentController;
 use App\Http\Controllers\PlatformNotificationController;
 use App\Http\Controllers\StaffAccountController;
 use App\Http\Middleware\RequireUserRole;
@@ -22,6 +23,9 @@ Route::get('service-worker.js', function () {
 })->withoutMiddleware('web')->name('pwa.worker');
 
 Route::inertia('/', 'Welcome')->name('home');
+
+Route::post('pagos/paypal/webhook', [PayPalAppointmentController::class, 'webhook'])
+    ->withoutMiddleware('web')->name('agenda.paypalWebhook');
 
 Route::get('register', fn () => to_route('intake.create'));
 
@@ -45,6 +49,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('citas', [AppointmentController::class, 'index'])->name('agenda.appointments');
         Route::get('citas/{appointment}', [AppointmentController::class, 'show'])->name('agenda.showAppointment');
         Route::post('citas', [AppointmentController::class, 'store'])->name('agenda.storeAppointment');
+        Route::post('citas/{appointment}/paypal', [PayPalAppointmentController::class, 'start'])->middleware('throttle:12,1')->name('agenda.paypalStart');
+        Route::get('citas/{appointment}/paypal/retorno', [PayPalAppointmentController::class, 'returned'])->name('agenda.paypalReturn');
+        Route::post('citas/{appointment}/paypal/captura', [PayPalAppointmentController::class, 'capture'])->middleware('throttle:12,1')->name('agenda.paypalCapture');
     });
 
     Route::middleware(RequireUserRole::class.':'.UserRole::Professional->value.','.UserRole::Assistant->value)->group(function () {
