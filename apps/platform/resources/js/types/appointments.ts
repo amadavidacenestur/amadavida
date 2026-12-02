@@ -4,12 +4,15 @@ export type AppointmentEntry = {
     id: number;
     name: string;
     professional_name: string | null;
+    is_initial_interview: boolean;
     starts_at: string;
     ends_at: string;
     held_until: string | null;
     status: string;
     has_transfer: boolean;
     has_receipt: boolean;
+    receipt_is_pdf: boolean;
+    paypal_in_progress: boolean;
 };
 
 export function isPaymentPending(status: string): boolean {
@@ -28,6 +31,12 @@ export function appointmentStatus(status: string): string {
         default:
             return 'Registrada';
     }
+}
+
+export function appointmentStatusLabel(status: string, hasTransfer?: boolean) {
+    return hasTransfer && isPaymentPending(status)
+        ? 'Comprobante en revisión'
+        : appointmentStatus(status);
 }
 
 export function describeSessionTime(start: string, end: string) {

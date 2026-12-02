@@ -65,11 +65,5 @@ export function usePlatformNavigation() {
         ];
     });
 
-    const mobileNavItems = computed(() =>
-        page.props.auth.user?.role === 'assistant'
-            ? mainNavItems.value.slice(1, 5)
-            : mainNavItems.value.slice(0, 4),
-    );
-
-    return { mainNavItems, mobileNavItems };
+    return { mainNavItems };
 }

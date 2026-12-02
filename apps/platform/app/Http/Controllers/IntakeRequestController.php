@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Enums\UserRole;
+use App\Models\Appointment;
 use App\Models\IntakeRequest;
 use App\Models\User;
 use App\Notifications\FirstContactReceived;
 use App\Notifications\PlatformPush;
+use App\Services\StaffAccounts;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -122,8 +125,12 @@ class IntakeRequestController extends Controller
 
     public function index(Request $request): HttpResponse
     {
-        $requests = IntakeRequest::query()->orderByDesc('id')->get(['id', 'name', 'email', 'whatsapp', 'created_at'])
-            ->map($this->present(...));
+        $requests = IntakeRequest::query()->with('activeInterview.transfer')->orderByDesc('id')
+            ->get(['id', 'name', 'email', 'whatsapp', 'created_at'])
+            ->map(fn (IntakeRequest $intake): array => [
+                ...$this->present($intake),
+                'interview' => $this->presentInterview($intake->activeInterview),
+            ]);
 
         $response = Inertia::render('IntakeRequests', ['requests' => ['data' => $requests->all()]])->toResponse($request);
         $response->headers->set('Cache-Control', 'private, no-store');
@@ -133,14 +140,68 @@ class IntakeRequestController extends Controller
 
     public function show(Request $request, IntakeRequest $intakeRequest): HttpResponse
     {
+        $interview = $intakeRequest->activeInterview()->with('transfer')->first();
+
         Inertia::encryptHistory();
 
         $response = Inertia::render('IntakeRequestDetails', [
             'intake' => [...$this->present($intakeRequest), 'reason' => $intakeRequest->reason],
+            'interview' => $this->presentInterview($interview),
         ])->toResponse($request);
         $response->headers->set('Cache-Control', 'private, no-store');
 
         return $response;
+    }
+
+    public function createClient(IntakeRequest $intakeRequest, StaffAccounts $accounts): RedirectResponse
+    {
+        try {
+            $created = DB::transaction(function () use ($intakeRequest, $accounts): bool {
+                $intake = IntakeRequest::query()->whereKey($intakeRequest->id)->lockForUpdate()->firstOrFail();
+                $interview = $intake->activeInterview()->where('status', Appointment::CONFIRMED)->lockForUpdate()->first();
+
+                if ($interview === null) {
+                    throw ValidationException::withMessages(['profile' => 'Confirma la entrevista antes de crear el perfil.']);
+                }
+
+                if ($interview->client_id !== null) {
+                    return false;
+                }
+
+                $client = $accounts->create($intake->name, $intake->email, UserRole::Applicant);
+                $interview->update(['client_id' => $client->id]);
+
+                return true;
+            }, 3);
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['profile' => 'Ya existe una cuenta con el correo de esta solicitud. Revisa el directorio de clientes.']);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => $created
+            ? 'Perfil creado. Se envió una invitación para activar la cuenta.'
+            : 'La entrevista ya tiene un perfil de cliente vinculado.']);
+
+        return to_route('intake.show', $intakeRequest);
+    }
+
+    /** @return array{id: int, status: string, client_id: int|null, receipt: array{has_receipt: bool, is_pdf: bool}|null}|null */
+    private function presentInterview(?Appointment $interview): ?array
+    {
+        if ($interview === null) {
+            return null;
+        }
+
+        $transfer = $interview->transfer;
+
+        return [
+            'id' => $interview->id,
+            'status' => $interview->status,
+            'client_id' => $interview->client_id,
+            'receipt' => $transfer === null ? null : [
+                'has_receipt' => filled($transfer->receipt_path),
+                'is_pdf' => str_ends_with($transfer->receipt_path ?? '', '.pdf'),
+            ],
+        ];
     }
 
     /** @return array{id: int, name: string, email: string, whatsapp: string, received_at: string|null} */

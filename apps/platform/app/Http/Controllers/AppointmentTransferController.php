@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Models\Appointment;
 use App\Models\User;
 use App\Services\AppointmentTransfers;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -62,9 +63,38 @@ class AppointmentTransferController extends Controller
                 : 'Comprobante registrado. El pago está pendiente de confirmación.',
         ]);
 
+        if ($request->query('from') === 'appointment-list') {
+            return back();
+        }
+
+        if ($user->role === UserRole::Assistant && $appointment->intake_request_id !== null) {
+            $intakeRedirect = match ($request->query('from')) {
+                'intake-list' => to_route('intake.index'),
+                'intake-details' => to_route('intake.show', $appointment->intake_request_id),
+                default => null,
+            };
+            if ($intakeRedirect !== null) {
+                return $intakeRedirect;
+            }
+        }
+
         $route = $user->role === UserRole::Applicant ? 'agenda.showAppointment' : 'agenda.showInternalAppointment';
 
         return to_route($route, ['appointment' => $appointment, ...($request->query('from') === 'payments' ? ['from' => 'payments'] : [])]);
+    }
+
+    public function details(Request $request, Appointment $appointment): JsonResponse
+    {
+        $user = $this->authorizeAccess($request, $appointment);
+        abort_unless($user->role === UserRole::Assistant, 403);
+
+        $transfer = $appointment->transfer()->firstOrFail();
+
+        return response()->json([
+            'bank' => $transfer->bank,
+            'paid_on' => $transfer->paid_on,
+            'voucher' => $transfer->voucher,
+        ], headers: ['Cache-Control' => 'private, no-store']);
     }
 
     public function preview(Request $request, Appointment $appointment): StreamedResponse

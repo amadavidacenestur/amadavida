@@ -13,7 +13,8 @@ import {
     UserRound,
     X,
 } from '@lucide/vue';
-import { useMediaQuery } from '@vueuse/core';
+import { useMobileViewport } from '@/composables/useMobileViewport';
+import { router } from '@inertiajs/vue3';
 import { computed, ref, useId, watch } from 'vue';
 import {
     features,
@@ -66,6 +67,7 @@ const props = defineProps<{
     columns: ColumnDef<DataTableFeatures, TData>[];
     searchLabel: string;
     emptyMessage: string;
+    rowHref?: (row: TData) => string;
     columnWidths?: Record<string, string>;
     columnAlignments?: Record<string, 'center' | 'right'>;
     filters?: {
@@ -75,6 +77,25 @@ const props = defineProps<{
         options?: { value: string; label: string }[];
     }[];
 }>();
+
+function openRow(event: MouseEvent, row: TData) {
+    if (!props.rowHref || event.defaultPrevented || event.button !== 0) return;
+    if (
+        event.target instanceof Element &&
+        event.target.closest(
+            'a, button, input, select, textarea, label, [role="button"], [role="link"], [contenteditable], [tabindex]',
+        )
+    )
+        return;
+    if (window.getSelection()?.toString()) return;
+
+    const href = props.rowHref(row);
+    if (event.metaKey || event.ctrlKey) {
+        window.open(href, '_blank', 'noopener');
+        return;
+    }
+    router.visit(href);
+}
 
 const table = useTable({
     features,
@@ -88,11 +109,11 @@ const table = useTable({
     globalFilterFn: 'includesString',
 });
 
-const isMobile = useMediaQuery('(width < 48rem)');
+const isMobile = useMobileViewport();
 const filtersExpanded = ref(false);
 const filtersId = useId();
 const toolbarControlClass =
-    'h-11 rounded-md border-input bg-background text-base font-normal shadow-xs md:h-10 md:text-sm';
+    'h-11 rounded-md border-border bg-background text-base font-normal shadow-xs md:h-10 md:text-sm [&_svg]:text-muted-foreground';
 const mobileChipFilters = computed(() =>
     isMobile.value
         ? (props.filters ?? []).filter(
@@ -173,19 +194,16 @@ function reset() {
     <div class="grid min-w-0 gap-4">
         <div class="flex flex-wrap items-center gap-2">
             <div class="flex w-full min-w-0 items-center gap-2 md:w-auto">
-                <div class="relative flex min-w-0 flex-1 md:w-56">
+                <div
+                    class="relative flex h-11 min-w-0 flex-1 items-center rounded-full border border-border bg-background transition-shadow focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 md:h-10 md:w-56"
+                >
                     <Search
                         class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
                         aria-hidden="true"
                     />
                     <Input
                         type="search"
-                        class="w-full min-w-0 pl-9"
-                        :class="[
-                            toolbarControlClass,
-                            additionalFilters.length > 0 &&
-                                'rounded-r-none border-r-0 md:rounded-r-md md:border-r',
-                        ]"
+                        class="h-full min-w-0 flex-1 rounded-full border-0 bg-transparent pl-9 shadow-none focus-visible:ring-0"
                         :aria-label="searchLabel"
                         :placeholder="searchLabel"
                         :model-value="
@@ -198,11 +216,9 @@ function reset() {
                     <Button
                         v-if="additionalFilters.length"
                         type="button"
-                        variant="outline"
-                        :class="[
-                            toolbarControlClass,
-                            'rounded-l-none px-2.5 md:hidden',
-                        ]"
+                        variant="ghost"
+                        size="sm"
+                        class="mr-1 h-9 rounded-full px-2.5 text-xs text-muted-foreground md:hidden"
                         :aria-expanded="filtersExpanded"
                         :aria-controls="filtersId"
                         @click="filtersExpanded = !filtersExpanded"
@@ -239,7 +255,6 @@ function reset() {
                 role="group"
                 :aria-label="filter.label"
             >
-                <span class="text-sm font-medium">{{ filter.label }}</span>
                 <div
                     class="flex [scrollbar-width:none] gap-2 overflow-x-auto py-1 [&::-webkit-scrollbar]:hidden"
                 >
@@ -260,7 +275,8 @@ function reset() {
                             (table.getColumn(filter.id)?.getFilterValue() ??
                                 '') === option.value
                         "
-                        class="h-auto min-h-11 shrink-0 rounded-full px-4"
+                        size="sm"
+                        class="h-8 shrink-0 rounded-full border-border px-3 text-xs"
                         @click="
                             table
                                 .getColumn(filter.id)
@@ -531,6 +547,8 @@ function reset() {
                         <TableRow
                             v-for="row in table.getRowModel().rows"
                             :key="row.id"
+                            :class="{ 'cursor-pointer': rowHref }"
+                            @click="openRow($event, row.original)"
                         >
                             <TableCell
                                 v-for="cell in row.getVisibleCells()"
@@ -555,7 +573,7 @@ function reset() {
             </div>
             <div
                 v-if="$slots.mobile"
-                class="md:hidden [&>ul]:grid [&>ul]:gap-3"
+                class="md:hidden [&>ul]:grid [&>ul]:gap-2"
             >
                 <slot name="mobile" :rows="mobileRows" />
                 <div

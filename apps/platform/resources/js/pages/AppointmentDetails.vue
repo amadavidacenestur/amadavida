@@ -4,26 +4,33 @@ import { CalendarDays, CircleAlert, Clock3, Info } from '@lucide/vue';
 import { computed, onMounted, ref } from 'vue';
 import AppointmentReceiptPreview from '@/components/AppointmentReceiptPreview.vue';
 import AppointmentStatusIcon from '@/components/AppointmentStatusIcon.vue';
-import AppointmentTransferFields from '@/components/AppointmentTransferFields.vue';
+import AppointmentPaymentSheet from '@/components/AppointmentPaymentSheet.vue';
 import InputError from '@/components/InputError.vue';
-import PaymentSheetContent from '@/components/PaymentSheetContent.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
     Collapsible,
     CollapsibleContent,
     CollapsibleTrigger,
 } from '@/components/ui/collapsible';
-import { Sheet, SheetTrigger } from '@/components/ui/sheet';
+import { SheetTrigger } from '@/components/ui/sheet';
 import { describeDate, describeMoment } from '@/lib/localDate';
 import {
     paypalCapture,
     paypalStart,
     previewReceipt,
-    storeTransfer,
+    referClient,
     showAppointment,
     showInternalAppointment,
-    verifyPayment,
 } from '@/routes/agenda';
 import {
     describeSessionTime,
@@ -43,11 +50,13 @@ const props = defineProps<{
         } | null;
         payment_reference: string | null;
         payment_verified_at: string | null;
+        interview_price?: string | null;
     };
     mode: 'applicant' | 'assistant' | 'professional';
     backLabel: string;
     backUrl: string;
     openPaymentForm: boolean;
+    referralOptions: { id: number; name: string }[];
     paypal: {
         enabled: boolean;
         returning: boolean;
@@ -102,40 +111,12 @@ function checkPayPal() {
 onMounted(() => {
     if (props.paypal.enabled && props.paypal.returning) checkPayPal();
 });
-const transferForm = useForm({
-    bank: '',
-    paid_on: '',
-    voucher: '',
-    receipt: null as File | null,
-});
-
-function registerTransfer(confirm = false) {
-    transferForm
-        .transform((data) => ({ ...data, confirm_payment: confirm }))
-        .post(
-            storeTransfer.url(props.appointment.id, {
-                query: props.backLabel === 'Pagos' ? { from: 'payments' } : {},
-            }),
-            {
-                preserveScroll: true,
-                onSuccess: () => {
-                    transferForm.reset();
-                    transferOpen.value = false;
-                },
-            },
-        );
-}
-
 const confirmationOpen = ref(false);
-const verification = useForm<{ voucher?: string }>({});
+const referral = useForm({ target_professional_id: '' });
 
-function confirmPayment() {
-    verification.patch(verifyPayment.url(props.appointment.id), {
+function submitReferral() {
+    referral.patch(referClient.url(props.appointment.id), {
         preserveScroll: true,
-        onSuccess: () => {
-            verification.reset();
-            confirmationOpen.value = false;
-        },
     });
 }
 </script>
@@ -145,11 +126,19 @@ function confirmPayment() {
         <Head title="Detalle de cita" />
         <h1 class="sr-only">Detalle de cita</h1>
         <header class="grid gap-4">
-            <AppointmentStatusIcon
-                :status="appointment.status"
-                :has-transfer="appointment.has_transfer"
-                show-label
-            />
+            <div class="flex min-w-0 items-center gap-2">
+                <Badge
+                    v-if="appointment.is_initial_interview"
+                    variant="secondary"
+                >
+                    Primer contacto
+                </Badge>
+                <AppointmentStatusIcon
+                    :status="appointment.status"
+                    :has-transfer="appointment.has_transfer"
+                    show-label
+                />
+            </div>
             <div class="grid gap-2">
                 <h2
                     class="flex items-start gap-2 text-xl leading-tight font-semibold capitalize sm:text-2xl"
@@ -177,7 +166,13 @@ function confirmPayment() {
             <dl class="grid gap-3 border-t pt-4 text-sm sm:grid-cols-2">
                 <div>
                     <dt class="text-muted-foreground">
-                        {{ mode === 'applicant' ? 'Profesional' : 'Cliente' }}
+                        {{
+                            mode === 'applicant'
+                                ? 'Profesional'
+                                : appointment.is_initial_interview
+                                  ? 'Solicitante'
+                                  : 'Cliente'
+                        }}
                     </dt>
                     <dd class="font-medium wrap-anywhere">
                         {{ appointment.name }}
@@ -196,6 +191,7 @@ function confirmPayment() {
             v-if="
                 (mode !== 'professional' &&
                     isPaymentPending(appointment.status)) ||
+                (mode !== 'professional' && appointment.interview_price) ||
                 appointment.payment_verified_at ||
                 appointment.transfer ||
                 paypal.status
@@ -204,6 +200,13 @@ function confirmPayment() {
             class="grid gap-4 border-t pt-5"
         >
             <h2 id="payment-heading" class="text-lg font-semibold">Pago</h2>
+            <p v-if="appointment.interview_price" class="text-sm">
+                {{
+                    appointment.interview_price === '0.00'
+                        ? 'Entrevista sin costo'
+                        : `Tarifa de la entrevista · USD ${appointment.interview_price}`
+                }}
+            </p>
             <Alert
                 v-if="appointment.status === 'expired' && appointment.transfer"
             >
@@ -345,7 +348,13 @@ function confirmPayment() {
                 "
                 class="grid gap-2 md:flex md:items-center"
             >
-                <Sheet v-if="!appointment.transfer" v-model:open="transferOpen">
+                <AppointmentPaymentSheet
+                    v-if="!appointment.transfer"
+                    v-model:open="transferOpen"
+                    :appointment-id="appointment.id"
+                    :can-confirm="mode === 'assistant'"
+                    :from="backLabel === 'Pagos' ? 'payments' : undefined"
+                >
                     <SheetTrigger as-child>
                         <Button
                             type="button"
@@ -355,44 +364,7 @@ function confirmPayment() {
                             Registrar transferencia bancaria
                         </Button>
                     </SheetTrigger>
-                    <PaymentSheetContent
-                        title="Registrar transferencia bancaria"
-                        description="Ingresa los datos de la transferencia y adjunta el comprobante."
-                    >
-                        <form
-                            novalidate
-                            class="grid gap-3"
-                            @submit.prevent="registerTransfer()"
-                        >
-                            <AppointmentTransferFields
-                                v-model:bank="transferForm.bank"
-                                v-model:paid-on="transferForm.paid_on"
-                                v-model:voucher="transferForm.voucher"
-                                v-model:receipt="transferForm.receipt"
-                                :errors="transferForm.errors"
-                            />
-                            <div class="grid gap-2 md:flex">
-                                <Button
-                                    type="submit"
-                                    class="min-h-11"
-                                    :disabled="transferForm.processing"
-                                >
-                                    Guardar comprobante
-                                </Button>
-                                <Button
-                                    v-if="mode === 'assistant'"
-                                    type="button"
-                                    variant="outline"
-                                    class="min-h-11"
-                                    :disabled="transferForm.processing"
-                                    @click="registerTransfer(true)"
-                                >
-                                    Guardar y confirmar pago
-                                </Button>
-                            </div>
-                        </form>
-                    </PaymentSheetContent>
-                </Sheet>
+                </AppointmentPaymentSheet>
                 <Button
                     v-if="
                         paypal.enabled &&
@@ -407,9 +379,12 @@ function confirmPayment() {
                 >
                     Pagar USD {{ paypal.amount }} con PayPal
                 </Button>
-                <Sheet
+                <AppointmentPaymentSheet
                     v-if="mode === 'assistant'"
                     v-model:open="confirmationOpen"
+                    :appointment-id="appointment.id"
+                    :receipt="appointment.transfer"
+                    verifying
                 >
                     <SheetTrigger as-child>
                         <Button
@@ -421,40 +396,50 @@ function confirmPayment() {
                             Confirmar pago
                         </Button>
                     </SheetTrigger>
-                    <PaymentSheetContent
-                        title="Confirmar pago"
-                        description="La cita quedará agendada al confirmar."
-                    >
-                        <form
-                            novalidate
-                            class="grid gap-3"
-                            @submit.prevent="confirmPayment"
-                        >
-                            <Alert>
-                                <Info aria-hidden="true" />
-                                <AlertDescription
-                                    >Confirma la cita solo si el pago fue
-                                    recibido.</AlertDescription
-                                >
-                            </Alert>
-                            <AppointmentReceiptPreview
-                                v-if="appointment.transfer?.has_receipt"
-                                :url="previewReceipt.url(appointment.id)"
-                                :is-pdf="appointment.transfer.is_pdf"
-                            />
-                            <InputError
-                                :message="verification.errors.voucher"
-                            />
-                            <Button
-                                type="submit"
-                                class="min-h-11 w-full sm:w-fit"
-                                :disabled="verification.processing"
-                                >Confirmar pago</Button
-                            >
-                        </form>
-                    </PaymentSheetContent>
-                </Sheet>
+                </AppointmentPaymentSheet>
             </div>
+        </section>
+        <section v-if="referralOptions.length" class="grid gap-3 border-t pt-5">
+            <h2 class="text-lg font-semibold">Derivar cliente</h2>
+            <p class="text-sm text-muted-foreground">
+                Las nuevas citas se agendarán con el profesional seleccionado.
+                Las citas existentes conservan su profesional.
+            </p>
+            <form
+                novalidate
+                class="grid gap-3"
+                @submit.prevent="submitReferral"
+            >
+                <Label for="target-professional"
+                    >Profesional que continuará la atención</Label
+                >
+                <Select v-model="referral.target_professional_id">
+                    <SelectTrigger id="target-professional">
+                        <SelectValue
+                            placeholder="Selecciona otro profesional"
+                        />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem
+                            v-for="option in referralOptions"
+                            :key="option.id"
+                            :value="String(option.id)"
+                        >
+                            {{ option.name }}
+                        </SelectItem>
+                    </SelectContent>
+                </Select>
+                <InputError :message="referral.errors.target_professional_id" />
+                <Button
+                    type="submit"
+                    class="min-h-11 w-full sm:w-fit"
+                    :disabled="
+                        referral.processing || !referral.target_professional_id
+                    "
+                >
+                    Confirmar derivación
+                </Button>
+            </form>
         </section>
         <section
             aria-labelledby="reason-heading"

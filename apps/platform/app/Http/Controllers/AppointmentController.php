@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Enums\UserRole;
 use App\Models\Appointment;
+use App\Models\AppointmentPayPalPayment;
+use App\Models\IntakeRequest;
 use App\Models\User;
 use App\Services\AppointmentAvailability;
 use App\Services\AppointmentTransfers;
@@ -21,11 +23,70 @@ use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class AppointmentController extends Controller
 {
+    public function dashboard(Request $request): HttpResponse
+    {
+        $user = $this->actor($request);
+        $clientDashboard = null;
+
+        if ($user->role === UserRole::Applicant) {
+            $appointments = Appointment::query()->where('client_id', $user->id);
+            $upcoming = (clone $appointments)->where('status', Appointment::CONFIRMED)
+                ->where('starts_at', '>=', now())->orderBy('starts_at')->limit(5)->get();
+            $pending = (clone $appointments)->blocking()->whereIn('status', [Appointment::HELD, Appointment::REGISTERED])
+                ->withExists('transfer')->orderByRaw('case when held_until is null then 1 else 0 end')
+                ->orderBy('held_until')->orderBy('starts_at')->limit(5)->get();
+
+            $clientDashboard = [
+                'professional' => User::query()->where('role', UserRole::Professional->value)
+                    ->whereKey($user->assigned_professional_id)->value('name'),
+                'upcoming' => $this->present(array_values($upcoming->all()), true),
+                'pending' => $this->present(array_values($pending->all()), true),
+            ];
+
+            Inertia::encryptHistory();
+        }
+
+        $response = Inertia::render('Dashboard', ['clientDashboard' => $clientDashboard])->toResponse($request);
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
+    }
+
+    public function refer(Request $request, Appointment $appointment): RedirectResponse
+    {
+        $professional = $this->actor($request);
+        abort_unless($professional->role === UserRole::Professional
+            && $appointment->professional_id === $professional->id
+            && $appointment->intake_request_id === null
+            && $appointment->client_id !== null, 404);
+
+        $data = $request->validate([
+            'target_professional_id' => [
+                'required',
+                'integer',
+                Rule::notIn([$professional->id]),
+                Rule::exists('users', 'id')->where('role', UserRole::Professional->value),
+            ],
+        ], ['target_professional_id.*' => 'Selecciona otro profesional para la derivación.']);
+
+        DB::transaction(function () use ($appointment, $professional, $data): void {
+            $client = User::query()->where('role', UserRole::Applicant->value)
+                ->whereKey($appointment->client_id)->lockForUpdate()->firstOrFail();
+            abort_unless($client->assigned_professional_id === $professional->id, 404);
+            $client->forceFill(['assigned_professional_id' => (int) $data['target_professional_id']])->save();
+        }, 3);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Cliente derivado. Las citas existentes conservan su profesional.']);
+
+        return to_route('agenda.showInternalAppointment', $appointment);
+    }
+
     public function index(Request $request, AppointmentAvailability $availability): Response
     {
         $user = $this->actor($request);
         $customer = $user->role === UserRole::Applicant;
         $data = $request->validate([
+            'intake_request_id' => [$user->role === UserRole::Assistant ? 'nullable' : 'exclude', 'integer', 'exists:intake_requests,id'],
             'client_id' => [
                 $user->role === UserRole::Assistant ? 'nullable' : 'exclude',
                 'integer',
@@ -33,7 +94,7 @@ class AppointmentController extends Controller
             ],
             'date' => [$customer ? 'required_if:consult,1' : 'sometimes', 'nullable', 'date_format:Y-m-d'],
             'professional_id' => [
-                $customer ? 'required_if:consult,1' : 'sometimes',
+                $customer ? 'exclude' : 'sometimes',
                 'nullable',
                 'integer',
                 Rule::exists('users', 'id')->where('role', UserRole::Professional->value),
@@ -43,16 +104,27 @@ class AppointmentController extends Controller
             'professional_id.*' => 'Selecciona un profesional válido.',
         ]);
 
-        $requesting = $request->boolean('request') || ($customer && $request->boolean('consult'));
+        $intake = isset($data['intake_request_id']) ? IntakeRequest::query()->findOrFail((int) $data['intake_request_id']) : null;
+        $requesting = $intake !== null || $request->boolean('request') || ($customer && $request->boolean('consult'));
         $now = CarbonImmutable::now(AppointmentAvailability::TIMEZONE);
         $date = isset($data['date'])
             ? CarbonImmutable::parse($data['date'], AppointmentAvailability::TIMEZONE)->startOfDay()
             : ($customer ? $now->addHours(48) : $now)->startOfDay();
-        $professionalId = $user->role === UserRole::Professional ? $user->id : (int) ($data['professional_id'] ?? 0);
+        $professionalId = match ($user->role) {
+            UserRole::Professional => $user->id,
+            UserRole::Applicant => $user->assigned_professional_id,
+            default => (int) ($data['professional_id'] ?? 0),
+        };
         $professional = User::query()->where('role', UserRole::Professional->value)->find($professionalId);
         $appointments = Appointment::query()
             ->when($customer || $user->role === UserRole::Assistant, fn ($query) => $query->withExists([
                 'transfer',
+                'transfer as pdf_receipt_exists' => fn ($transfer) => $transfer->where('receipt_path', 'like', '%.pdf'),
+                'paypalPayment as paypal_in_progress' => fn ($payment) => $payment->whereIn('status', [
+                    AppointmentPayPalPayment::PROCESSING,
+                    AppointmentPayPalPayment::PENDING,
+                    AppointmentPayPalPayment::COMPLETED,
+                ]),
                 'transfer as receipt_exists' => fn ($transfer) => $transfer->whereNotNull('receipt_path')->where('receipt_path', '!=', ''),
             ]))
             ->when($customer, fn ($query) => $query->where('client_id', $user->id),
@@ -71,8 +143,14 @@ class AppointmentController extends Controller
                 ? $availability->monthDays($professional, $date, publicBooking: $customer)
                 : []),
             'professionalId' => $professional?->id,
+            'intake' => $intake === null ? null : [
+                'id' => $intake->id,
+                'name' => $intake->name,
+                'price' => $this->interviewPrice(),
+            ],
             'clientId' => isset($data['client_id']) ? (int) $data['client_id'] : null,
-            'professionals' => $user->role === UserRole::Professional ? [] : $this->accounts(UserRole::Professional),
+            'assignedProfessional' => $customer ? $professional?->name : null,
+            'professionals' => $user->role === UserRole::Assistant ? $this->accounts(UserRole::Professional) : [],
             'clients' => $customer ? [] : $this->accounts(UserRole::Applicant),
             'slots' => ($customer || $requesting) && $professional !== null ? array_map(fn (array $slot): array => [
                 'start' => $slot['start']->setTimezone(AppointmentAvailability::TIMEZONE)->format(AppointmentAvailability::LOCAL_FORMAT),
@@ -99,6 +177,10 @@ class AppointmentController extends Controller
         $paypal = $assistant || $customer ? $appointment->paypalPayment()->first() : null;
         $paypalAmount = $paypal->amount ?? PayPalApi::amount(config('appointments.session_price_usd'));
         $fromPayments = $assistant && $request->query('from') === 'payments';
+        $canRefer = $user->role === UserRole::Professional
+            && $appointment->intake_request_id === null
+            && User::query()->whereKey($appointment->client_id)
+                ->where('assigned_professional_id', $user->id)->exists();
         $appointmentDetails = $this->present([$appointment], $customer, $assistant)[0];
         $backUrl = match (true) {
             $customer => route('agenda.appointments'),
@@ -113,6 +195,8 @@ class AppointmentController extends Controller
             'appointment' => [
                 ...$appointmentDetails,
                 'reason' => $appointment->reason,
+                'interview_price' => $appointment->intake_request_id === null
+                    ? null : (string) $appointment->interview_price_usd,
                 'has_transfer' => $transfer !== null,
                 'has_receipt' => filled($transfer?->receipt_path),
                 'transfer' => $transfer === null ? null : [
@@ -134,7 +218,10 @@ class AppointmentController extends Controller
                 'status' => $paypal?->status,
                 'applied' => $paypal?->applied_at !== null,
             ],
-            'openPaymentForm' => $customer && $request->boolean('register_payment'),
+            'referralOptions' => $canRefer
+                ? array_values(array_filter($this->accounts(UserRole::Professional), fn (array $account): bool => $account['id'] !== $user->id)) : [],
+            'openPaymentForm' => ($customer || ($assistant && $appointment->intake_request_id !== null))
+                && $transfer === null && $request->boolean('register_payment'),
             'backLabel' => match (true) {
                 $customer => 'Mis citas',
                 $fromPayments => 'Pagos',
@@ -152,11 +239,13 @@ class AppointmentController extends Controller
         $customer = $user->role === UserRole::Applicant;
         $confirmPayment = $request->boolean('confirm_payment');
         abort_if($confirmPayment && $user->role !== UserRole::Assistant, 403);
+        $interview = $user->role === UserRole::Assistant && $request->filled('intake_request_id');
         $data = $request->validate([
-            'professional_id' => [$user->role === UserRole::Professional ? 'exclude' : 'required', 'integer'],
-            'client_id' => [$customer ? 'exclude' : 'required', 'integer'],
+            'intake_request_id' => [$interview ? 'required' : 'exclude', 'integer'],
+            'professional_id' => [$customer || $user->role === UserRole::Professional ? 'exclude' : 'required', 'integer'],
+            'client_id' => [$customer || $interview ? 'exclude' : 'required', 'integer'],
             'confirm_payment' => ['sometimes', 'boolean'],
-            'reason' => ['required', 'string', 'max:1000'],
+            'reason' => [$interview ? 'exclude' : 'required', 'string', 'max:1000'],
             'starts_at' => ['required', 'date_format:'.AppointmentAvailability::LOCAL_FORMAT],
         ], [
             'professional_id.*' => 'Selecciona un profesional.',
@@ -166,22 +255,48 @@ class AppointmentController extends Controller
             'starts_at.*' => 'Selecciona una fecha y hora de inicio válidas.',
         ]);
 
+        $interviewPrice = $interview ? $this->interviewPrice() : null;
+        if ($interview && $interviewPrice === null) {
+            throw ValidationException::withMessages(['intake_request_id' => 'La tarifa de la entrevista no está disponible.']);
+        }
+
+        $confirmPayment = $confirmPayment && $interviewPrice !== '0.00';
         $transfer = $confirmPayment ? $transfers->validate($request, receiptRequired: false) : null;
 
-        $professionalId = $user->role === UserRole::Professional ? $user->id : (int) $data['professional_id'];
-        $clientId = $customer ? $user->id : (int) $data['client_id'];
+        $professionalId = match ($user->role) {
+            UserRole::Professional => $user->id,
+            UserRole::Applicant => $user->assigned_professional_id,
+            default => (int) $data['professional_id'],
+        };
+
+        if ($professionalId === null) {
+            throw ValidationException::withMessages(['professional_id' => 'Tu primera cita debe ser coordinada por Amada Vida.']);
+        }
+        $clientId = $interview ? null : ($customer ? $user->id : (int) $data['client_id']);
+        $intakeId = $interview ? (int) $data['intake_request_id'] : null;
         $localStart = CarbonImmutable::parse($data['starts_at'], AppointmentAvailability::TIMEZONE);
         $start = $localStart->utc();
 
-        $create = function (?string $receiptPath) use ($data, $customer, $professionalId, $clientId, $localStart, $start, $user, $availability, $transfer): void {
+        $create = function (?string $receiptPath) use ($data, $customer, $professionalId, $clientId, $localStart, $start, $user, $availability, $transfer, $intakeId, $interviewPrice): void {
+            $intake = $intakeId === null ? null : IntakeRequest::query()->whereKey($intakeId)->lockForUpdate()->firstOrFail();
+            if ($intake !== null && Appointment::query()->where('intake_request_id', $intake->id)->blocking()->exists()) {
+                throw ValidationException::withMessages(['intake_request_id' => 'Esta solicitud ya tiene una entrevista agendada o apartada.']);
+            }
+
             // Each creation shares locks with any competing appointment for either account.
-            $accounts = User::query()->whereKey([$professionalId, $clientId])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $accounts = User::query()->whereKey($clientId === null ? [$professionalId] : [$professionalId, $clientId])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             $professional = $accounts->get($professionalId);
             if ($professional?->role !== UserRole::Professional) {
                 throw ValidationException::withMessages(['professional_id' => 'Selecciona un profesional válido.']);
             }
-            if ($accounts->get($clientId)?->role !== UserRole::Applicant) {
+            $client = $clientId === null ? null : $accounts->get($clientId);
+            if ($clientId !== null && $client?->role !== UserRole::Applicant) {
                 throw ValidationException::withMessages(['client_id' => 'Selecciona un cliente válido.']);
+            }
+
+            if ($client !== null && ($customer || $client->assigned_professional_id !== null)
+                && $client->assigned_professional_id !== $professionalId) {
+                throw ValidationException::withMessages(['professional_id' => 'La cita debe agendarse con el profesional asignado al cliente.']);
             }
 
             $end = null;
@@ -204,10 +319,17 @@ class AppointmentController extends Controller
                 'client_id' => $clientId,
                 'created_by' => $user->id,
                 'starts_at' => $start,
-                'reason' => $data['reason'],
+                'reason' => $intake === null ? $data['reason'] : 'Entrevista inicial',
+                'intake_request_id' => $intake?->id,
+                'interview_price_usd' => $interviewPrice,
                 'ends_at' => $end,
-                'status' => $customer ? Appointment::HELD : Appointment::REGISTERED,
-                'held_until' => $customer ? CarbonImmutable::now('UTC')->addHours(AppointmentAvailability::HOLD_HOURS) : null,
+                'status' => match (true) {
+                    $interviewPrice === '0.00' => Appointment::CONFIRMED,
+                    $customer || $intake !== null => Appointment::HELD,
+                    default => Appointment::REGISTERED,
+                },
+                'held_until' => ($customer || ($intake !== null && $interviewPrice !== '0.00'))
+                    ? CarbonImmutable::now('UTC')->addHours(AppointmentAvailability::HOLD_HOURS) : null,
             ]);
 
             if ($transfer !== null) {
@@ -215,6 +337,10 @@ class AppointmentController extends Controller
             }
 
             $appointment->save();
+
+            if ($client !== null && $client->assigned_professional_id === null) {
+                $client->forceFill(['assigned_professional_id' => $professionalId])->save();
+            }
 
             if ($transfer !== null) {
                 $appointment->transfer()->create([
@@ -235,10 +361,16 @@ class AppointmentController extends Controller
             'type' => 'success',
             'message' => match (true) {
                 $confirmPayment => 'Cita y pago confirmados.',
+                $interviewPrice === '0.00' => 'Entrevista inicial confirmada.',
+                $interview => 'Entrevista apartada. Queda pendiente de pago durante 12 horas.',
                 $customer => 'Sesión apartada. Queda pendiente de pago.',
                 default => 'Cita registrada. Queda pendiente de pago.',
             },
         ]);
+
+        if ($intakeId !== null) {
+            return to_route('intake.show', $intakeId);
+        }
 
         if ($user->role === UserRole::Assistant) {
             return to_route('agenda.internalAppointments');
@@ -294,6 +426,13 @@ class AppointmentController extends Controller
         return response()->json($this->present(array_values($appointments->all()), false));
     }
 
+    private function interviewPrice(): ?string
+    {
+        $configured = config()->string('appointments.initial_interview_price_usd');
+
+        return preg_match('/^0(?:\.0{1,2})?$/D', $configured) === 1 ? '0.00' : PayPalApi::amount($configured);
+    }
+
     private function actor(Request $request): User
     {
         $user = $request->user();
@@ -311,12 +450,16 @@ class AppointmentController extends Controller
 
     /**
      * @param  list<Appointment>  $appointments
-     * @return list<array{id: int, name: string, starts_at: string, ends_at: string, held_until: string|null, status: string, has_transfer: bool, has_receipt: bool, professional_name: string|null}>
+     * @return list<array{id: int, name: string, starts_at: string, ends_at: string, held_until: string|null, status: string, has_transfer: bool, has_receipt: bool, receipt_is_pdf: bool, paypal_in_progress: bool, professional_name: string|null, is_initial_interview: bool}>
      */
     private function present(array $appointments, bool $customer, bool $includeProfessional = false): array
     {
-        $accounts = User::query()->whereKey(array_map(fn (Appointment $appointment) => $customer ? $appointment->professional_id : $appointment->client_id, $appointments))
+        $accounts = User::query()->whereKey(array_values(array_filter(array_map(fn (Appointment $appointment) => $customer ? $appointment->professional_id : $appointment->client_id, $appointments))))
             ->pluck('name', 'id');
+
+        $intakeNames = IntakeRequest::query()->whereKey(array_values(array_filter(array_map(
+            fn (Appointment $appointment) => $appointment->intake_request_id, $appointments
+        ))))->pluck('name', 'id');
 
         $professionals = $includeProfessional
             ? User::query()->whereKey(array_map(fn (Appointment $appointment) => $appointment->professional_id, $appointments))->pluck('name', 'id')
@@ -324,10 +467,15 @@ class AppointmentController extends Controller
 
         return array_map(fn (Appointment $appointment): array => [
             'id' => $appointment->id,
+            'is_initial_interview' => $appointment->intake_request_id !== null,
             'has_transfer' => (bool) $appointment->getAttribute('transfer_exists'),
             'has_receipt' => (bool) $appointment->getAttribute('receipt_exists'),
+            'receipt_is_pdf' => (bool) $appointment->getAttribute('pdf_receipt_exists'),
+            'paypal_in_progress' => (bool) $appointment->getAttribute('paypal_in_progress'),
             'professional_name' => $professionals->get($appointment->professional_id),
-            'name' => $accounts->get($customer ? $appointment->professional_id : $appointment->client_id, ''),
+            'name' => $customer || $appointment->intake_request_id === null
+                ? $accounts->get($customer ? $appointment->professional_id : $appointment->client_id, '')
+                : $intakeNames->get($appointment->intake_request_id, ''),
             'starts_at' => $this->displayDate($appointment->starts_at),
             'ends_at' => $this->displayDate($appointment->ends_at),
             'held_until' => $appointment->held_until === null ? null : $this->displayDate($appointment->held_until),

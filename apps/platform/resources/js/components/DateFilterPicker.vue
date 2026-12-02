@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CalendarDays } from '@lucide/vue';
-import { useMediaQuery } from '@vueuse/core';
+import { useMobileViewport } from '@/composables/useMobileViewport';
 import { computed, ref, type HTMLAttributes } from 'vue';
 import ScheduleCalendar from '@/components/ScheduleCalendar.vue';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import {
     DialogTrigger,
 } from '@/components/ui/dialog';
 import { SheetContent } from '@/components/ui/sheet';
+import { todayInQuito } from '@/lib/localDate';
 
 const props = withDefaults(
     defineProps<{
@@ -31,7 +32,7 @@ const props = withDefaults(
 );
 const value = defineModel<string>({ required: true });
 const open = ref(false);
-const isMobile = useMediaQuery('(width < 48rem)');
+const isMobile = useMobileViewport();
 const today = ref('');
 const selected = ref('');
 const month = ref('');
@@ -45,9 +46,7 @@ const formattedDate = computed(() =>
 
 function changeOpen(nextOpen: boolean) {
     if (nextOpen) {
-        today.value = new Intl.DateTimeFormat('sv-SE', {
-            timeZone: 'America/Guayaquil',
-        }).format(new Date());
+        today.value = todayInQuito();
         selected.value =
             props.disableFuture && value.value > today.value ? '' : value.value;
         month.value = (selected.value || today.value).slice(0, 7);

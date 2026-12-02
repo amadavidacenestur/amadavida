@@ -10,6 +10,7 @@ use App\Http\Controllers\PayPalAppointmentController;
 use App\Http\Controllers\PlatformNotificationController;
 use App\Http\Controllers\StaffAccountController;
 use App\Http\Middleware\RequireUserRole;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::get('service-worker.js', function () {
@@ -22,7 +23,7 @@ Route::get('service-worker.js', function () {
     ]);
 })->withoutMiddleware('web')->name('pwa.worker');
 
-Route::inertia('/', 'Welcome')->name('home');
+Route::get('/', fn (Request $request) => to_route($request->user() === null ? 'login' : 'dashboard'))->name('home');
 
 Route::post('pagos/paypal/webhook', [PayPalAppointmentController::class, 'webhook'])
     ->withoutMiddleware('web')->name('agenda.paypalWebhook');
@@ -43,7 +44,7 @@ Route::middleware(['guest', 'signed'])->group(function () {
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {
-    Route::inertia('dashboard', 'Dashboard')->name('dashboard');
+    Route::get('dashboard', [AppointmentController::class, 'dashboard'])->name('dashboard');
 
     Route::middleware(RequireUserRole::class.':'.UserRole::Applicant->value)->group(function () {
         Route::get('citas', [AppointmentController::class, 'index'])->name('agenda.appointments');
@@ -69,6 +70,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware(RequireUserRole::class.':'.UserRole::Professional->value)
         ->group(function () {
             Route::get('/', [AvailabilityController::class, 'calendar'])->name('agenda.calendar');
+            Route::patch('citas/{appointment}/derivacion', [AppointmentController::class, 'refer'])->name('agenda.referClient');
             Route::get('registros', [AppointmentController::class, 'calendar'])->name('agenda.calendarAppointments');
             Route::get('disponibilidad', [AvailabilityController::class, 'index'])->name('agenda.availability');
             Route::put('disponibilidad', [AvailabilityController::class, 'update'])->name('agenda.updateAvailability');
@@ -85,7 +87,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('settings/notifications', [PlatformNotificationController::class, 'settings'])->name('notifications.settings');
         Route::post('settings/notifications/device', [PlatformNotificationController::class, 'subscribe'])->middleware('throttle:12,1')->name('notifications.subscribe');
         Route::delete('settings/notifications/device', [PlatformNotificationController::class, 'unsubscribe'])->name('notifications.unsubscribe');
+        Route::get('agenda/citas/{appointment}/pago', [AppointmentTransferController::class, 'details'])->name('agenda.transferDetails');
         Route::patch('agenda/citas/{appointment}/pago', [AppointmentController::class, 'verifyPayment'])->name('agenda.verifyPayment');
+        Route::post('solicitudes/{intakeRequest}/cliente', [IntakeRequestController::class, 'createClient'])->name('intake.createClient');
         Route::get('solicitudes/{intakeRequest}/motivo', [IntakeRequestController::class, 'showReason'])->name('intake.showReason');
         Route::get('solicitudes/{intakeRequest}', [IntakeRequestController::class, 'show'])->name('intake.show');
         Route::get('solicitudes', [IntakeRequestController::class, 'index'])->name('intake.index');

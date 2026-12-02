@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\UserRole;
 use App\Models\User;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Fortify\Features;
@@ -21,6 +22,18 @@ test('users can authenticate using the login screen', function () {
     $this->assertAuthenticated();
     $response->assertRedirect(route('dashboard', absolute: false));
 });
+
+test('assistants return to their requested page before falling back to the panel', function (?string $intendedRoute) {
+    $assistant = User::factory()->create(['role' => UserRole::Assistant]);
+    if ($intendedRoute !== null) {
+        $this->get(route($intendedRoute))->assertRedirect(route('login'));
+    }
+
+    $this->post(route('login.store'), [
+        'email' => $assistant->email,
+        'password' => 'password',
+    ])->assertRedirect($intendedRoute === null ? route('dashboard', absolute: false) : route($intendedRoute));
+})->with([null, 'intake.index']);
 
 test('users with two factor enabled are redirected to two factor challenge', function () {
     $this->skipUnlessFortifyHas(Features::twoFactorAuthentication());

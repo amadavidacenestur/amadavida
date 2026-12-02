@@ -46,8 +46,10 @@ test('the client can register a 5 MB receipt without confirming the appointment'
     $store = route('agenda.storeTransfer', $appointment);
     $download = route('agenda.previewReceipt', $appointment);
 
-    $this->actingAs($client)->post($store, transferDetails(transferReceipt(5 * 1024 * 1024)))
-        ->assertRedirect(route('agenda.showAppointment', $appointment));
+    $list = route('agenda.appointments');
+    $this->actingAs($client)->from($list)
+        ->post(route('agenda.storeTransfer', ['appointment' => $appointment, 'from' => 'appointment-list']), transferDetails(transferReceipt(5 * 1024 * 1024)))
+        ->assertRedirect($list);
     $entry = $appointment->transfer()->sole();
     expect($entry->submitted_by)->toBe($client->id)
         ->and($entry->voucher)->toBe('0007')
@@ -57,14 +59,25 @@ test('the client can register a 5 MB receipt without confirming the appointment'
 
     $this->get(route('agenda.appointments'))->assertInertia(fn (Assert $page) => $page
         ->where('appointments.0.has_transfer', true)
+        ->where('appointments.0.has_receipt', true)
+        ->where('appointments.0.receipt_is_pdf', false)
+        ->where('appointments.0.paypal_in_progress', false)
         ->where('appointments.0.status', Appointment::HELD)
         ->missing('appointments.0.transfer'));
 
+    $paymentDetails = route('agenda.transferDetails', $appointment);
+    $this->getJson($paymentDetails)->assertForbidden();
     $this->get($download)->assertOk()->assertHeader('Content-Disposition', 'inline; filename=comprobante.png')->assertHeader('Content-Type', 'image/png');
     $this->actingAs(User::factory()->create())->get($download)->assertNotFound();
     $this->post($store, transferDetails(transferReceipt()))->assertNotFound();
     $this->actingAs($professional)->get($download)->assertForbidden();
+    $this->getJson($paymentDetails)->assertForbidden();
     $this->actingAs($assistant)->get($download)->assertOk();
+    $this->getJson($paymentDetails)->assertExactJson([
+        'bank' => 'Banco ficticio',
+        'paid_on' => '2026-12-01',
+        'voucher' => '0007',
+    ])->assertHeader('Cache-Control', 'no-store, private');
     $this->get(route('agenda.showInternalAppointment', $appointment))->assertInertia(fn (Assert $page) => $page
         ->where('appointment.transfer.bank', 'Banco ficticio')
         ->where('appointment.transfer.voucher', '0007')

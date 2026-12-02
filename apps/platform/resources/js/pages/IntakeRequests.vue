@@ -1,20 +1,23 @@
 <script setup lang="ts">
-import { ClipboardList } from '@lucide/vue';
-import { Head } from '@inertiajs/vue3';
+import { CalendarDays, CalendarPlus, Receipt } from '@lucide/vue';
+import { Head, Link } from '@inertiajs/vue3';
 import { createColumnHelper } from '@tanstack/vue-table';
-import { h, ref, watch } from 'vue';
+import { h, ref } from 'vue';
+import AppointmentPaymentSheet from '@/components/AppointmentPaymentSheet.vue';
+import IntakeStatusBadge from '@/components/IntakeStatusBadge.vue';
 import DataTable from '@/components/DataTable.vue';
 import MobileTableRow from '@/components/MobileTableRow.vue';
 import type { DataTableFeatures } from '@/components/dataTableFeatures';
 import { Button } from '@/components/ui/button';
 import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog';
-import { index, show, showReason } from '@/routes/intake';
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
+import { internalAppointments, showInternalAppointment } from '@/routes/agenda';
+import { intakeStatus, type IntakeInterview } from '@/types/intake';
+import { index, show } from '@/routes/intake';
 
 type Intake = {
     id: number;
@@ -22,6 +25,7 @@ type Intake = {
     email: string;
     whatsapp: string;
     received_at: string | null;
+    interview: IntakeInterview | null;
 };
 
 defineOptions({
@@ -38,11 +42,12 @@ function receivedDate(timestamp: string) {
     return dateFormat.format(new Date(timestamp.slice(0, 10) + 'T00:00:00Z'));
 }
 const columnWidths = {
-    name: '22%',
-    email: '27%',
-    whatsapp: '16%',
-    received_at: '19%',
-    actions: '16%',
+    name: '18%',
+    email: '24%',
+    whatsapp: '15%',
+    received_at: '16%',
+    status: '16%',
+    actions: '11%',
 };
 
 const columns = column.columns([
@@ -50,6 +55,15 @@ const columns = column.columns([
         header: 'Nombre',
         sortFn: 'text',
         enableHiding: false,
+        cell: ({ row }) =>
+            h(
+                Link,
+                {
+                    href: show.url(row.original.id),
+                    class: 'text-primary hover:text-primary/80',
+                },
+                () => row.original.name,
+            ),
     }),
     column.accessor('email', {
         header: 'Correo',
@@ -98,41 +112,46 @@ const columns = column.columns([
                 : '—';
         },
     }),
+    column.accessor((row) => intakeStatus(row.interview), {
+        id: 'status',
+        header: 'Estado',
+        filterFn: 'equalsString',
+        sortFn: 'text',
+        cell: ({ row }) =>
+            h(IntakeStatusBadge, {
+                interview: row.original.interview,
+                inline: true,
+            }),
+    }),
     column.display({ id: 'actions', header: 'Acciones', enableHiding: false }),
 ]);
-const filters = [{ id: 'received_at', label: 'Fecha de recepción' }];
+const filters = [
+    { id: 'received_at', label: 'Fecha de recepción' },
+    {
+        id: 'status',
+        label: 'Estado',
+        mobileChips: true,
+        options: ['Sin gestionar', 'Pendiente de pago', 'Agendado'].map(
+            (label) => ({ value: label, label }),
+        ),
+    },
+];
+const selectedInterview = ref<IntakeInterview | null>(null);
+const paymentOpen = ref(false);
 
-const selected = ref<Intake | null>(null);
-const reason = ref('');
-const error = ref(false);
-watch(selected, async (request, _, onCleanup) => {
-    reason.value = '';
-    error.value = false;
-    if (!request) return;
-
-    const controller = new AbortController();
-    onCleanup(() => controller.abort());
-    try {
-        const response = await fetch(showReason.url(request.id), {
-            signal: controller.signal,
-            headers: { Accept: 'application/json' },
-            cache: 'no-store',
-        });
-        if (!response.ok) throw new Error('Could not load intake reason');
-        const result: { reason: string } = await response.json();
-        if (!controller.signal.aborted) reason.value = result.reason;
-    } catch {
-        if (!controller.signal.aborted) error.value = true;
-    }
-});
+function openPayment(interview: IntakeInterview) {
+    selectedInterview.value = interview;
+    paymentOpen.value = true;
+}
 </script>
 
 <template>
-    <section class="mx-auto grid w-full max-w-6xl gap-5 p-4 sm:p-6">
+    <section class="grid w-full min-w-0 gap-5 p-4 sm:p-6">
         <Head title="Solicitudes de primer contacto" />
         <h1 class="sr-only">Solicitudes de primer contacto</h1>
         <DataTable
             :data="requests.data"
+            :row-href="(row) => show.url(row.id)"
             :columns="columns"
             :column-widths="columnWidths"
             :column-alignments="{ actions: 'right' }"
@@ -141,15 +160,68 @@ watch(selected, async (request, _, onCleanup) => {
             empty-message="Todavía no hay solicitudes."
         >
             <template #actions="{ row }">
-                <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    class="h-auto min-h-8 max-w-full whitespace-normal"
-                    :aria-label="`Ver motivo de ${row.name}`"
-                    @click="selected = row"
-                    >Ver motivo</Button
-                >
+                <TooltipProvider>
+                    <div class="flex flex-wrap justify-end gap-1">
+                        <Tooltip>
+                            <TooltipTrigger as-child>
+                                <Button as-child variant="outline" size="icon">
+                                    <Link
+                                        :href="
+                                            row.interview
+                                                ? showInternalAppointment.url(
+                                                      row.interview.id,
+                                                  )
+                                                : internalAppointments.url({
+                                                      query: {
+                                                          request: 1,
+                                                          intake_request_id:
+                                                              row.id,
+                                                      },
+                                                  })
+                                        "
+                                        :aria-label="`${row.interview ? 'Ver entrevista' : 'Agendar entrevista'} de ${row.name}`"
+                                    >
+                                        <CalendarDays
+                                            v-if="row.interview"
+                                            aria-hidden="true"
+                                        />
+                                        <CalendarPlus
+                                            v-else
+                                            aria-hidden="true"
+                                        />
+                                    </Link>
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                                {{
+                                    row.interview
+                                        ? 'Ver entrevista'
+                                        : 'Agendar entrevista'
+                                }}
+                            </TooltipContent>
+                        </Tooltip>
+                        <Tooltip v-if="row.interview?.status === 'held'">
+                            <TooltipTrigger as-child>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="icon"
+                                    :aria-label="`${row.interview.receipt ? 'Confirmar pago' : 'Registrar pago'} de la entrevista de ${row.name}`"
+                                    @click="openPayment(row.interview)"
+                                >
+                                    <Receipt aria-hidden="true" />
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                                {{
+                                    row.interview.receipt
+                                        ? 'Confirmar pago'
+                                        : 'Registrar pago'
+                                }}
+                            </TooltipContent>
+                        </Tooltip>
+                    </div>
+                </TooltipProvider>
             </template>
             <template #mobile="{ rows }">
                 <ul>
@@ -158,43 +230,33 @@ watch(selected, async (request, _, onCleanup) => {
                         :key="row.id"
                         :href="show.url(row.id)"
                         :title="row.name"
-                        :icon="ClipboardList"
+                        :status="intakeStatus(row.interview)"
+                        :subtitle="row.email"
+                        :metadata="
+                            row.received_at
+                                ? receivedDate(row.received_at)
+                                : undefined
+                        "
                     >
-                        <p class="text-xs wrap-anywhere text-muted-foreground">
-                            {{ row.email }}
-                        </p>
-                        <time
-                            v-if="row.received_at"
-                            :datetime="row.received_at"
-                            class="text-xs text-muted-foreground"
-                        >
-                            {{ receivedDate(row.received_at) }}
-                        </time>
+                        <template #icon>
+                            <IntakeStatusBadge
+                                :interview="row.interview"
+                                icon-only
+                            />
+                        </template>
                     </MobileTableRow>
                 </ul>
             </template>
         </DataTable>
-        <Dialog
-            :open="selected !== null"
-            @update:open="
-                (open) => {
-                    if (!open) selected = null;
-                }
-            "
-        >
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>Motivo de consulta</DialogTitle>
-                    <DialogDescription>{{ selected?.name }}</DialogDescription>
-                </DialogHeader>
-                <p v-if="error" role="alert">
-                    No se pudo cargar el motivo. Cierra y vuelve a intentarlo.
-                </p>
-                <p v-else-if="reason" class="break-words whitespace-pre-wrap">
-                    {{ reason }}
-                </p>
-                <p v-else role="status">Cargando motivo…</p>
-            </DialogContent>
-        </Dialog>
+        <AppointmentPaymentSheet
+            v-if="selectedInterview"
+            :key="selectedInterview.id"
+            v-model:open="paymentOpen"
+            :appointment-id="selectedInterview.id"
+            :verifying="Boolean(selectedInterview.receipt)"
+            :receipt="selectedInterview.receipt"
+            from="intake-list"
+            can-confirm
+        />
     </section>
 </template>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { CalendarDays, Info } from '@lucide/vue';
+import { Info, Receipt } from '@lucide/vue';
 import { createColumnHelper } from '@tanstack/vue-table';
-import { useMediaQuery } from '@vueuse/core';
+import { useMobileViewport } from '@/composables/useMobileViewport';
 import {
     Head,
     Link,
@@ -10,7 +10,8 @@ import {
     setLayoutProps,
     usePage,
 } from '@inertiajs/vue3';
-import { computed, h, nextTick, onMounted, ref, watch, watchEffect } from 'vue';
+import { computed, h, nextTick, ref, watch, watchEffect } from 'vue';
+import AppointmentPaymentSheet from '@/components/AppointmentPaymentSheet.vue';
 import AppointmentTransferFields from '@/components/AppointmentTransferFields.vue';
 import AppointmentStatusIcon from '@/components/AppointmentStatusIcon.vue';
 import DataTable from '@/components/DataTable.vue';
@@ -20,6 +21,7 @@ import InputError from '@/components/InputError.vue';
 import PaymentSheetContent from '@/components/PaymentSheetContent.vue';
 import ScheduleCalendar from '@/components/ScheduleCalendar.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -37,6 +39,12 @@ import {
     SheetTitle,
     SheetTrigger,
 } from '@/components/ui/sheet';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { Label } from '@/components/ui/label';
 import {
     Select,
@@ -55,9 +63,15 @@ import {
     showInternalAppointment,
     payments,
 } from '@/routes/agenda';
-import { describeDate, describeMoment } from '@/lib/localDate';
+import { index as intakeRequests, show as showIntake } from '@/routes/intake';
+import {
+    describeDate,
+    describeMoment,
+    describeShortMoment,
+} from '@/lib/localDate';
 import {
     appointmentStatus,
+    appointmentStatusLabel,
     describeSessionTime,
     isPaymentPending,
     type AppointmentEntry,
@@ -70,9 +84,11 @@ const props = defineProps<{
     today: string;
     availableDays: Record<string, number>;
     professionalId: number | null;
+    assignedProfessional: string | null;
     clientId: number | null;
     professionals: Account[];
     clients: Account[];
+    intake: { id: number; name: string; price: string | null } | null;
     slots: { start: string; end: string }[];
     appointments: AppointmentEntry[];
     requesting: boolean;
@@ -84,11 +100,9 @@ const title = customer ? 'Mis citas' : 'Citas';
 const route = customer ? appointments : internalAppointments;
 const page = usePage();
 
-function appointmentDetail(id: number, registerPayment = false) {
+function appointmentDetail(id: number) {
     if (customer) {
-        return showAppointment.url(id, {
-            query: registerPayment ? { register_payment: 1 } : {},
-        });
+        return showAppointment.url(id);
     }
 
     return showInternalAppointment.url(id, {
@@ -101,10 +115,15 @@ function appointmentDetail(id: number, registerPayment = false) {
 
 const requesting = ref(props.requesting);
 const requestLink = {
-    title: customer ? 'Solicitar cita' : 'Registrar cita',
+    title: props.intake
+        ? 'Agendar entrevista'
+        : customer
+          ? 'Solicitar cita'
+          : 'Registrar cita',
     href: route({
         query: {
             request: 1,
+            ...(props.intake ? { intake_request_id: props.intake.id } : {}),
             ...(!customer && props.professionalId
                 ? { professional_id: props.professionalId }
                 : {}),
@@ -113,18 +132,29 @@ const requestLink = {
 };
 
 watchEffect(() => {
-    const breadcrumbs = professional
+    const breadcrumbs = props.intake
         ? [
-              { title: 'Agenda', href: calendar() },
-              { title, href: route() },
+              { title: 'Solicitudes', href: intakeRequests() },
+              {
+                  title: 'Detalle de solicitud',
+                  href: showIntake(props.intake.id),
+              },
           ]
-        : [{ title, href: route() }];
+        : professional
+          ? [
+                { title: 'Agenda', href: calendar() },
+                { title, href: route() },
+            ]
+          : [{ title, href: route() }];
 
     if (requesting.value) breadcrumbs.push(requestLink);
 
     setLayoutProps({
         breadcrumbs,
-        actionLink: !requesting.value ? requestLink : null,
+        actionLink:
+            !requesting.value && (!customer || props.assignedProfessional)
+                ? requestLink
+                : null,
         headerDescription:
             customer && !requesting.value ? undefined : 'Hora de Quito (UTC−5)',
     });
@@ -133,14 +163,21 @@ watchEffect(() => {
 const filters = useForm({
     consult: 1,
     date: props.date,
-    professional_id: props.professionalId ? String(props.professionalId) : '',
 });
 const confirmPaymentOpen = ref(false);
+const selectedPayment = ref<AppointmentEntry | null>(null);
+const listPaymentOpen = ref(false);
+
+function openListPayment(appointment: AppointmentEntry) {
+    selectedPayment.value = appointment;
+    listPaymentOpen.value = true;
+}
 const bookingConfirmationOpen = ref(false);
-const isMobile = useMediaQuery('(width < 48rem)');
+const isMobile = useMobileViewport();
 const form = useForm({
     professional_id: props.professionalId ? String(props.professionalId) : '',
     client_id: props.clientId ? String(props.clientId) : '',
+    intake_request_id: props.intake?.id ?? null,
     starts_at: '',
     reason: '',
     bank: '',
@@ -155,7 +192,7 @@ const monthAvailability = computed(() => {
     if (
         props.date.slice(0, 7) !== month.value ||
         props.professionalId !==
-            Number(customer ? filters.professional_id : form.professional_id)
+            Number(customer ? props.professionalId : form.professional_id)
     ) {
         return undefined;
     }
@@ -185,14 +222,32 @@ const appointmentColumnWidths: Record<string, string> = assistant
       }
     : customer
       ? { name: '28%', starts_at: '35%', status: '13%', actions: '24%' }
-      : { name: '38%', starts_at: '45%', status: '17%' };
+      : { name: '38%', starts_at: '43%', status: '19%' };
 
 const column = createColumnHelper<DataTableFeatures, AppointmentEntry>();
 const appointmentColumns = column.columns([
     column.accessor('name', {
-        header: customer ? 'Profesional' : 'Cliente',
+        header: customer ? 'Profesional' : 'Persona atendida',
         sortFn: 'text',
         enableHiding: false,
+        cell: ({ row }) =>
+            h('div', { class: 'grid gap-1' }, [
+                h(
+                    Link,
+                    {
+                        href: appointmentDetail(row.original.id),
+                        class: 'text-primary hover:text-primary/80',
+                    },
+                    () => row.original.name,
+                ),
+                row.original.is_initial_interview
+                    ? h(
+                          Badge,
+                          { variant: 'secondary' },
+                          () => 'Primer contacto',
+                      )
+                    : null,
+            ]),
     }),
     ...(assistant
         ? [
@@ -222,6 +277,18 @@ const appointmentColumns = column.columns([
                         row.original.ends_at,
                     ),
                 ),
+                !professional &&
+                row.original.held_until &&
+                isPaymentPending(row.original.status)
+                    ? h(
+                          'time',
+                          {
+                              datetime: row.original.held_until,
+                              class: 'text-xs text-muted-foreground',
+                          },
+                          `Vence el ${describeMoment(row.original.held_until)}`,
+                      )
+                    : null,
             ]),
     }),
     column.accessor((row) => appointmentStatus(row.status), {
@@ -231,15 +298,16 @@ const appointmentColumns = column.columns([
             h(AppointmentStatusIcon, {
                 status: row.original.status,
                 hasTransfer: row.original.has_transfer,
+                inline: true,
             }),
         filterFn: 'equalsString',
         sortFn: 'text',
     }),
-    ...(assistant || customer
+    ...(!professional
         ? [
               column.display({
                   id: 'actions',
-                  header: 'Pago',
+                  header: 'Acciones',
                   enableHiding: false,
               }),
           ]
@@ -272,11 +340,10 @@ const appointmentFilters = computed(() => [
 
 if (customer) {
     watch(
-        [() => filters.date, () => filters.professional_id],
-        ([date, professionalId], [previousDate, previousProfessional]) => {
+        () => filters.date,
+        (date, previousDate) => {
             form.reset('starts_at');
             form.clearErrors('starts_at');
-            form.professional_id = professionalId;
 
             filters.get(route.url(), {
                 only: ['date', 'professionalId', 'availableDays', 'slots'],
@@ -285,14 +352,12 @@ if (customer) {
                 replace: true,
                 onSuccess: (page) => {
                     const changedCalendar =
-                        professionalId !== previousProfessional ||
                         date.slice(0, 7) !== previousDate.slice(0, 7);
                     const slots = page.props.slots as typeof props.slots;
                     if (
                         !changedCalendar ||
                         slots.length ||
-                        filters.date !== date ||
-                        filters.professional_id !== professionalId
+                        filters.date !== date
                     )
                         return;
 
@@ -309,17 +374,6 @@ if (customer) {
     );
 }
 
-onMounted(() => {
-    const [onlyProfessional] = props.professionals;
-    if (
-        requesting.value &&
-        !filters.professional_id &&
-        props.professionals.length === 1
-    ) {
-        filters.professional_id = String(onlyProfessional.id);
-    }
-});
-
 const loadingCalendar = ref(false);
 
 if (!customer) {
@@ -334,7 +388,14 @@ if (!customer) {
             onCleanup(() => cancel?.());
             router.get(
                 internalAppointments.url(),
-                { request: 1, date, professional_id: professionalId },
+                {
+                    request: 1,
+                    date,
+                    professional_id: professionalId,
+                    ...(props.intake
+                        ? { intake_request_id: props.intake.id }
+                        : {}),
+                },
                 {
                     only: ['date', 'professionalId', 'availableDays', 'slots'],
                     preserveState: true,
@@ -367,7 +428,7 @@ const canReviewSession = computed(
         !form.processing &&
         !filters.processing &&
         props.date === filters.date &&
-        props.professionalId === Number(filters.professional_id),
+        props.professionalId !== null,
 );
 
 function save(confirmPayment = false) {
@@ -433,10 +494,16 @@ function save(confirmPayment = false) {
 </script>
 
 <template>
-    <section class="mx-auto grid w-full max-w-5xl gap-6 p-4 sm:p-6">
+    <section
+        class="grid w-full min-w-0 gap-6 p-4 sm:p-6"
+        :class="{ 'mx-auto max-w-5xl': requesting }"
+    >
         <Head :title="requesting ? requestLink.title : title" />
         <h1 class="sr-only">{{ requesting ? requestLink.title : title }}</h1>
-        <p v-if="customer && requesting" class="text-sm text-muted-foreground">
+        <p
+            v-if="customer && requesting && assignedProfessional"
+            class="text-sm text-muted-foreground"
+        >
             Elige un horario con al menos 48 horas de anticipación. La sesión
             queda pendiente de pago durante 12 horas.
         </p>
@@ -446,27 +513,20 @@ function save(confirmPayment = false) {
             :disabled="form.processing"
             class="grid min-w-0 gap-5"
         >
-            <div class="grid max-w-xs gap-2">
-                <Label for="booking-professional">Profesional</Label>
-                <Select v-model="filters.professional_id">
-                    <SelectTrigger id="booking-professional">
-                        <SelectValue placeholder="Selecciona un profesional" />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem
-                            v-for="account in professionals"
-                            :key="account.id"
-                            :value="String(account.id)"
-                        >
-                            {{ account.name }}
-                        </SelectItem>
-                    </SelectContent>
-                </Select>
-                <InputError :message="filters.errors.professional_id" />
+            <div
+                v-if="!assignedProfessional"
+                class="text-sm text-muted-foreground"
+            >
+                Amada Vida coordinará tu primera cita. Después podrás reservar
+                con tu profesional asignado.
             </div>
+            <p v-else class="text-sm font-medium">
+                Profesional asignado · {{ assignedProfessional }}
+            </p>
+            <InputError :message="form.errors.professional_id" />
 
             <div
-                v-if="filters.professional_id"
+                v-if="assignedProfessional"
                 class="grid gap-6 border-t pt-5 lg:grid-cols-2"
             >
                 <div class="grid content-start gap-3">
@@ -697,6 +757,22 @@ function save(confirmPayment = false) {
             class="grid gap-4"
             @submit.prevent="save()"
         >
+            <div v-if="intake" class="grid gap-2">
+                <p class="font-semibold">{{ intake.name }}</p>
+                <Alert>
+                    <Info aria-hidden="true" />
+                    <AlertDescription>
+                        {{
+                            intake.price === null
+                                ? 'La tarifa de la entrevista no está disponible.'
+                                : intake.price === '0.00'
+                                  ? 'Entrevista sin costo. El horario se confirma al guardar.'
+                                  : `Entrevista de USD ${intake.price}. Al guardar, el horario se aparta por 12 horas para confirmar el pago.`
+                        }}
+                    </AlertDescription>
+                </Alert>
+                <InputError :message="form.errors.intake_request_id" />
+            </div>
             <div v-if="!professional" class="grid gap-2">
                 <Label for="appointment-professional"
                     >Profesional de la cita</Label
@@ -716,7 +792,7 @@ function save(confirmPayment = false) {
                 </Select>
                 <InputError :message="form.errors.professional_id" />
             </div>
-            <div class="grid gap-2">
+            <div v-if="!intake" class="grid gap-2">
                 <Label for="appointment-client">Cliente</Label>
                 <Select v-model="form.client_id" required>
                     <SelectTrigger id="appointment-client" class="w-56"
@@ -791,7 +867,7 @@ function save(confirmPayment = false) {
                     <InputError :message="form.errors.starts_at" />
                 </section>
             </div>
-            <div class="grid max-w-xl gap-2">
+            <div v-if="!intake" class="grid max-w-xl gap-2">
                 <Label for="internal-reason"
                     >Motivo de la sesión (obligatorio)</Label
                 >
@@ -816,9 +892,20 @@ function save(confirmPayment = false) {
                     class="min-h-11"
                     :disabled="form.processing"
                 >
-                    {{ assistant ? 'Guardar' : 'Registrar cita' }}
+                    {{
+                        intake
+                            ? intake.price === '0.00'
+                                ? 'Confirmar entrevista'
+                                : 'Apartar entrevista'
+                            : assistant
+                              ? 'Guardar'
+                              : 'Registrar cita'
+                    }}
                 </Button>
-                <Sheet v-if="assistant" v-model:open="confirmPaymentOpen">
+                <Sheet
+                    v-if="assistant && !intake"
+                    v-model:open="confirmPaymentOpen"
+                >
                     <SheetTrigger as-child>
                         <Button
                             type="button"
@@ -878,59 +965,46 @@ function save(confirmPayment = false) {
             </h2>
             <DataTable
                 :data="props.appointments"
+                :row-href="(row) => appointmentDetail(row.id)"
                 :columns="appointmentColumns"
                 :column-widths="appointmentColumnWidths"
-                :column-alignments="{ status: 'center', actions: 'right' }"
+                :column-alignments="{ actions: 'right' }"
                 :filters="appointmentFilters"
                 search-label="Buscar citas"
                 empty-message="Todavía no hay citas para mostrar."
             >
                 <template #actions="{ row: appointment }">
-                    <div
-                        v-if="
-                            isPaymentPending(appointment.status) ||
-                            appointment.has_transfer
-                        "
-                        class="grid justify-items-end gap-1"
-                    >
-                        <Button
-                            as-child
-                            size="sm"
-                            variant="outline"
-                            class="h-auto min-h-8 max-w-full whitespace-normal"
-                        >
-                            <Link
-                                :href="
-                                    appointmentDetail(
-                                        appointment.id,
-                                        customer && !appointment.has_transfer,
-                                    )
+                    <TooltipProvider>
+                        <div class="flex flex-wrap justify-end gap-1">
+                            <Tooltip
+                                v-if="
+                                    !professional &&
+                                    isPaymentPending(appointment.status) &&
+                                    !appointment.paypal_in_progress &&
+                                    (assistant || !appointment.has_transfer)
                                 "
                             >
-                                {{
-                                    assistant &&
-                                    isPaymentPending(appointment.status)
-                                        ? 'Revisar pago'
-                                        : appointment.has_transfer
-                                          ? appointment.has_receipt
-                                              ? 'Ver comprobante'
-                                              : 'Ver pago'
-                                          : 'Registrar pago'
-                                }}
-                            </Link>
-                        </Button>
-                        <span
-                            v-if="
-                                appointment.held_until &&
-                                isPaymentPending(appointment.status)
-                            "
-                            class="text-xs text-muted-foreground"
-                        >
-                            Vence el
-                            {{ describeMoment(appointment.held_until) }}
-                        </span>
-                    </div>
-                    <span v-else aria-label="Sin acción de pago">—</span>
+                                <TooltipTrigger as-child>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="icon"
+                                        :aria-label="`${appointment.has_transfer ? 'Confirmar pago' : 'Registrar transferencia'} de la cita de ${appointment.name}`"
+                                        @click="openListPayment(appointment)"
+                                    >
+                                        <Receipt aria-hidden="true" />
+                                    </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                    {{
+                                        appointment.has_transfer
+                                            ? 'Confirmar pago'
+                                            : 'Registrar transferencia'
+                                    }}
+                                </TooltipContent>
+                            </Tooltip>
+                        </div>
+                    </TooltipProvider>
                 </template>
                 <template #mobile="{ rows }">
                     <ul>
@@ -939,30 +1013,62 @@ function save(confirmPayment = false) {
                             :key="appointment.id"
                             :href="appointmentDetail(appointment.id)"
                             :title="appointment.name"
-                            :icon="CalendarDays"
+                            :status="
+                                appointmentStatusLabel(
+                                    appointment.status,
+                                    appointment.has_transfer,
+                                )
+                            "
+                            :compact-status="
+                                appointment.has_transfer &&
+                                isPaymentPending(appointment.status)
+                                    ? 'En revisión'
+                                    : undefined
+                            "
+                            :subtitle="
+                                [
+                                    appointment.professional_name,
+                                    appointment.is_initial_interview
+                                        ? 'Primer contacto'
+                                        : null,
+                                ]
+                                    .filter(Boolean)
+                                    .join(' · ')
+                            "
+                            :metadata="
+                                describeShortMoment(appointment.starts_at)
+                            "
+                            :trailing="
+                                !professional &&
+                                appointment.held_until &&
+                                isPaymentPending(appointment.status)
+                                    ? `Vence ${describeShortMoment(appointment.held_until)}`
+                                    : undefined
+                            "
                         >
-                            <p
-                                v-if="appointment.professional_name"
-                                class="text-xs wrap-anywhere text-muted-foreground"
-                            >
-                                {{ appointment.professional_name }}
-                            </p>
-                            <time
-                                :datetime="appointment.starts_at"
-                                class="text-xs text-muted-foreground"
-                            >
-                                {{ describeMoment(appointment.starts_at) }}
-                            </time>
-                            <AppointmentStatusIcon
-                                :status="appointment.status"
-                                :has-transfer="appointment.has_transfer"
-                                show-label
-                                class="text-xs"
-                            />
+                            <template #icon>
+                                <AppointmentStatusIcon
+                                    :status="appointment.status"
+                                    icon-only
+                                />
+                            </template>
                         </MobileTableRow>
                     </ul>
                 </template>
             </DataTable>
+            <AppointmentPaymentSheet
+                v-if="selectedPayment"
+                :key="selectedPayment.id"
+                v-model:open="listPaymentOpen"
+                :appointment-id="selectedPayment.id"
+                :can-confirm="assistant"
+                :verifying="selectedPayment.has_transfer"
+                :receipt="{
+                    has_receipt: selectedPayment.has_receipt,
+                    is_pdf: selectedPayment.receipt_is_pdf,
+                }"
+                from="appointment-list"
+            />
         </section>
     </section>
 </template>
