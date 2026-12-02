@@ -3,7 +3,6 @@
 const cachePrefix = 'amada-vida-assets-';
 const buildAssets = new Set(buildAssetPaths);
 const brandAssets = new Set([
-    '/brand/dm-sans-latin.woff2',
     '/brand/logo.webp',
     '/brand/pwa-192.png',
     '/brand/pwa-512.png',
