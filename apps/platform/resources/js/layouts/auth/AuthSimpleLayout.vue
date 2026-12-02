@@ -15,7 +15,7 @@ defineProps<{
     >
         <Link
             :href="home()"
-            class="mb-6 rounded-lg p-2 focus-visible:ring-2 focus-visible:ring-ring"
+            class="mx-auto mb-6 block rounded-lg p-2 focus-visible:ring-2 focus-visible:ring-ring"
         >
             <img
                 class="mix-blend-multiply"

@@ -9,6 +9,8 @@
         <link rel="icon" href="{{ asset('brand/logo.webp') }}" type="image/webp">
 
         @if (! \Illuminate\Support\Facades\Vite::isRunningHot())
+            <meta name="apple-mobile-web-app-capable" content="yes">
+            <meta name="apple-mobile-web-app-status-bar-style" content="default">
             <link rel="manifest" href="{{ asset('app.webmanifest') }}">
             <link rel="apple-touch-icon" href="{{ asset('brand/pwa-192.png') }}">
             <meta name="service-worker" content="{{ route('pwa.worker', absolute: false) }}">

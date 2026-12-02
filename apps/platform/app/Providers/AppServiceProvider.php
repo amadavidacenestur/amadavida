@@ -11,8 +11,10 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use NotificationChannels\WebPush\Events\NotificationFailed;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -35,6 +37,14 @@ class AppServiceProvider extends ServiceProvider
             if ($event->guard === 'web' && $event->user instanceof User && ! Auth::guard('web')->viaRemember()) {
                 $event->user->forceFill(['last_login_at' => now()])->saveQuietly();
             }
+        });
+
+        Event::listen(function (NotificationFailed $event): void {
+            Log::warning('Web push provider rejected a notification', [
+                'provider_host' => parse_url($event->subscription->endpoint, PHP_URL_HOST),
+                'status' => $event->report->getResponse()?->getStatusCode(),
+                'expired' => $event->report->isSubscriptionExpired(),
+            ]);
         });
 
         Event::listen(function (Logout $event): void {

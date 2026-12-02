@@ -32,7 +32,7 @@ const careSteps = [
             class="border-b bg-accent px-4 py-3 sm:px-8 sm:py-5 lg:flex lg:flex-col lg:justify-center lg:border-r lg:border-b-0 lg:px-12 lg:py-12"
         >
             <div class="mx-auto grid w-full max-w-md gap-3 sm:gap-6">
-                <Link :href="home()" class="w-fit rounded-sm">
+                <Link :href="home()" class="mx-auto w-fit rounded-sm lg:mx-0">
                     <img
                         src="/brand/logo.webp"
                         alt="Amada Vida"
