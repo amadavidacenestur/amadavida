@@ -20,6 +20,7 @@ use NotificationChannels\WebPush\HasPushSubscriptions;
  * @property int $id
  * @property string $name
  * @property string $email
+ * @property Carbon|null $last_login_at
  * @property Carbon|null $email_verified_at
  * @property int|null $assigned_professional_id
  * @property UserRole $role
@@ -33,7 +34,7 @@ use NotificationChannels\WebPush\HasPushSubscriptions;
  * @property Carbon|null $updated_at
  */
 #[Fillable(['name', 'email', 'password'])]
-#[Hidden(['assigned_professional_id', 'availability_schedule', 'password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
+#[Hidden(['assigned_professional_id', 'availability_schedule', 'password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'last_login_at'])]
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
@@ -51,6 +52,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return [
             'availability_schedule' => 'array',
             'email_verified_at' => 'datetime',
+            'last_login_at' => 'datetime',
             'password' => 'hashed',
             'role' => UserRole::class,
             'two_factor_confirmed_at' => 'datetime',

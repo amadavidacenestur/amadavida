@@ -150,3 +150,36 @@ test('the assistant panel only lists actionable requests, active transfers and a
     $this->actingAs($client)->get(route('dashboard'))->assertInertia(fn (AssertableInertia $page) => $page
         ->where('assistantDashboard', null));
 });
+
+test('only the administrator sees aggregate account and recent appointment statistics', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-02 12:00:00 UTC'));
+    $administrator = User::factory()->create(['role' => UserRole::Administrator]);
+    User::factory()->unverified()->create(['role' => UserRole::Assistant]);
+    $professional = User::factory()->create(['role' => UserRole::Professional]);
+    $client = User::factory()->create(['role' => UserRole::Applicant]);
+
+    $appointment = [
+        'professional_id' => $professional->id,
+        'client_id' => $client->id,
+        'created_by' => $client->id,
+        'starts_at' => '2026-12-05 14:00:00',
+        'ends_at' => '2026-12-05 15:00:00',
+    ];
+    Appointment::query()->create($appointment + ['status' => Appointment::CONFIRMED]);
+    $old = Appointment::query()->create($appointment + ['status' => Appointment::REGISTERED]);
+    $old->forceFill(['created_at' => now()->subDays(31)])->save();
+
+    $this->actingAs($administrator)->get(route('dashboard'))->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('administratorDashboard', [
+            'assistants' => 1,
+            'professionals' => 1,
+            'clients' => 1,
+            'pendingInvitations' => 1,
+            'recentIntakes' => 0,
+            'recentAppointments' => 1,
+            'recentConfirmedAppointments' => 1,
+        ]));
+
+    $this->actingAs($professional)->get(route('dashboard'))->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('administratorDashboard', null));
+});

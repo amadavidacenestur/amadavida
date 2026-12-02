@@ -2,6 +2,7 @@
 
 use App\Enums\UserRole;
 use App\Http\Controllers\AccountInvitationController;
+use App\Http\Controllers\AdminUserController;
 use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\AppointmentTransferController;
 use App\Http\Controllers\AvailabilityController;
@@ -46,6 +47,15 @@ Route::middleware(['guest', 'signed'])->group(function () {
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', [AppointmentController::class, 'dashboard'])->name('dashboard');
+
+    Route::middleware(RequireUserRole::class.':'.UserRole::Administrator->value)
+        ->prefix('administracion/usuarios')->name('admin.users.')->group(function () {
+            Route::get('/', [AdminUserController::class, 'index'])->name('index');
+            Route::get('/{user}', [AdminUserController::class, 'show'])->name('show');
+            Route::patch('/{user}/autenticacion', [AdminUserController::class, 'resetAuthentication'])
+                ->middleware('throttle:12,1')->name('resetAuthentication');
+        });
+
     Route::get('settings/notifications', [PlatformNotificationController::class, 'settings'])->name('notifications.settings');
     Route::post('settings/notifications/device', [PlatformNotificationController::class, 'subscribe'])->middleware('throttle:12,1')->name('notifications.subscribe');
     Route::delete('settings/notifications/device', [PlatformNotificationController::class, 'unsubscribe'])->name('notifications.unsubscribe');

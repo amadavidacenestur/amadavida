@@ -6,13 +6,13 @@ import {
     Inbox,
     Contact,
     Users,
-    UserPlus,
 } from '@lucide/vue';
 import { computed } from 'vue';
 import { dashboard } from '@/routes';
+import { index as adminUsers } from '@/routes/admin/users';
 import { appointments, calendar, internalAppointments } from '@/routes/agenda';
 import { index as intakeRequests } from '@/routes/intake';
-import { clients, create as createStaff, professionals } from '@/routes/staff';
+import { clients, professionals } from '@/routes/staff';
 import type { NavItem, User } from '@/types';
 
 export function usePlatformNavigation() {
@@ -65,9 +65,9 @@ export function usePlatformNavigation() {
             ...(role === 'administrator'
                 ? [
                       {
-                          title: 'Crear asistente',
-                          href: createStaff(),
-                          icon: UserPlus,
+                          title: 'Usuarios',
+                          href: adminUsers(),
+                          icon: Users,
                       },
                   ]
                 : []),
