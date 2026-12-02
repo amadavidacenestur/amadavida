@@ -332,7 +332,7 @@ const dayEntries = computed(() => {
             key: String(entry.id),
             start: entry.starts_at,
             end: entry.ends_at,
-            label: `${entry.name} · ${appointmentStatus(entry.status)}`,
+            label: `${entry.name}${entry.is_initial_interview ? ' · Primer contacto' : ''} · ${appointmentStatus(entry.status)}`,
         })),
     ].sort((first, second) => first.start.localeCompare(second.start));
 });

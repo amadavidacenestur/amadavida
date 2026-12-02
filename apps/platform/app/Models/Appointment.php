@@ -5,9 +5,10 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['professional_id', 'client_id', 'created_by', 'starts_at', 'ends_at', 'held_until', 'status', 'reason'])]
+#[Fillable(['professional_id', 'client_id', 'created_by', 'starts_at', 'ends_at', 'held_until', 'status', 'reason', 'intake_request_id', 'interview_price_usd'])]
 class Appointment extends Model
 {
     public const string HELD = 'held';
@@ -18,7 +19,13 @@ class Appointment extends Model
 
     protected function casts(): array
     {
-        return ['reason' => 'encrypted'];
+        return ['reason' => 'encrypted', 'interview_price_usd' => 'decimal:2'];
+    }
+
+    /** @return BelongsTo<IntakeRequest, $this> */
+    public function intakeRequest(): BelongsTo
+    {
+        return $this->belongsTo(IntakeRequest::class);
     }
 
     public function markPaymentConfirmed(?User $assistant, string $reference): void

@@ -1,7 +1,14 @@
 <script setup lang="ts">
-import { Head, setLayoutProps } from '@inertiajs/vue3';
+import { Head, Link, setLayoutProps, useForm } from '@inertiajs/vue3';
+import { ref } from 'vue';
+import AppointmentPaymentSheet from '@/components/AppointmentPaymentSheet.vue';
+import InputError from '@/components/InputError.vue';
+import IntakeStatusBadge from '@/components/IntakeStatusBadge.vue';
 import { Button } from '@/components/ui/button';
-import { index, show } from '@/routes/intake';
+import { internalAppointments, showInternalAppointment } from '@/routes/agenda';
+import { showClient } from '@/routes/staff';
+import type { IntakeInterview } from '@/types/intake';
+import { createClient, index, show } from '@/routes/intake';
 import { describeMoment } from '@/lib/localDate';
 
 const props = defineProps<{
@@ -13,6 +20,7 @@ const props = defineProps<{
         received_at: string | null;
         reason: string;
     };
+    interview: IntakeInterview | null;
 }>();
 
 setLayoutProps({
@@ -25,6 +33,14 @@ setLayoutProps({
 const whatsappUrl = /^\+[1-9]\d+$/.test(props.intake.whatsapp)
     ? `https://wa.me/${props.intake.whatsapp.slice(1)}`
     : null;
+const paymentOpen = ref(false);
+const profileForm = useForm<{ profile?: string }>({});
+
+function saveProfile() {
+    profileForm.post(createClient.url(props.intake.id), {
+        preserveScroll: true,
+    });
+}
 </script>
 
 <template>
@@ -55,6 +71,77 @@ const whatsappUrl = /^\+[1-9]\d+$/.test(props.intake.whatsapp)
                 </dd>
             </div>
         </dl>
+        <section class="grid gap-3 border-t pt-5">
+            <h2 class="text-lg font-semibold">Entrevista inicial</h2>
+            <IntakeStatusBadge :interview="interview" />
+            <div class="grid gap-2 sm:flex">
+                <Button as-child class="min-h-11 w-full sm:w-fit">
+                    <Link
+                        :href="
+                            interview
+                                ? showInternalAppointment(interview.id)
+                                : internalAppointments({
+                                      query: {
+                                          request: 1,
+                                          intake_request_id: intake.id,
+                                      },
+                                  })
+                        "
+                    >
+                        {{
+                            interview ? 'Ver entrevista' : 'Agendar entrevista'
+                        }}
+                    </Link>
+                </Button>
+                <Button
+                    v-if="interview?.status === 'held'"
+                    type="button"
+                    variant="outline"
+                    class="min-h-11 w-full sm:w-fit"
+                    @click="paymentOpen = true"
+                >
+                    {{
+                        interview.receipt ? 'Confirmar pago' : 'Registrar pago'
+                    }}
+                </Button>
+            </div>
+            <AppointmentPaymentSheet
+                v-if="interview?.status === 'held'"
+                v-model:open="paymentOpen"
+                :appointment-id="interview.id"
+                :verifying="Boolean(interview.receipt)"
+                :receipt="interview.receipt"
+                from="intake-details"
+                can-confirm
+            />
+            <div v-if="interview?.status === 'confirmed'" class="grid gap-2">
+                <Button
+                    v-if="interview.client_id"
+                    as-child
+                    variant="outline"
+                    class="min-h-11 w-full sm:w-fit"
+                >
+                    <Link :href="showClient(interview.client_id)"
+                        >Ver perfil del cliente</Link
+                    >
+                </Button>
+                <template v-else>
+                    <p class="text-sm text-muted-foreground">
+                        Se usará el nombre y el correo de la solicitud para
+                        crear la cuenta y enviar la invitación de activación.
+                    </p>
+                    <Button
+                        type="button"
+                        class="min-h-11 w-full sm:w-fit"
+                        :disabled="profileForm.processing"
+                        @click="saveProfile"
+                    >
+                        Crear perfil de cliente
+                    </Button>
+                    <InputError :message="profileForm.errors.profile" />
+                </template>
+            </div>
+        </section>
         <div class="grid gap-2 border-t pt-5 sm:flex">
             <Button
                 v-if="whatsappUrl"

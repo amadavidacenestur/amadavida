@@ -1,13 +1,6 @@
 <script setup lang="ts">
 import { Link, router, usePage } from '@inertiajs/vue3';
-import {
-    Download,
-    Ellipsis,
-    LayoutGrid,
-    LogOut,
-    Plus,
-    Settings,
-} from '@lucide/vue';
+import { Download, Ellipsis, LogOut, Plus, Settings } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -18,7 +11,7 @@ import {
     SheetTitle,
     SheetTrigger,
 } from '@/components/ui/sheet';
-import { dashboard, logout } from '@/routes';
+import { logout } from '@/routes';
 import { edit } from '@/routes/profile';
 import { install } from '@/routes/platform-app';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
@@ -27,15 +20,12 @@ import { toUrl } from '@/lib/utils';
 import type { BreadcrumbItem, NavItem } from '@/types';
 
 defineProps<{ actionLink?: BreadcrumbItem | null }>();
-const { mobileNavItems } = usePlatformNavigation();
+const { mainNavItems } = usePlatformNavigation();
 const page = usePage();
 const open = ref(false);
-const primaryItems = computed(() => mobileNavItems.value.slice(0, 3));
+const primaryItems = computed(() => mainNavItems.value.slice(0, 3));
 const secondaryItems = computed(() => [
-    ...(page.props.auth.user.role === 'assistant'
-        ? [{ title: 'Panel', href: dashboard(), icon: LayoutGrid }]
-        : []),
-    ...mobileNavItems.value.slice(3),
+    ...mainNavItems.value.slice(3),
     { title: 'Perfil y configuración', href: edit(), icon: Settings },
     { title: 'Instalar aplicación', href: install(), icon: Download },
 ]);
@@ -84,7 +74,7 @@ function isActive(item: NavItem) {
                 >
                     <component
                         :is="item.icon"
-                        class="size-5"
+                        class="size-5 opacity-80"
                         aria-hidden="true"
                     />
                     <span>{{ item.title }}</span>
@@ -102,7 +92,10 @@ function isActive(item: NavItem) {
                                     : 'text-muted-foreground hover:bg-accent/55',
                             ]"
                         >
-                            <Ellipsis class="size-5" aria-hidden="true" />
+                            <Ellipsis
+                                class="size-5 opacity-80"
+                                aria-hidden="true"
+                            />
                             Más
                         </button>
                     </SheetTrigger>
@@ -132,7 +125,7 @@ function isActive(item: NavItem) {
                             >
                                 <component
                                     :is="item.icon"
-                                    class="size-5"
+                                    class="size-5 opacity-80"
                                     aria-hidden="true"
                                 />
                                 {{ item.title }}
@@ -147,7 +140,10 @@ function isActive(item: NavItem) {
                                     router.flushAll();
                                 "
                             >
-                                <LogOut class="size-5" aria-hidden="true" />
+                                <LogOut
+                                    class="size-5 opacity-80"
+                                    aria-hidden="true"
+                                />
                                 Cerrar sesión
                             </Link>
                         </nav>

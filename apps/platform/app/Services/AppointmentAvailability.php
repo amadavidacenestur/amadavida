@@ -108,10 +108,10 @@ class AppointmentAvailability
             ->get(['starts_at', 'ends_at']);
     }
 
-    public function overlaps(int $professionalId, int $clientId, CarbonImmutable $start, CarbonImmutable $end): bool
+    public function overlaps(int $professionalId, ?int $clientId, CarbonImmutable $start, CarbonImmutable $end): bool
     {
         return Appointment::query()->blocking()
-            ->where(fn (Builder $query) => $query->where('professional_id', $professionalId)->orWhere('client_id', $clientId))
+            ->where(fn (Builder $query) => $query->where('professional_id', $professionalId)->when($clientId !== null, fn (Builder $accounts) => $accounts->orWhere('client_id', $clientId)))
             ->where('starts_at', '<', $end)
             ->where('ends_at', '>', $start)
             ->exists();

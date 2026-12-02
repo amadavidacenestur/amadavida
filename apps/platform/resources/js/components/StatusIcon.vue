@@ -12,16 +12,46 @@ defineProps<{
     label: string;
     color: string;
     showLabel?: boolean;
+    inline?: boolean;
+    iconOnly?: boolean;
 }>();
 </script>
 
 <template>
+    <span
+        v-if="iconOnly"
+        aria-hidden="true"
+        :class="[
+            'grid size-7 place-items-center rounded-full bg-[color-mix(in_srgb,currentColor_15%,transparent)]',
+            color,
+        ]"
+    >
+        <component :is="icon" class="size-3.5" aria-hidden="true" />
+    </span>
+    <span
+        v-else-if="inline"
+        class="inline-flex items-center gap-1.5 text-left whitespace-normal text-foreground"
+    >
+        <span
+            :class="[
+                'grid size-4 shrink-0 place-items-center rounded-full bg-[color-mix(in_srgb,currentColor_15%,transparent)]',
+                color,
+            ]"
+        >
+            <component :is="icon" class="size-3" aria-hidden="true" />
+        </span>
+        {{ label }}
+    </span>
     <Badge
-        v-if="showLabel"
+        v-else-if="showLabel"
         variant="outline"
         :class="['max-w-full gap-1.5 whitespace-normal', color]"
     >
-        <component :is="icon" class="size-3.5 shrink-0" aria-hidden="true" />
+        <span
+            class="grid size-3.5 shrink-0 place-items-center rounded-full bg-[color-mix(in_srgb,currentColor_15%,transparent)]"
+        >
+            <component :is="icon" class="size-2.5" aria-hidden="true" />
+        </span>
         <span>{{ label }}</span>
     </Badge>
     <Tooltip v-else>
@@ -35,7 +65,11 @@ defineProps<{
                 :aria-label="label"
                 tabindex="0"
             >
-                <component :is="icon" class="size-5" aria-hidden="true" />
+                <span
+                    class="grid size-5 place-items-center rounded-full bg-[color-mix(in_srgb,currentColor_15%,transparent)]"
+                >
+                    <component :is="icon" class="size-3.5" aria-hidden="true" />
+                </span>
             </span>
         </TooltipTrigger>
         <TooltipContent>{{ label }}</TooltipContent>

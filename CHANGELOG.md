@@ -2,6 +2,10 @@
 
 ## Sin publicar
 
+- La primera cita regular fija el profesional del cliente. Solo el profesional asignado puede derivarlo. El panel del cliente muestra sus próximas citas confirmadas y los pagos pendientes.
+
+- La asistente puede agendar entrevistas iniciales desde las solicitudes. La tarifa es configurable y, cuando vale cero, el horario se confirma sin pago. La asistente gestiona el pago desde Solicitudes y puede crear e invitar al cliente cuando la entrevista está agendada.
+
 - Se incorpora el pago de citas por PayPal Sandbox con tarifa configurable de 20 USD por defecto y confirmación automática tras validar la captura.
 - La persona solicitante revisa y confirma el horario antes de iniciar el apartado de 12 horas. En móvil, la confirmación se abre en un panel inferior.
 

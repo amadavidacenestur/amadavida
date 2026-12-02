@@ -69,3 +69,11 @@ En el entorno privado de Laravel, configurar `PAYPAL_MODE=sandbox`, `PAYPAL_CLIE
 Tras desplegar la plataforma de pruebas, registrar `https://amadavida.bvelastegui.dev/pagos/paypal/webhook` en **Sandbox Webhooks** de la misma aplicación y guardar su identificador en `PAYPAL_WEBHOOK_ID`. Para el flujo de agendamiento seleccionar los eventos `PAYMENT.CAPTURE.COMPLETED`, `PAYMENT.CAPTURE.PENDING` y `PAYMENT.CAPTURE.DENIED`. [Eventos de captura de PayPal](https://developer.paypal.com/payment-methods/webhooks/)
 
 Actualizar la caché de configuración de Laravel tras guardar el ID. Una captura recibida después de vencer el apartado queda registrada para revisión y el horario permanece libre.
+
+## Entrevista inicial
+
+La asistente agenda la entrevista desde la solicitud de primer contacto y elige una franja disponible de la agenda del profesional. El registro conserva su vínculo con la solicitud y no crea una cuenta. La tarifa de la entrevista se define con `APPOINTMENT_INITIAL_INTERVIEW_PRICE_USD`. Para el piloto se propone USD 20, pendiente de validación con Amada Vida. Con una tarifa positiva, el horario se aparta por 12 horas para registrar y confirmar el pago por transferencia. Si vence, la solicitud vuelve a permitir agendar. Con tarifa cero, la entrevista queda confirmada al guardar.
+
+## Profesional asignado
+
+La primera cita regular se coordina internamente y fija el profesional del cliente. La entrevista inicial no asigna profesional al perfil. Las reservas que realiza el cliente usan exclusivamente su profesional asignado. Ese profesional puede derivar al cliente desde el detalle de una cita regular. La derivación se aplica a citas nuevas y conserva el profesional de las citas existentes.

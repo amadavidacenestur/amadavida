@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { Head, Link, setLayoutProps } from '@inertiajs/vue3';
-import { UserRound } from '@lucide/vue';
 import { h } from 'vue';
 import { createColumnHelper } from '@tanstack/vue-table';
 import DataTable from '@/components/DataTable.vue';
@@ -43,18 +42,35 @@ const columnWidths = {
     actions: '24%',
 };
 
+function accountDetail(id: number) {
+    return isProfessional ? showProfessional.url(id) : showClient.url(id);
+}
+
 const column = createColumnHelper<DataTableFeatures, Account>();
 const columns = column.columns([
     column.accessor('name', {
         header: 'Nombre',
         sortFn: 'text',
         enableHiding: false,
+        cell: ({ row }) =>
+            h(
+                Link,
+                {
+                    href: accountDetail(row.original.id),
+                    class: 'text-primary hover:text-primary/80',
+                },
+                () => row.original.name,
+            ),
     }),
     column.accessor('email', { header: 'Correo electrónico', sortFn: 'text' }),
     column.accessor((row) => accountStatus(row.active).label, {
         id: 'status',
         header: 'Estado',
-        cell: ({ row }) => h(StatusIcon, accountStatus(row.original.active)),
+        cell: ({ row }) =>
+            h(StatusIcon, {
+                ...accountStatus(row.original.active),
+                inline: true,
+            }),
         filterFn: 'equalsString',
         sortFn: 'text',
     }),
@@ -74,7 +90,7 @@ const filters = [
 </script>
 
 <template>
-    <section class="mx-auto grid w-full max-w-5xl gap-5 p-4 sm:p-6">
+    <section class="grid w-full min-w-0 gap-5 p-4 sm:p-6">
         <Head :title="title" />
         <h1 class="sr-only">{{ title }}</h1>
         <p v-if="status" role="status" class="text-sm text-muted-foreground">
@@ -83,9 +99,10 @@ const filters = [
 
         <DataTable
             :data="accounts.data"
+            :row-href="(row) => accountDetail(row.id)"
             :columns="columns"
             :column-widths="columnWidths"
-            :column-alignments="{ status: 'center', actions: 'right' }"
+            :column-alignments="{ actions: 'right' }"
             :filters="filters"
             search-label="Buscar por nombre o correo"
             :empty-message="
@@ -113,22 +130,18 @@ const filters = [
                     <MobileTableRow
                         v-for="row in rows"
                         :key="row.id"
-                        :href="
-                            isProfessional
-                                ? showProfessional.url(row.id)
-                                : showClient.url(row.id)
-                        "
+                        :href="accountDetail(row.id)"
                         :title="row.name"
-                        :icon="UserRound"
+                        :status="accountStatus(row.active).label"
+                        :compact-status="row.active ? undefined : 'Por activar'"
+                        :subtitle="row.email"
                     >
-                        <p class="text-xs wrap-anywhere text-muted-foreground">
-                            {{ row.email }}
-                        </p>
-                        <StatusIcon
-                            v-bind="accountStatus(row.active)"
-                            show-label
-                            class="text-xs"
-                        />
+                        <template #icon>
+                            <StatusIcon
+                                v-bind="accountStatus(row.active)"
+                                icon-only
+                            />
+                        </template>
                     </MobileTableRow>
                 </ul>
             </template>

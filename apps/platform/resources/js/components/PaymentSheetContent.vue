@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useMediaQuery } from '@vueuse/core';
+import { useMobileViewport } from '@/composables/useMobileViewport';
 import {
     SheetContent,
     SheetDescription,
@@ -8,7 +8,7 @@ import {
 
 defineProps<{ title: string; description: string }>();
 
-const isMobile = useMediaQuery('(width < 48rem)');
+const isMobile = useMobileViewport();
 </script>
 
 <template>

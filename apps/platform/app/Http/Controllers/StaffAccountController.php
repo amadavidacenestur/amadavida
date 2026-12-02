@@ -5,11 +5,10 @@ namespace App\Http\Controllers;
 use App\Concerns\ProfileValidationRules;
 use App\Enums\UserRole;
 use App\Models\User;
-use App\Notifications\AccountInvitation;
+use App\Services\StaffAccounts;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -86,7 +85,7 @@ class StaffAccountController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, StaffAccounts $accounts): RedirectResponse
     {
         $directory = $this->directoryRole($request);
         $details = $request->validate([
@@ -105,14 +104,7 @@ class StaffAccountController extends Controller
 
         $role = UserRole::from($details['role']);
 
-        DB::transaction(function () use ($details, $role): void {
-            $user = new User(['name' => $details['name'], 'email' => $details['email']]);
-            $user->role = $role;
-            $user->password = Str::random(64);
-            $user->save();
-
-            $user->notify(new AccountInvitation);
-        });
+        DB::transaction(fn () => $accounts->create($details['name'], $details['email'], $role));
 
         $destination = match ($directory) {
             UserRole::Applicant => 'staff.clients',
