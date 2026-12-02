@@ -11,6 +11,7 @@ const props = defineProps<{
     exceptionDates?: string[];
     appointmentDates?: string[];
     browseOnly?: boolean;
+    maxDate?: string;
 }>();
 const emit = defineEmits<{ select: [date: string] }>();
 const selected = defineModel<string>({ required: true });
@@ -80,6 +81,7 @@ function changeMonth(offset: number) {
     )
         .toISOString()
         .slice(0, 7);
+    if (props.maxDate && nextMonth > props.maxDate.slice(0, 7)) return;
     month.value = nextMonth;
     if (!props.browseOnly) selected.value = nextMonth + '-01';
 }
@@ -90,6 +92,7 @@ function showToday() {
 }
 
 function selectDate(date: string) {
+    if (props.maxDate && date > props.maxDate) return;
     selected.value = date;
     emit('select', date);
 }
@@ -123,6 +126,7 @@ function selectDate(date: string) {
                     size="icon"
                     variant="ghost"
                     aria-label="Mes siguiente"
+                    :disabled="Boolean(maxDate && month >= maxDate.slice(0, 7))"
                     @click="changeMonth(1)"
                 >
                     <ChevronRight aria-hidden="true" />
@@ -149,6 +153,7 @@ function selectDate(date: string) {
                             ? 'bg-accent ring-1 ring-primary ring-inset'
                             : '',
                     ]"
+                    :disabled="Boolean(maxDate && date > maxDate)"
                     :aria-pressed="selected === date"
                     :aria-current="date === today ? 'date' : undefined"
                     :aria-label="describeDay(date)"

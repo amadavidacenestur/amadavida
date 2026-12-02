@@ -87,6 +87,8 @@ Las rutas muestran la sección correspondiente para verificar el acceso. El cale
 
 **Revisión manual.** Registrar una transferencia desde cada perfil y verificar formato, límite y acceso a comprobantes.
 
+El formulario está disponible en el detalle de la cita. En el VPS, configurar Nginx `client_max_body_size 6m` y PHP-FPM `upload_max_filesize=5M` y `post_max_size=6M` como mínimo para que una carga de 5 MB con sus campos llegue a Laravel. PHP-FPM también debe poder escribir en `shared/storage/app/private`.
+
 ## 5. Verificación manual y confirmación
 
 [Issue #21](https://github.com/amadavidacenestur/amadavida/issues/21)

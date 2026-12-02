@@ -4,8 +4,16 @@ import { computed } from 'vue';
 import StatusIcon from '@/components/StatusIcon.vue';
 import { appointmentStatus, isPaymentPending } from '@/types/appointments';
 
-const props = defineProps<{ status: string; showLabel?: boolean }>();
-const label = computed(() => appointmentStatus(props.status));
+const props = defineProps<{
+    status: string;
+    showLabel?: boolean;
+    hasTransfer?: boolean;
+}>();
+const label = computed(() =>
+    props.hasTransfer && isPaymentPending(props.status)
+        ? 'Comprobante en revisión'
+        : appointmentStatus(props.status),
+);
 const appearance = computed(() => {
     if (isPaymentPending(props.status)) {
         return { icon: Clock3, color: 'text-amber-700' };

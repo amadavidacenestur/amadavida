@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { CalendarDays } from '@lucide/vue';
 import { useMediaQuery } from '@vueuse/core';
-import { computed, ref } from 'vue';
+import { computed, ref, type HTMLAttributes } from 'vue';
 import ScheduleCalendar from '@/components/ScheduleCalendar.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,7 +13,22 @@ import {
 } from '@/components/ui/dialog';
 import { SheetContent } from '@/components/ui/sheet';
 
-defineProps<{ label: string }>();
+const props = withDefaults(
+    defineProps<{
+        label: string;
+        placeholder?: string;
+        title?: string;
+        triggerClass?: HTMLAttributes['class'];
+        disableFuture?: boolean;
+        triggerId?: string;
+        showLabel?: boolean;
+    }>(),
+    {
+        placeholder: 'Todas',
+        title: 'Filtrar por fecha',
+        showLabel: true,
+    },
+);
 const value = defineModel<string>({ required: true });
 const open = ref(false);
 const isMobile = useMediaQuery('(width < 48rem)');
@@ -33,8 +48,9 @@ function changeOpen(nextOpen: boolean) {
         today.value = new Intl.DateTimeFormat('sv-SE', {
             timeZone: 'America/Guayaquil',
         }).format(new Date());
-        selected.value = value.value;
-        month.value = (value.value || today.value).slice(0, 7);
+        selected.value =
+            props.disableFuture && value.value > today.value ? '' : value.value;
+        month.value = (selected.value || today.value).slice(0, 7);
     }
 
     open.value = nextOpen;
@@ -50,16 +66,17 @@ function apply(date: string) {
     <Dialog :open="open" @update:open="changeOpen">
         <DialogTrigger as-child>
             <Button
+                :id="triggerId"
                 type="button"
                 variant="outline"
-                class="min-h-11 w-full justify-start md:min-h-9 md:w-auto"
+                :class="[
+                    'min-h-11 w-full justify-start md:min-h-9 md:w-auto',
+                    triggerClass,
+                ]"
             >
                 <CalendarDays aria-hidden="true" />
-                {{
-                    formattedDate
-                        ? `${label} · ${formattedDate}`
-                        : `${label} · Todas`
-                }}
+                {{ showLabel ? `${label} · ` : ''
+                }}{{ formattedDate || placeholder }}
             </Button>
         </DialogTrigger>
         <component
@@ -71,7 +88,7 @@ function apply(date: string) {
                     : 'max-h-[calc(100dvh-2rem)] overflow-y-auto p-6 sm:max-w-sm'
             "
         >
-            <DialogTitle>Filtrar por fecha</DialogTitle>
+            <DialogTitle>{{ title }}</DialogTitle>
             <DialogDescription
                 >Selecciona un día en el calendario.</DialogDescription
             >
@@ -80,6 +97,7 @@ function apply(date: string) {
                 v-model="selected"
                 v-model:month="month"
                 :today="today"
+                :max-date="disableFuture ? today : undefined"
                 browse-only
                 @select="apply"
             />
