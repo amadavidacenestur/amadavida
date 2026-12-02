@@ -11,6 +11,8 @@ import {
     usePage,
 } from '@inertiajs/vue3';
 import { computed, h, nextTick, ref, watch, watchEffect } from 'vue';
+import ManagementConfirmation from '@/components/ManagementConfirmation.vue';
+import { useManagementConfirmation } from '@/composables/useManagementConfirmation';
 import AppointmentPaymentSheet from '@/components/AppointmentPaymentSheet.vue';
 import AppointmentTransferFields from '@/components/AppointmentTransferFields.vue';
 import AppointmentStatusIcon from '@/components/AppointmentStatusIcon.vue';
@@ -72,6 +74,7 @@ import {
 import {
     appointmentStatus,
     appointmentStatusLabel,
+    professionalAppointmentStatus,
     describeSessionTime,
     isPaymentPending,
     type AppointmentEntry,
@@ -222,7 +225,7 @@ const appointmentColumnWidths: Record<string, string> = assistant
       }
     : customer
       ? { name: '28%', starts_at: '35%', status: '13%', actions: '24%' }
-      : { name: '38%', starts_at: '43%', status: '19%' };
+      : { name: '33%', starts_at: '32%', type: '20%', status: '15%' };
 
 const column = createColumnHelper<DataTableFeatures, AppointmentEntry>();
 const appointmentColumns = column.columns([
@@ -240,7 +243,7 @@ const appointmentColumns = column.columns([
                     },
                     () => row.original.name,
                 ),
-                row.original.is_initial_interview
+                !professional && row.original.is_initial_interview
                     ? h(
                           Badge,
                           { variant: 'secondary' },
@@ -291,18 +294,41 @@ const appointmentColumns = column.columns([
                     : null,
             ]),
     }),
-    column.accessor((row) => appointmentStatus(row.status), {
-        id: 'status',
-        header: 'Estado',
-        cell: ({ row }) =>
-            h(AppointmentStatusIcon, {
-                status: row.original.status,
-                hasTransfer: row.original.has_transfer,
-                inline: true,
-            }),
-        filterFn: 'equalsString',
-        sortFn: 'text',
-    }),
+    ...(professional
+        ? [
+              column.accessor(
+                  (row) =>
+                      row.is_initial_interview
+                          ? 'Entrevista inicial'
+                          : 'Sesión regular',
+                  {
+                      id: 'type',
+                      header: 'Tipo de cita',
+                      filterFn: 'equalsString',
+                      sortFn: 'text',
+                  },
+              ),
+          ]
+        : []),
+    column.accessor(
+        (row) =>
+            professional
+                ? professionalAppointmentStatus(row.status)
+                : appointmentStatus(row.status),
+        {
+            id: 'status',
+            header: 'Estado',
+            cell: ({ row }) =>
+                h(AppointmentStatusIcon, {
+                    status: row.original.status,
+                    hasTransfer: row.original.has_transfer,
+                    inline: true,
+                    operational: professional,
+                }),
+            filterFn: 'equalsString',
+            sortFn: 'text',
+        },
+    ),
     ...(!professional
         ? [
               column.display({
@@ -328,14 +354,25 @@ const appointmentFilters = computed(() => [
           ]
         : []),
     { id: 'starts_at', label: 'Fecha' },
-    {
-        id: 'status',
-        label: 'Estado',
-        mobileChips: true,
-        options: ['Pendiente de pago', 'Confirmada', 'Apartado vencido'].map(
-            (label) => ({ value: label, label }),
-        ),
-    },
+    professional
+        ? {
+              id: 'type',
+              label: 'Tipo de cita',
+              mobileChips: true,
+              options: ['Sesión regular', 'Entrevista inicial'].map(
+                  (label) => ({ value: label, label }),
+              ),
+          }
+        : {
+              id: 'status',
+              label: 'Estado',
+              mobileChips: true,
+              options: [
+                  'Pendiente de pago',
+                  'Confirmada',
+                  'Apartado vencido',
+              ].map((label) => ({ value: label, label })),
+          },
 ]);
 
 if (customer) {
@@ -430,6 +467,37 @@ const canReviewSession = computed(
         props.date === filters.date &&
         props.professionalId !== null,
 );
+
+const {
+    action,
+    validating,
+    error: confirmationError,
+    review,
+    confirm,
+    cancel,
+} = useManagementConfirmation();
+
+function reviewInternalAppointment() {
+    if (!professional) {
+        save();
+        return;
+    }
+
+    void review(
+        {
+            title: 'Confirmar registro de cita',
+            description:
+                'La cita se registrará en el horario seleccionado y quedará pendiente de pago.',
+            apply: () => save(),
+        },
+        {
+            url: storeInternalAppointment.url(),
+            method: 'post',
+            data: () => form.data(),
+            setErrors: (errors) => form.clearErrors().setError(errors),
+        },
+    );
+}
 
 function save(confirmPayment = false) {
     const selectedStart = form.starts_at;
@@ -755,7 +823,7 @@ function save(confirmPayment = false) {
             novalidate
             v-if="!customer && requesting"
             class="grid gap-4"
-            @submit.prevent="save()"
+            @submit.prevent="reviewInternalAppointment"
         >
             <div v-if="intake" class="grid gap-2">
                 <p class="font-semibold">{{ intake.name }}</p>
@@ -890,7 +958,7 @@ function save(confirmPayment = false) {
                 <Button
                     type="submit"
                     class="min-h-11"
-                    :disabled="form.processing"
+                    :disabled="form.processing || validating"
                 >
                     {{
                         intake
@@ -955,14 +1023,17 @@ function save(confirmPayment = false) {
                 >
             </div>
         </form>
+        <InputError :message="confirmationError" />
+        <ManagementConfirmation
+            :action="action"
+            @confirm="confirm"
+            @cancel="cancel"
+        />
 
         <section
             v-if="!requesting && (customer || assistant || professionalId)"
             class="grid gap-3"
         >
-            <h2 v-if="professional" class="font-semibold">
-                Citas de la fecha consultada
-            </h2>
             <DataTable
                 :data="props.appointments"
                 :row-href="(row) => appointmentDetail(row.id)"
@@ -1014,12 +1085,17 @@ function save(confirmPayment = false) {
                             :href="appointmentDetail(appointment.id)"
                             :title="appointment.name"
                             :status="
-                                appointmentStatusLabel(
-                                    appointment.status,
-                                    appointment.has_transfer,
-                                )
+                                professional
+                                    ? professionalAppointmentStatus(
+                                          appointment.status,
+                                      )
+                                    : appointmentStatusLabel(
+                                          appointment.status,
+                                          appointment.has_transfer,
+                                      )
                             "
                             :compact-status="
+                                !professional &&
                                 appointment.has_transfer &&
                                 isPaymentPending(appointment.status)
                                     ? 'En revisión'

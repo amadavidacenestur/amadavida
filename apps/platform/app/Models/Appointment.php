@@ -2,13 +2,20 @@
 
 namespace App\Models;
 
+use App\Enums\InterviewOutcome;
+use App\Observers\AppointmentObserver;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
+/** @property InterviewOutcome|null $interview_outcome */
 #[Fillable(['professional_id', 'client_id', 'created_by', 'starts_at', 'ends_at', 'held_until', 'status', 'reason', 'intake_request_id', 'interview_price_usd'])]
+#[Hidden(['interview_note'])]
+#[ObservedBy([AppointmentObserver::class])]
 class Appointment extends Model
 {
     public const string HELD = 'held';
@@ -19,7 +26,12 @@ class Appointment extends Model
 
     protected function casts(): array
     {
-        return ['reason' => 'encrypted', 'interview_price_usd' => 'decimal:2'];
+        return [
+            'reason' => 'encrypted',
+            'interview_price_usd' => 'decimal:2',
+            'interview_outcome' => InterviewOutcome::class,
+            'interview_note' => 'encrypted',
+        ];
     }
 
     /** @return BelongsTo<IntakeRequest, $this> */

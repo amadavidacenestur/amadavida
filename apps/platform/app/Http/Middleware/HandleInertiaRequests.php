@@ -46,7 +46,7 @@ class HandleInertiaRequests extends Middleware
             'unreadNotificationCount' => function () use ($request): int {
                 $user = $request->user();
 
-                return $user instanceof User && $user->role === UserRole::Assistant && $user->hasVerifiedEmail()
+                return $user instanceof User && in_array($user->role, [UserRole::Assistant, UserRole::Professional], true) && $user->hasVerifiedEmail()
                     ? $user->unreadNotifications()->count()
                     : 0;
             },

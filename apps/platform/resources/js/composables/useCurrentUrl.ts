@@ -15,6 +15,10 @@ export type UseCurrentUrlReturn = {
         urlToCheck: NonNullable<InertiaLinkProps['href']>,
         currentUrl?: string,
     ) => boolean;
+    isCurrentNavItem: (
+        href: NonNullable<InertiaLinkProps['href']>,
+        links: NonNullable<InertiaLinkProps['href']>[],
+    ) => boolean;
     whenCurrentUrl: <T, F = null>(
         urlToCheck: NonNullable<InertiaLinkProps['href']>,
         ifTrue: T,
@@ -65,6 +69,26 @@ export function useCurrentUrl(): UseCurrentUrlReturn {
         return isCurrentUrl(urlToCheck, currentUrl, true);
     }
 
+    function isCurrentNavItem(
+        href: NonNullable<InertiaLinkProps['href']>,
+        links: NonNullable<InertiaLinkProps['href']>[],
+    ) {
+        const pathOf = (link: NonNullable<InertiaLinkProps['href']>) =>
+            new URL(toUrl(link), 'http://localhost').pathname;
+        const current = currentUrlReactive.value;
+        const path = pathOf(href);
+        const matches = (candidate: string) =>
+            current === candidate || current.startsWith(candidate + '/');
+
+        return (
+            matches(path) &&
+            !links.some((link) => {
+                const candidate = pathOf(link);
+                return candidate.length > path.length && matches(candidate);
+            })
+        );
+    }
+
     function whenCurrentUrl(
         urlToCheck: NonNullable<InertiaLinkProps['href']>,
         ifTrue: any,
@@ -78,5 +102,6 @@ export function useCurrentUrl(): UseCurrentUrlReturn {
         isCurrentUrl,
         isCurrentOrParentUrl,
         whenCurrentUrl,
+        isCurrentNavItem,
     };
 }

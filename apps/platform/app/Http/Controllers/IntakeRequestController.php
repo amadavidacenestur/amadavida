@@ -2,12 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\InterviewOutcome;
 use App\Enums\UserRole;
 use App\Models\Appointment;
 use App\Models\IntakeRequest;
 use App\Models\User;
 use App\Notifications\FirstContactReceived;
-use App\Notifications\PlatformPush;
+use App\Services\PlatformNotices;
 use App\Services\StaffAccounts;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Client\ConnectionException;
@@ -80,14 +81,7 @@ class IntakeRequestController extends Controller
                 'data_use_notice_version' => self::DATA_USE_NOTICE_VERSION,
             ]);
 
-            User::query()->where('role', UserRole::Assistant->value)->whereNotNull('email_verified_at')
-                ->eachById(function (User $assistant) use ($intake): void {
-                    $assistant->notify(new FirstContactReceived($intake->id));
-
-                    if (PlatformPush::configured() && $assistant->pushSubscriptions()->exists()) {
-                        $assistant->notify((new PlatformPush)->afterCommit());
-                    }
-                });
+            PlatformNotices::assistants(new FirstContactReceived($intake->id));
         });
 
         return to_route('intake.create')->with('intake_received', true);
@@ -125,8 +119,10 @@ class IntakeRequestController extends Controller
 
     public function index(Request $request): HttpResponse
     {
-        $requests = IntakeRequest::query()->with('activeInterview.transfer')->orderByDesc('id')
-            ->get(['id', 'name', 'email', 'whatsapp', 'created_at'])
+        $requests = IntakeRequest::query()->with('activeInterview.transfer')
+            ->whereDoesntHave('interviews', fn ($query) => $query->whereNotNull('client_id'))
+            ->orderByDesc('id')
+            ->get(['id', 'name', 'email', 'whatsapp', 'created_at', 'discarded_at'])
             ->map(fn (IntakeRequest $intake): array => [
                 ...$this->present($intake),
                 'interview' => $this->presentInterview($intake->activeInterview),
@@ -145,19 +141,51 @@ class IntakeRequestController extends Controller
         Inertia::encryptHistory();
 
         $response = Inertia::render('IntakeRequestDetails', [
-            'intake' => [...$this->present($intakeRequest), 'reason' => $intakeRequest->reason],
+            'intake' => [...$this->present($intakeRequest), 'reason' => $intakeRequest->reason, 'discard_reason' => $intakeRequest->discard_reason],
             'interview' => $this->presentInterview($interview),
+            'last_no_show' => $interview === null && Appointment::query()->where('intake_request_id', $intakeRequest->id)
+                ->where('interview_outcome', InterviewOutcome::NoShow->value)->exists(),
+            'referral_name' => $interview?->interview_referral_id === null ? null
+                : User::query()->whereKey($interview->interview_referral_id)->value('name'),
         ])->toResponse($request);
         $response->headers->set('Cache-Control', 'private, no-store');
 
         return $response;
     }
 
-    public function createClient(IntakeRequest $intakeRequest, StaffAccounts $accounts): RedirectResponse
+    public function discard(Request $request, IntakeRequest $intakeRequest): RedirectResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'max:1000']], [
+            'reason.required' => 'Escribe el motivo del descarte.',
+            'reason.max' => 'El motivo admite hasta 1000 caracteres.',
+        ]);
+
+        DB::transaction(function () use ($intakeRequest, $data): void {
+            $intake = IntakeRequest::query()->whereKey($intakeRequest->id)->lockForUpdate()->firstOrFail();
+
+            if ($intake->interviews()->whereNotNull('client_id')->exists()) {
+                throw ValidationException::withMessages(['discard' => 'Esta solicitud ya tiene un perfil en Clientes.']);
+            }
+
+            if ($intake->discarded_at === null) {
+                $intake->forceFill(['discarded_at' => now(), 'discard_reason' => $data['reason']])->save();
+            }
+        }, 3);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Solicitud descartada.']);
+
+        return to_route('intake.show', $intakeRequest);
+    }
+
+    public function createClient(Request $request, IntakeRequest $intakeRequest, StaffAccounts $accounts): RedirectResponse
     {
         try {
             $created = DB::transaction(function () use ($intakeRequest, $accounts): bool {
                 $intake = IntakeRequest::query()->whereKey($intakeRequest->id)->lockForUpdate()->firstOrFail();
+                if ($intake->discarded_at !== null) {
+                    throw ValidationException::withMessages(['profile' => 'La solicitud fue descartada.']);
+                }
+
                 $interview = $intake->activeInterview()->where('status', Appointment::CONFIRMED)->lockForUpdate()->first();
 
                 if ($interview === null) {
@@ -168,7 +196,20 @@ class IntakeRequestController extends Controller
                     return false;
                 }
 
+                if (! in_array($interview->interview_outcome, [InterviewOutcome::ContinueCare, InterviewOutcome::Refer], true)) {
+                    throw ValidationException::withMessages(['profile' => 'Registra una conclusión de continuidad o derivación antes de crear el perfil.']);
+                }
+
+                $destination = $interview->interview_outcome === InterviewOutcome::Refer
+                    ? User::query()->where('role', UserRole::Professional->value)->find($interview->interview_referral_id) : null;
+                if ($interview->interview_outcome === InterviewOutcome::Refer && $destination === null) {
+                    throw ValidationException::withMessages(['profile' => 'El profesional de la derivación ya no está disponible.']);
+                }
+
                 $client = $accounts->create($intake->name, $intake->email, UserRole::Applicant);
+                if ($destination !== null) {
+                    $client->forceFill(['assigned_professional_id' => $destination->id])->save();
+                }
                 $interview->update(['client_id' => $client->id]);
 
                 return true;
@@ -181,10 +222,12 @@ class IntakeRequestController extends Controller
             ? 'Perfil creado. Se envió una invitación para activar la cuenta.'
             : 'La entrevista ya tiene un perfil de cliente vinculado.']);
 
-        return to_route('intake.show', $intakeRequest);
+        return $request->query('from') === 'intake-list'
+            ? to_route('intake.index')
+            : to_route('intake.show', $intakeRequest);
     }
 
-    /** @return array{id: int, status: string, client_id: int|null, receipt: array{has_receipt: bool, is_pdf: bool}|null}|null */
+    /** @return array{id: int, status: string, client_id: int|null, outcome: string|null, receipt: array{has_receipt: bool, is_pdf: bool}|null}|null */
     private function presentInterview(?Appointment $interview): ?array
     {
         if ($interview === null) {
@@ -197,6 +240,7 @@ class IntakeRequestController extends Controller
             'id' => $interview->id,
             'status' => $interview->status,
             'client_id' => $interview->client_id,
+            'outcome' => $interview->interview_outcome?->value,
             'receipt' => $transfer === null ? null : [
                 'has_receipt' => filled($transfer->receipt_path),
                 'is_pdf' => str_ends_with($transfer->receipt_path ?? '', '.pdf'),
@@ -204,7 +248,7 @@ class IntakeRequestController extends Controller
         ];
     }
 
-    /** @return array{id: int, name: string, email: string, whatsapp: string, received_at: string|null} */
+    /** @return array{id: int, name: string, email: string, whatsapp: string, received_at: string|null, discarded: bool} */
     private function present(IntakeRequest $intake): array
     {
         return [
@@ -212,6 +256,7 @@ class IntakeRequestController extends Controller
             'name' => $intake->name,
             'email' => $intake->email,
             'whatsapp' => $intake->whatsapp,
+            'discarded' => $intake->discarded_at !== null,
             'received_at' => $intake->created_at?->setTimezone('America/Guayaquil')->format('Y-m-d\TH:i'),
         ];
     }

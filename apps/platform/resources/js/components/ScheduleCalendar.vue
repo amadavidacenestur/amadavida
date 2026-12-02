@@ -10,6 +10,7 @@ const props = defineProps<{
     showCapacity?: boolean;
     exceptionDates?: string[];
     appointmentDates?: string[];
+    blockDates?: string[];
     browseOnly?: boolean;
     maxDate?: string;
 }>();
@@ -28,6 +29,7 @@ function loadLevel(count: number) {
 }
 
 const appointments = computed(() => new Set(props.appointmentDates));
+const blocks = computed(() => new Set(props.blockDates));
 const exceptions = computed(() => new Set(props.exceptionDates));
 
 function describeDay(date: string) {
@@ -43,6 +45,7 @@ function describeDay(date: string) {
                   : 'Sin horarios indicados'
             : null,
         appointments.value.has(date) ? 'Con citas' : null,
+        blocks.value.has(date) ? 'Con bloqueo personal' : null,
         exceptions.value.has(date) ? 'Excepción de disponibilidad' : null,
     ]
         .filter(Boolean)
@@ -183,6 +186,10 @@ function selectDate(date: string) {
                             class="size-1.5 rounded-full bg-rose-600"
                         />
                         <span
+                            v-if="blocks.has(date)"
+                            class="h-1.5 w-2 rounded-sm bg-violet-600"
+                        />
+                        <span
                             v-if="exceptions.has(date)"
                             class="size-1.5 rotate-45 border border-primary"
                         />
@@ -192,7 +199,7 @@ function selectDate(date: string) {
         </div>
         <ul
             class="flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground"
-            v-if="markers || exceptionDates"
+            v-if="markers || exceptionDates || blockDates"
             aria-label="Indicadores del calendario"
         >
             <li
@@ -208,6 +215,13 @@ function selectDate(date: string) {
                     />
                 </span>
                 {{ level.label }}
+            </li>
+            <li v-if="blocks.size" class="flex items-center gap-1.5">
+                <span
+                    class="h-1.5 w-2 rounded-sm bg-violet-600"
+                    aria-hidden="true"
+                />
+                Bloqueo personal
             </li>
             <li
                 v-if="markers && !showCapacity"

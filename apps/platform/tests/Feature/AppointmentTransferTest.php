@@ -3,6 +3,7 @@
 use App\Enums\UserRole;
 use App\Models\Appointment;
 use App\Models\User;
+use App\Notifications\AppointmentActivity;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -72,7 +73,11 @@ test('the client can register a 5 MB receipt without confirming the appointment'
     $this->post($store, transferDetails(transferReceipt()))->assertNotFound();
     $this->actingAs($professional)->get($download)->assertForbidden();
     $this->getJson($paymentDetails)->assertForbidden();
-    $this->actingAs($assistant)->get($download)->assertOk();
+    $notice = $assistant->unreadNotifications()->where('type', AppointmentActivity::TRANSFER_RECEIVED)->sole();
+    expect($notice->data)->toBe(['record_id' => $appointment->id]);
+    $this->actingAs($assistant)->patch(route('notifications.open', $notice->id))
+        ->assertRedirect(route('agenda.showInternalAppointment', ['appointment' => $appointment, 'from' => 'payments']));
+    $this->get($download)->assertOk();
     $this->getJson($paymentDetails)->assertExactJson([
         'bank' => 'Banco ficticio',
         'paid_on' => '2026-12-01',

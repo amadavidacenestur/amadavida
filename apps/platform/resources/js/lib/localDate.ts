@@ -29,3 +29,27 @@ const quitoDate = new Intl.DateTimeFormat('sv-SE', {
 export function todayInQuito() {
     return quitoDate.format(new Date());
 }
+
+const compactCalendarLabel = new Intl.DateTimeFormat('es-EC', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+});
+
+export function describeCompactDate(date: string) {
+    const parts = compactCalendarLabel.formatToParts(
+        new Date(date + 'T00:00:00Z'),
+    );
+    const part = (type: Intl.DateTimeFormatPartTypes) =>
+        parts.find((item) => item.type === type)?.value.replace(/\.$/, '') ??
+        '';
+    const weekday = part('weekday');
+    return `${weekday.charAt(0).toLocaleUpperCase('es-EC')}${weekday.slice(1)}, ${part('day')} de ${part('month')}, ${part('year')}`;
+}
+
+export function describeCompactMoment(timestamp: string) {
+    const [date, time] = timestamp.split('T');
+    return `${describeCompactDate(date)} a las ${time}`;
+}

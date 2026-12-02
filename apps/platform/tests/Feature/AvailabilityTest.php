@@ -17,6 +17,10 @@ test('a professional saves a weekly schedule with split days and a custom durati
         ->where('schedule.duration_minutes', 60)
         ->where('schedule.days', array_fill(0, 7, [])));
 
+    $this->putJson(route('agenda.updateAvailability', ['validate_only' => 1]), ['duration_minutes' => 55, 'days' => $days])
+        ->assertNoContent();
+    expect($professional->refresh()->availability_schedule)->toBeNull();
+
     $this->put(route('agenda.updateAvailability'), ['duration_minutes' => 55, 'days' => $days])
         ->assertRedirect(route('agenda.availability'));
 

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { CalendarDays, CalendarPlus, Receipt } from '@lucide/vue';
+import { CalendarDays, CalendarPlus, Receipt, UserPlus } from '@lucide/vue';
 import { Head, Link } from '@inertiajs/vue3';
 import { createColumnHelper } from '@tanstack/vue-table';
 import { h, ref } from 'vue';
 import AppointmentPaymentSheet from '@/components/AppointmentPaymentSheet.vue';
 import IntakeStatusBadge from '@/components/IntakeStatusBadge.vue';
+import CreateIntakeClientConfirmation from '@/components/CreateIntakeClientConfirmation.vue';
 import DataTable from '@/components/DataTable.vue';
 import MobileTableRow from '@/components/MobileTableRow.vue';
 import type { DataTableFeatures } from '@/components/dataTableFeatures';
@@ -16,7 +17,13 @@ import {
     TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { internalAppointments, showInternalAppointment } from '@/routes/agenda';
-import { intakeStatus, type IntakeInterview } from '@/types/intake';
+import {
+    canCreateIntakeClient,
+    intakeStatus,
+    intakeStatuses,
+    type IntakeInterview,
+} from '@/types/intake';
+import { describeCompactDate } from '@/lib/localDate';
 import { index, show } from '@/routes/intake';
 
 type Intake = {
@@ -25,6 +32,7 @@ type Intake = {
     email: string;
     whatsapp: string;
     received_at: string | null;
+    discarded: boolean;
     interview: IntakeInterview | null;
 };
 
@@ -34,20 +42,12 @@ defineOptions({
 defineProps<{ requests: { data: Intake[] } }>();
 
 const column = createColumnHelper<DataTableFeatures, Intake>();
-const dateFormat = new Intl.DateTimeFormat('es-EC', {
-    dateStyle: 'long',
-    timeZone: 'UTC',
-});
-function receivedDate(timestamp: string) {
-    return dateFormat.format(new Date(timestamp.slice(0, 10) + 'T00:00:00Z'));
-}
 const columnWidths = {
-    name: '18%',
-    email: '24%',
-    whatsapp: '15%',
-    received_at: '16%',
-    status: '16%',
-    actions: '11%',
+    name: '22%',
+    contact: '28%',
+    received_at: '18%',
+    status: '15%',
+    actions: '17%',
 };
 
 const columns = column.columns([
@@ -65,30 +65,30 @@ const columns = column.columns([
                 () => row.original.name,
             ),
     }),
-    column.accessor('email', {
-        header: 'Correo',
+    column.accessor((row) => `${row.email} ${row.whatsapp}`, {
+        id: 'contact',
+        header: 'Contacto',
         sortFn: 'text',
-        cell: ({ row }) =>
-            h(
-                'a',
-                { href: `mailto:${row.original.email}`, class: 'text-primary' },
-                row.original.email,
-            ),
-    }),
-    column.accessor('whatsapp', {
-        header: 'WhatsApp',
-        sortFn: 'text',
-        cell: ({ row }) =>
-            row.original.whatsapp.startsWith('+')
-                ? h(
-                      'a',
-                      {
-                          href: `https://wa.me/${row.original.whatsapp.slice(1)}`,
-                          class: 'text-primary',
-                      },
-                      row.original.whatsapp,
-                  )
-                : row.original.whatsapp,
+        cell: ({ row }) => {
+            const { email, whatsapp } = row.original;
+            return h('div', { class: 'grid gap-0.5' }, [
+                h(
+                    'a',
+                    { href: `mailto:${email}`, class: 'text-primary' },
+                    email,
+                ),
+                /^\+[1-9]\d+$/.test(whatsapp)
+                    ? h(
+                          'a',
+                          {
+                              href: `https://wa.me/${whatsapp.slice(1)}`,
+                              class: 'text-primary',
+                          },
+                          whatsapp,
+                      )
+                    : h('span', whatsapp),
+            ]);
+        },
     }),
     column.accessor('received_at', {
         header: 'Recibida',
@@ -97,22 +97,15 @@ const columns = column.columns([
         cell: ({ row }) => {
             const received = row.original.received_at;
             return received
-                ? h('div', { class: 'grid gap-0.5' }, [
-                      h(
-                          'time',
-                          { datetime: received.slice(0, 10) },
-                          receivedDate(received),
-                      ),
-                      h(
-                          'span',
-                          { class: 'text-muted-foreground tabular-nums' },
-                          received.slice(11),
-                      ),
-                  ])
+                ? h(
+                      'time',
+                      { datetime: received },
+                      describeCompactDate(received.slice(0, 10)),
+                  )
                 : '—';
         },
     }),
-    column.accessor((row) => intakeStatus(row.interview), {
+    column.accessor((row) => intakeStatus(row.interview, row.discarded), {
         id: 'status',
         header: 'Estado',
         filterFn: 'equalsString',
@@ -120,6 +113,7 @@ const columns = column.columns([
         cell: ({ row }) =>
             h(IntakeStatusBadge, {
                 interview: row.original.interview,
+                discarded: row.original.discarded,
                 inline: true,
             }),
     }),
@@ -131,9 +125,7 @@ const filters = [
         id: 'status',
         label: 'Estado',
         mobileChips: true,
-        options: ['Sin gestionar', 'Pendiente de pago', 'Agendado'].map(
-            (label) => ({ value: label, label }),
-        ),
+        options: intakeStatuses.map((label) => ({ value: label, label })),
     },
 ];
 const selectedInterview = ref<IntakeInterview | null>(null);
@@ -142,6 +134,13 @@ const paymentOpen = ref(false);
 function openPayment(interview: IntakeInterview) {
     selectedInterview.value = interview;
     paymentOpen.value = true;
+}
+const selectedProfile = ref<Intake | null>(null);
+const profileOpen = ref(false);
+
+function openProfileConfirmation(intake: Intake) {
+    selectedProfile.value = intake;
+    profileOpen.value = true;
 }
 </script>
 
@@ -162,7 +161,7 @@ function openPayment(interview: IntakeInterview) {
             <template #actions="{ row }">
                 <TooltipProvider>
                     <div class="flex flex-wrap justify-end gap-1">
-                        <Tooltip>
+                        <Tooltip v-if="row.interview || !row.discarded">
                             <TooltipTrigger as-child>
                                 <Button as-child variant="outline" size="icon">
                                     <Link
@@ -170,6 +169,11 @@ function openPayment(interview: IntakeInterview) {
                                             row.interview
                                                 ? showInternalAppointment.url(
                                                       row.interview.id,
+                                                      {
+                                                          query: {
+                                                              from: 'intake-list',
+                                                          },
+                                                      },
                                                   )
                                                 : internalAppointments.url({
                                                       query: {
@@ -200,7 +204,12 @@ function openPayment(interview: IntakeInterview) {
                                 }}
                             </TooltipContent>
                         </Tooltip>
-                        <Tooltip v-if="row.interview?.status === 'held'">
+                        <Tooltip
+                            v-if="
+                                !row.discarded &&
+                                row.interview?.status === 'held'
+                            "
+                        >
                             <TooltipTrigger as-child>
                                 <Button
                                     type="button"
@@ -220,6 +229,27 @@ function openPayment(interview: IntakeInterview) {
                                 }}
                             </TooltipContent>
                         </Tooltip>
+                        <Tooltip
+                            v-if="
+                                canCreateIntakeClient(
+                                    row.interview,
+                                    row.discarded,
+                                )
+                            "
+                        >
+                            <TooltipTrigger as-child>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="icon"
+                                    :aria-label="`Crear cuenta para ${row.name}`"
+                                    @click="openProfileConfirmation(row)"
+                                >
+                                    <UserPlus aria-hidden="true" />
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Crear cuenta</TooltipContent>
+                        </Tooltip>
                     </div>
                 </TooltipProvider>
             </template>
@@ -230,17 +260,20 @@ function openPayment(interview: IntakeInterview) {
                         :key="row.id"
                         :href="show.url(row.id)"
                         :title="row.name"
-                        :status="intakeStatus(row.interview)"
-                        :subtitle="row.email"
+                        :status="intakeStatus(row.interview, row.discarded)"
+                        :subtitle="`${row.email} · ${row.whatsapp}`"
                         :metadata="
                             row.received_at
-                                ? receivedDate(row.received_at)
+                                ? describeCompactDate(
+                                      row.received_at.slice(0, 10),
+                                  )
                                 : undefined
                         "
                     >
                         <template #icon>
                             <IntakeStatusBadge
                                 :interview="row.interview"
+                                :discarded="row.discarded"
                                 icon-only
                             />
                         </template>
@@ -248,6 +281,13 @@ function openPayment(interview: IntakeInterview) {
                 </ul>
             </template>
         </DataTable>
+        <CreateIntakeClientConfirmation
+            v-if="selectedProfile"
+            :key="selectedProfile.id"
+            v-model:open="profileOpen"
+            :intake="selectedProfile"
+            from-list
+        />
         <AppointmentPaymentSheet
             v-if="selectedInterview"
             :key="selectedInterview.id"

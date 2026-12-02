@@ -8,6 +8,7 @@ import {
     showClient,
     showProfessional,
 } from '@/routes/staff';
+import { internalAppointments } from '@/routes/agenda';
 import { accountStatus, appointmentLink } from '@/lib/accountDirectory';
 
 const props = defineProps<{
@@ -53,12 +54,32 @@ setLayoutProps({
                 </dd>
             </div>
         </dl>
-        <div class="border-t pt-5">
-            <Button as-child class="min-h-11 w-full sm:w-auto">
-                <Link :href="appointmentLink(account.id, isProfessional)"
-                    >Registrar cita</Link
+        <div class="grid gap-3 border-t pt-5">
+            <h2 v-if="isProfessional" class="text-lg font-semibold">
+                Gestión del profesional
+            </h2>
+            <div class="grid gap-2 sm:flex">
+                <Button as-child class="min-h-11 w-full sm:w-auto">
+                    <Link :href="appointmentLink(account.id, isProfessional)"
+                        >Registrar cita</Link
+                    >
+                </Button>
+                <Button
+                    v-if="isProfessional"
+                    as-child
+                    variant="outline"
+                    class="min-h-11 w-full sm:w-auto"
                 >
-            </Button>
+                    <Link
+                        :href="
+                            internalAppointments({
+                                query: { professional_id: account.id },
+                            })
+                        "
+                        >Ver citas</Link
+                    >
+                </Button>
+            </div>
         </div>
     </section>
 </template>

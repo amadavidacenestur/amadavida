@@ -5,6 +5,7 @@ use App\Http\Controllers\AccountInvitationController;
 use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\AppointmentTransferController;
 use App\Http\Controllers\AvailabilityController;
+use App\Http\Controllers\CalendarBlockController;
 use App\Http\Controllers\IntakeRequestController;
 use App\Http\Controllers\PayPalAppointmentController;
 use App\Http\Controllers\PlatformNotificationController;
@@ -45,6 +46,9 @@ Route::middleware(['guest', 'signed'])->group(function () {
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', [AppointmentController::class, 'dashboard'])->name('dashboard');
+    Route::get('settings/notifications', [PlatformNotificationController::class, 'settings'])->name('notifications.settings');
+    Route::post('settings/notifications/device', [PlatformNotificationController::class, 'subscribe'])->middleware('throttle:12,1')->name('notifications.subscribe');
+    Route::delete('settings/notifications/device', [PlatformNotificationController::class, 'unsubscribe'])->name('notifications.unsubscribe');
 
     Route::middleware(RequireUserRole::class.':'.UserRole::Applicant->value)->group(function () {
         Route::get('citas', [AppointmentController::class, 'index'])->name('agenda.appointments');
@@ -70,7 +74,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware(RequireUserRole::class.':'.UserRole::Professional->value)
         ->group(function () {
             Route::get('/', [AvailabilityController::class, 'calendar'])->name('agenda.calendar');
+            Route::post('citas/{appointment}/conclusion-entrevista', [AppointmentController::class, 'concludeInterview'])->name('agenda.concludeInterview');
             Route::patch('citas/{appointment}/derivacion', [AppointmentController::class, 'refer'])->name('agenda.referClient');
+            Route::get('bloqueos', [CalendarBlockController::class, 'index'])->name('agenda.calendarBlocks');
+            Route::post('bloqueos', [CalendarBlockController::class, 'store'])->name('agenda.storeCalendarBlock');
+            Route::delete('bloqueos/{calendarBlock}', [CalendarBlockController::class, 'destroy'])->name('agenda.destroyCalendarBlock');
             Route::get('registros', [AppointmentController::class, 'calendar'])->name('agenda.calendarAppointments');
             Route::get('disponibilidad', [AvailabilityController::class, 'index'])->name('agenda.availability');
             Route::put('disponibilidad', [AvailabilityController::class, 'update'])->name('agenda.updateAvailability');
@@ -80,15 +88,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware(RequireUserRole::class.':'.UserRole::Assistant->value)
         ->name('agenda.payments');
 
-    Route::middleware(RequireUserRole::class.':'.UserRole::Assistant->value)->group(function () {
+    Route::middleware(RequireUserRole::class.':'.UserRole::Assistant->value.','.UserRole::Professional->value)->group(function () {
         Route::get('notificaciones', [PlatformNotificationController::class, 'index'])->name('notifications.index');
         Route::patch('notificaciones/leer', [PlatformNotificationController::class, 'readAll'])->name('notifications.readAll');
         Route::patch('notificaciones/{notification}/abrir', [PlatformNotificationController::class, 'open'])->whereUuid('notification')->name('notifications.open');
-        Route::get('settings/notifications', [PlatformNotificationController::class, 'settings'])->name('notifications.settings');
-        Route::post('settings/notifications/device', [PlatformNotificationController::class, 'subscribe'])->middleware('throttle:12,1')->name('notifications.subscribe');
-        Route::delete('settings/notifications/device', [PlatformNotificationController::class, 'unsubscribe'])->name('notifications.unsubscribe');
+    });
+
+    Route::middleware(RequireUserRole::class.':'.UserRole::Assistant->value)->group(function () {
         Route::get('agenda/citas/{appointment}/pago', [AppointmentTransferController::class, 'details'])->name('agenda.transferDetails');
         Route::patch('agenda/citas/{appointment}/pago', [AppointmentController::class, 'verifyPayment'])->name('agenda.verifyPayment');
+        Route::patch('solicitudes/{intakeRequest}/descartar', [IntakeRequestController::class, 'discard'])->name('intake.discard');
         Route::post('solicitudes/{intakeRequest}/cliente', [IntakeRequestController::class, 'createClient'])->name('intake.createClient');
         Route::get('solicitudes/{intakeRequest}/motivo', [IntakeRequestController::class, 'showReason'])->name('intake.showReason');
         Route::get('solicitudes/{intakeRequest}', [IntakeRequestController::class, 'show'])->name('intake.show');

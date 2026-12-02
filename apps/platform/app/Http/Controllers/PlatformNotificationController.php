@@ -2,10 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\UserRole;
+use App\Models\Appointment;
 use App\Models\IntakeRequest;
 use App\Models\User;
+use App\Notifications\AppointmentActivity;
+use App\Notifications\AppointmentConfirmed;
 use App\Notifications\FirstContactReceived;
+use App\Notifications\IntakeReferred;
 use App\Notifications\PlatformPush;
+use App\Services\PlatformNotices;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\DatabaseNotification;
@@ -26,6 +32,11 @@ class PlatformNotificationController extends Controller
                 fn (DatabaseNotification $notification): array => [
                     'id' => $notification->id,
                     'title' => match ($notification->type) {
+                        AppointmentActivity::CREATED => 'Nueva cita en la agenda',
+                        AppointmentActivity::TRANSFER_RECEIVED => 'Comprobante recibido para confirmar',
+                        AppointmentActivity::CLIENT_REFERRED => 'Cliente derivado a otro profesional',
+                        AppointmentConfirmed::TYPE => $user->role === UserRole::Professional ? 'Cita confirmada en tu agenda' : 'Cita confirmada',
+                        IntakeReferred::TYPE => 'Entrevista inicial derivada a otro profesional',
                         FirstContactReceived::TYPE => 'Nueva solicitud de primer contacto',
                         default => 'Notificación de Amada Vida',
                     },
@@ -38,14 +49,48 @@ class PlatformNotificationController extends Controller
 
     public function open(Request $request, string $notification): RedirectResponse
     {
-        $entry = $this->user($request)->notifications()->findOrFail($notification);
+        $user = $this->user($request);
+        $entry = $user->notifications()->findOrFail($notification);
         $entry->markAsRead();
 
-        if ($entry->type === FirstContactReceived::TYPE) {
+        if ($user->role === UserRole::Assistant && in_array($entry->type, [FirstContactReceived::TYPE, IntakeReferred::TYPE], true)) {
             $id = $entry->data['intake_request_id'] ?? null;
 
             if (is_int($id) && IntakeRequest::query()->whereKey($id)->exists()) {
                 return to_route('intake.show', $id);
+            }
+        }
+
+        if ($entry->type === AppointmentConfirmed::TYPE) {
+            $id = $entry->data['appointment_id'] ?? null;
+
+            if (is_int($id) && Appointment::query()->whereKey($id)
+                ->when($user->role === UserRole::Professional, fn ($query) => $query->where('professional_id', $user->id))
+                ->exists()) {
+                return to_route('agenda.showInternalAppointment', $id);
+            }
+        }
+
+        if (in_array($entry->type, [AppointmentActivity::CREATED, AppointmentActivity::TRANSFER_RECEIVED], true)) {
+            $id = $entry->data['record_id'] ?? null;
+            if (is_int($id) && Appointment::query()->whereKey($id)
+                ->when($user->role === UserRole::Professional, fn ($query) => $query->where('professional_id', $user->id))
+                ->exists()) {
+                return to_route('agenda.showInternalAppointment', [
+                    'appointment' => $id,
+                    ...($entry->type === AppointmentActivity::TRANSFER_RECEIVED ? ['from' => 'payments'] : []),
+                ]);
+            }
+        }
+
+        if ($entry->type === AppointmentActivity::CLIENT_REFERRED) {
+            $id = $entry->data['record_id'] ?? null;
+            if (is_int($id) && $user->role === UserRole::Assistant
+                && User::query()->whereKey($id)->where('role', UserRole::Applicant->value)->exists()) {
+                return to_route('staff.showClient', $id);
+            }
+            if ($user->role === UserRole::Professional) {
+                return to_route('agenda.internalAppointments', ['request' => 1]);
             }
         }
 
@@ -61,11 +106,11 @@ class PlatformNotificationController extends Controller
 
     public function settings(Request $request): Response
     {
+        $user = $this->user($request);
+
         return Inertia::render('settings/Notifications', [
-            'publicKey' => PlatformPush::configured() ? config('webpush.vapid.public_key') : null,
-            'subscribedDevices' => $this->user($request)->pushSubscriptions()->get(['endpoint'])
-                ->map(fn (PushSubscription $subscription): string => hash('sha256', $subscription->endpoint))->values()->all(),
-            'sessionDevice' => $request->session()->has(self::PUSH_ENDPOINT_SESSION_KEY),
+            ...PlatformNotices::deviceSettings($user),
+            'hasInbox' => in_array($user->role, [UserRole::Assistant, UserRole::Professional], true),
         ]);
     }
 
@@ -93,6 +138,7 @@ class PlatformNotificationController extends Controller
             }],
             'keys.p256dh' => ['required', 'string', 'regex:/^B[A-Za-z0-9_-]{86}$/D'],
             'keys.auth' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{22}$/D'],
+            'from_dashboard' => ['sometimes', 'boolean'],
         ]);
 
         $user = $this->user($request);
@@ -100,7 +146,7 @@ class PlatformNotificationController extends Controller
         $this->forgetDevice($request, $details['endpoint']);
         $request->session()->put(self::PUSH_ENDPOINT_SESSION_KEY, $details['endpoint']);
 
-        return to_route('notifications.settings');
+        return to_route($request->boolean('from_dashboard') ? 'dashboard' : 'notifications.settings');
     }
 
     public function unsubscribe(Request $request): RedirectResponse

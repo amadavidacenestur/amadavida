@@ -5,12 +5,12 @@ import AppSidebar from '@/components/AppSidebar.vue';
 import MobileBottomNavigation from '@/components/MobileBottomNavigation.vue';
 import AppSidebarHeader from '@/components/AppSidebarHeader.vue';
 import { Toaster } from '@/components/ui/sonner';
-import type { BreadcrumbItem } from '@/types';
+import type { BreadcrumbItem, PageAction } from '@/types';
 
 type Props = {
     breadcrumbs?: BreadcrumbItem[];
     settingsLink?: BreadcrumbItem | null;
-    actionLink?: BreadcrumbItem | null;
+    actionLink?: PageAction | null;
     headerDescription?: string;
 };
 

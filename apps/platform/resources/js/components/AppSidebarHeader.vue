@@ -1,19 +1,21 @@
 <script setup lang="ts">
-import { Link, usePage, usePoll } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
 import { ArrowLeft, Bell, Settings } from '@lucide/vue';
 import { computed } from 'vue';
+import { usePlatformUpdates } from '@/composables/usePlatformUpdates';
+import { toUrl } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import Breadcrumbs from '@/components/Breadcrumbs.vue';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
 import { index as notifications } from '@/routes/notifications';
-import type { BreadcrumbItem } from '@/types';
+import type { BreadcrumbItem, PageAction } from '@/types';
 
 const props = withDefaults(
     defineProps<{
         breadcrumbs?: BreadcrumbItem[];
         settingsLink?: BreadcrumbItem | null;
-        actionLink?: BreadcrumbItem | null;
+        actionLink?: PageAction | null;
         headerDescription?: string;
     }>(),
     {
@@ -21,13 +23,11 @@ const props = withDefaults(
     },
 );
 const page = usePage();
-const assistant = page.props.auth.user.role === 'assistant';
+const canSeeNotifications = ['assistant', 'professional'].includes(
+    page.props.auth.user.role,
+);
 
-if (assistant) {
-    usePoll(30_000, {
-        only: ['unreadNotificationCount', 'notifications'],
-    });
-}
+if (canSeeNotifications) usePlatformUpdates();
 
 const mobileTitle = computed(
     () => props.breadcrumbs.at(-1)?.title ?? 'Amada Vida',
@@ -39,6 +39,45 @@ const parent = computed(
             ? { title: 'Panel', href: dashboard() }
             : undefined),
 );
+function returnToParent(event: MouseEvent) {
+    if (
+        !parent.value ||
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+    )
+        return;
+
+    const { navigation } = window as Window & {
+        navigation?: {
+            canGoBack: boolean;
+            currentEntry: { index: number } | null;
+            entries(): { url: string | null }[];
+        };
+    };
+    const index = navigation?.currentEntry?.index;
+    if (!navigation?.canGoBack || index === undefined || index < 1) return;
+
+    const previous = navigation.entries()[index - 1]?.url;
+    if (!previous) return;
+
+    const destination = new URL(
+        toUrl(parent.value.href),
+        window.location.origin,
+    );
+    const origin = new URL(previous);
+    if (
+        origin.origin !== destination.origin ||
+        origin.pathname !== destination.pathname
+    )
+        return;
+
+    event.preventDefault();
+    window.history.back();
+}
 </script>
 
 <template>
@@ -57,6 +96,7 @@ const parent = computed(
                 <Link
                     :href="parent.href"
                     :aria-label="`Volver a ${parent.title}`"
+                    @click="returnToParent"
                 >
                     <ArrowLeft aria-hidden="true" />
                 </Link>
@@ -79,7 +119,7 @@ const parent = computed(
             </div>
         </div>
         <Button
-            v-if="assistant"
+            v-if="canSeeNotifications"
             as-child
             variant="ghost"
             size="icon"
