@@ -4,7 +4,7 @@ use App\Models\User;
 
 test('the platform renders the light brand even with an old dark appearance cookie', function () {
     $this->withUnencryptedCookie('appearance', 'dark')
-        ->get(route('home'))
+        ->get(route('login'))
         ->assertOk()
         ->assertSee('<meta name="color-scheme" content="light">', false)
         ->assertSee('brand/logo.webp')

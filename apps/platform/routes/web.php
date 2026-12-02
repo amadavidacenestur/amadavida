@@ -10,6 +10,7 @@ use App\Http\Controllers\PayPalAppointmentController;
 use App\Http\Controllers\PlatformNotificationController;
 use App\Http\Controllers\StaffAccountController;
 use App\Http\Middleware\RequireUserRole;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::get('service-worker.js', function () {
@@ -22,7 +23,7 @@ Route::get('service-worker.js', function () {
     ]);
 })->withoutMiddleware('web')->name('pwa.worker');
 
-Route::inertia('/', 'Welcome')->name('home');
+Route::get('/', fn (Request $request) => to_route($request->user() === null ? 'login' : 'dashboard'))->name('home');
 
 Route::post('pagos/paypal/webhook', [PayPalAppointmentController::class, 'webhook'])
     ->withoutMiddleware('web')->name('agenda.paypalWebhook');

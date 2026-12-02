@@ -14,8 +14,6 @@ void createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
     layout: (name) => {
         switch (true) {
-            case name === 'Welcome':
-                return null;
             case name === 'auth/Login':
             case name === 'FirstContact':
                 return AuthSplitLayout;
