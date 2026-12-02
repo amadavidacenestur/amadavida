@@ -16,6 +16,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { describeDate, describeMoment } from '@/lib/localDate';
 import { dashboard } from '@/routes';
+import { index as adminUsers } from '@/routes/admin/users';
+import { create as createStaff } from '@/routes/staff';
 import {
     appointments,
     internalAppointments,
@@ -25,6 +27,15 @@ import type { AppointmentEntry } from '@/types/appointments';
 
 const props = defineProps<{
     pushDevice: PushDeviceSettings;
+    administratorDashboard?: {
+        assistants: number;
+        professionals: number;
+        clients: number;
+        pendingInvitations: number;
+        recentIntakes: number;
+        recentAppointments: number;
+        recentConfirmedAppointments: number;
+    } | null;
     professionalDashboard?: ProfessionalDashboardData | null;
     assistantDashboard?: AssistantDashboardData | null;
     clientDashboard?: {
@@ -249,6 +260,80 @@ defineOptions({
         v-else-if="assistantDashboard"
         :data="assistantDashboard"
     />
+
+    <section
+        v-else-if="administratorDashboard"
+        class="grid max-w-5xl gap-7 p-4 sm:p-8"
+    >
+        <header
+            class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"
+        >
+            <h1 class="text-2xl font-semibold">Uso de la plataforma</h1>
+            <div class="grid gap-2 sm:flex">
+                <Button
+                    as-child
+                    variant="outline"
+                    class="min-h-11 w-full sm:w-fit"
+                >
+                    <Link :href="adminUsers()">Ver usuarios</Link>
+                </Button>
+                <Button as-child class="min-h-11 w-full sm:w-fit">
+                    <Link :href="createStaff()">Crear usuario</Link>
+                </Button>
+            </div>
+        </header>
+        <section class="grid gap-3">
+            <h2 class="text-lg font-semibold">Cuentas registradas</h2>
+            <dl class="grid grid-cols-2 gap-4 border-t py-4 lg:grid-cols-4">
+                <div
+                    v-for="[label, total] in [
+                        ['Asistentes', administratorDashboard.assistants],
+                        ['Profesionales', administratorDashboard.professionals],
+                        ['Clientes', administratorDashboard.clients],
+                        [
+                            'Pendientes de activación',
+                            administratorDashboard.pendingInvitations,
+                        ],
+                    ]"
+                    :key="label"
+                >
+                    <dt class="text-sm text-muted-foreground">{{ label }}</dt>
+                    <dd class="text-2xl font-semibold tabular-nums">
+                        {{ total }}
+                    </dd>
+                </div>
+            </dl>
+        </section>
+        <section class="grid gap-3">
+            <h2 class="text-lg font-semibold">
+                Actividad de los últimos 30 días
+            </h2>
+            <dl class="grid grid-cols-2 gap-4 border-t py-4 sm:grid-cols-3">
+                <div
+                    v-for="[label, total] in [
+                        [
+                            'Solicitudes recibidas',
+                            administratorDashboard.recentIntakes,
+                        ],
+                        [
+                            'Citas registradas',
+                            administratorDashboard.recentAppointments,
+                        ],
+                        [
+                            'De esas citas, confirmadas',
+                            administratorDashboard.recentConfirmedAppointments,
+                        ],
+                    ]"
+                    :key="label"
+                >
+                    <dt class="text-sm text-muted-foreground">{{ label }}</dt>
+                    <dd class="text-2xl font-semibold tabular-nums">
+                        {{ total }}
+                    </dd>
+                </div>
+            </dl>
+        </section>
+    </section>
 
     <section v-else class="p-4 sm:p-8">
         <Card class="max-w-3xl bg-muted">

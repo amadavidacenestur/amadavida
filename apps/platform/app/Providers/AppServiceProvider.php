@@ -5,7 +5,9 @@ namespace App\Providers;
 use App\Http\Controllers\PlatformNotificationController;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -28,6 +30,12 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+
+        Event::listen(function (Login $event): void {
+            if ($event->guard === 'web' && $event->user instanceof User && ! Auth::guard('web')->viaRemember()) {
+                $event->user->forceFill(['last_login_at' => now()])->saveQuietly();
+            }
+        });
 
         Event::listen(function (Logout $event): void {
             $request = request();

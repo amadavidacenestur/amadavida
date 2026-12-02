@@ -2,6 +2,10 @@
 
 ## Sin publicar
 
+- El directorio administrativo muestra el último inicio de sesión y permite restablecer el doble factor o eliminar las claves de acceso de una cuenta con confirmación de contraseña.
+
+- El administrador puede invitar a asistentes y profesionales y consultar cifras de cuentas, solicitudes y citas desde el panel.
+
 - El panel de todos los perfiles explica los beneficios de las notificaciones push y permite activarlas en el dispositivo. El widget se oculta una vez activadas.
 
 - Las notificaciones push avisan con un sonido y actualizan las solicitudes, citas, comprobantes y derivaciones en las vistas del equipo.

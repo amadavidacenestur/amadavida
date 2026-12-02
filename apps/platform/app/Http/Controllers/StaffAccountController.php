@@ -132,7 +132,7 @@ class StaffAccountController extends Controller
     private function allowedRoles(Request $request): array
     {
         return match ($request->user()?->role) {
-            UserRole::Administrator => [UserRole::Assistant->value],
+            UserRole::Administrator => [UserRole::Assistant->value, UserRole::Professional->value],
             UserRole::Assistant => [UserRole::Professional->value, UserRole::Applicant->value],
             default => abort(403),
         };

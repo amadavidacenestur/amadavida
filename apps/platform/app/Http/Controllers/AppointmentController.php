@@ -111,6 +111,7 @@ class AppointmentController extends Controller
         }
 
         $response = Inertia::render('Dashboard', [
+            'administratorDashboard' => fn () => $user->role === UserRole::Administrator ? $this->administratorStatistics() : null,
             'pushDevice' => fn () => PlatformNotices::deviceSettings($user),
             'clientDashboard' => $clientDashboard,
             'professionalDashboard' => $professionalDashboard,
@@ -119,6 +120,28 @@ class AppointmentController extends Controller
         $response->headers->set('Cache-Control', 'private, no-store');
 
         return $response;
+    }
+
+    /** @return array{assistants: int, professionals: int, clients: int, pendingInvitations: int, recentIntakes: int, recentAppointments: int, recentConfirmedAppointments: int} */
+    private function administratorStatistics(): array
+    {
+        $roles = [UserRole::Assistant->value, UserRole::Professional->value, UserRole::Applicant->value];
+        $accounts = User::query()->whereIn('role', $roles)
+            ->selectRaw('role, COUNT(*) as total, COUNT(email_verified_at) as verified')
+            ->groupBy('role')->toBase()->get()->keyBy('role');
+        $now = CarbonImmutable::now(AppointmentAvailability::TIMEZONE);
+        $period = [$now->subDays(30)->utc(), $now->utc()];
+        $appointments = Appointment::query()->whereBetween('created_at', $period);
+
+        return [
+            'assistants' => (int) ($accounts->get(UserRole::Assistant->value)->total ?? 0),
+            'professionals' => (int) ($accounts->get(UserRole::Professional->value)->total ?? 0),
+            'clients' => (int) ($accounts->get(UserRole::Applicant->value)->total ?? 0),
+            'pendingInvitations' => (int) $accounts->sum(fn ($group) => $group->total - $group->verified),
+            'recentIntakes' => IntakeRequest::query()->whereBetween('created_at', $period)->count(),
+            'recentAppointments' => (clone $appointments)->count(),
+            'recentConfirmedAppointments' => $appointments->where('status', Appointment::CONFIRMED)->count(),
+        ];
     }
 
     public function refer(Request $request, Appointment $appointment): HttpResponse
