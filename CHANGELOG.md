@@ -2,6 +2,22 @@
 
 ## Sin publicar
 
+- El panel de todos los perfiles explica los beneficios de las notificaciones push y permite activarlas en el dispositivo. El widget se oculta una vez activadas.
+
+- Las notificaciones push avisan con un sonido y actualizan las solicitudes, citas, comprobantes y derivaciones en las vistas del equipo.
+
+- El panel de la asistente reúne solicitudes por gestionar, comprobantes por confirmar y citas del día. El descarte de una solicitud requiere un motivo que se guarda cifrado.
+
+- Solicitudes distingue las derivaciones y los descartes. Al crear un perfil derivado se asigna al profesional de destino. El detalle de la entrevista incluye el motivo y los datos de contacto para el equipo autorizado.
+
+- La agenda permite bloqueos personales privados que excluyen horarios de reserva. El panel profesional enlaza a la configuración inicial de disponibilidad.
+
+- El panel del profesional muestra su agenda del día, sus próximas citas confirmadas y las entrevistas pendientes de conclusión.
+
+- Las citas confirmadas generan un aviso para el profesional y un correo de confirmación para el solicitante sin cuenta. Las citas del calendario enlazan a su detalle.
+
+- El profesional registra la conclusión de la entrevista inicial. La asistente consulta el resultado y puede crear el perfil cuando la atención continuará. La nota clínica queda reservada al profesional que atendió la entrevista.
+
 - La primera cita regular fija el profesional del cliente. Solo el profesional asignado puede derivarlo. El panel del cliente muestra sus próximas citas confirmadas y los pagos pendientes.
 
 - La asistente puede agendar entrevistas iniciales desde las solicitudes. La tarifa es configurable y, cuando vale cero, el horario se confirma sin pago. La asistente gestiona el pago desde Solicitudes y puede crear e invitar al cliente cuando la entrevista está agendada.

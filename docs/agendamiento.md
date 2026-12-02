@@ -77,3 +77,9 @@ La asistente agenda la entrevista desde la solicitud de primer contacto y elige 
 ## Profesional asignado
 
 La primera cita regular se coordina internamente y fija el profesional del cliente. La entrevista inicial no asigna profesional al perfil. Las reservas que realiza el cliente usan exclusivamente su profesional asignado. Ese profesional puede derivar al cliente desde el detalle de una cita regular. La derivación se aplica a citas nuevas y conserva el profesional de las citas existentes.
+
+## Conclusión de la entrevista inicial
+
+Una vez que termina la entrevista confirmada, el profesional que la atendió registra si la atención continúa, si corresponde derivar a otro profesional, si se cierra la solicitud o si la persona no asistió. El profesional puede guardar una nota clínica opcional y cifrada. La asistente ve el resultado operativo y el destino de la derivación cuando corresponda.
+
+Si la atención continúa o el resultado es una derivación, la asistente puede crear el perfil desde la solicitud. En una derivación se asigna el profesional de destino al crear la cuenta. En los demás casos el profesional se fija en la primera cita regular. La asistente puede descartar una solicitud abierta sin modificar las citas ni los pagos ya registrados. Si la persona no asistió, se conserva la entrevista anterior y se permite coordinar otra fecha desde la misma solicitud. La nueva entrevista sigue las reglas de pago vigentes.
