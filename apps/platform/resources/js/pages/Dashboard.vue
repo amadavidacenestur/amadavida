@@ -1,15 +1,32 @@
 <script setup lang="ts">
+import { Empty, EmptyDescription } from '@/components/ui/empty';
 import { Head, Link } from '@inertiajs/vue3';
+import { Bell } from '@lucide/vue';
+import { usePushDevice } from '@/composables/usePushDevice';
+import type { PushDeviceSettings } from '@/composables/usePushDevice';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
+import AssistantDashboard from '@/components/AssistantDashboard.vue';
+import ProfessionalDashboard from '@/components/ProfessionalDashboard.vue';
+import type {
+    AssistantDashboardData,
+    ProfessionalDashboardData,
+} from '@/types/appointments';
 import AppointmentStatusIcon from '@/components/AppointmentStatusIcon.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { describeMoment } from '@/lib/localDate';
+import { describeDate, describeMoment } from '@/lib/localDate';
 import { dashboard } from '@/routes';
-import { appointments, showAppointment } from '@/routes/agenda';
+import {
+    appointments,
+    internalAppointments,
+    showAppointment,
+} from '@/routes/agenda';
 import type { AppointmentEntry } from '@/types/appointments';
 
-defineProps<{
+const props = defineProps<{
+    pushDevice: PushDeviceSettings;
+    professionalDashboard?: ProfessionalDashboardData | null;
+    assistantDashboard?: AssistantDashboardData | null;
     clientDashboard?: {
         professional: string | null;
         upcoming: AppointmentEntry[];
@@ -17,15 +34,100 @@ defineProps<{
     } | null;
 }>();
 
+const { busy, ready, message, pushEnabled, enablePush } = usePushDevice(
+    () => props.pushDevice,
+    true,
+);
+
 defineOptions({
-    layout: {
-        breadcrumbs: [{ title: 'Panel', href: dashboard() }],
+    layout: (props: {
+        professionalDashboard?: ProfessionalDashboardData | null;
+        assistantDashboard?: AssistantDashboardData | null;
+    }) => {
+        const staffDashboard =
+            props.professionalDashboard ?? props.assistantDashboard;
+        return {
+            breadcrumbs: [
+                {
+                    title: staffDashboard?.name ?? 'Panel',
+                    href: dashboard(),
+                },
+            ],
+            actionLink: props.professionalDashboard
+                ? {
+                      title: 'Registrar cita',
+                      href: internalAppointments({ query: { request: 1 } }),
+                      showMobileLabel: true,
+                  }
+                : null,
+            headerDescription: staffDashboard
+                ? `${describeDate(staffDashboard.date)} · Hora de Quito`
+                : undefined,
+        };
     },
 });
 </script>
 
 <template>
     <Head title="Panel" />
+
+    <div
+        v-if="ready && pushDevice.publicKey && !pushEnabled"
+        class="px-4 pt-4 sm:px-8 sm:pt-6"
+        :class="{ 'mx-auto max-w-4xl': clientDashboard }"
+    >
+        <section
+            aria-labelledby="push-widget-title"
+            class="grid gap-3 rounded-xl border border-border bg-muted p-4 sm:grid-cols-[1fr_auto] sm:items-center sm:gap-5"
+        >
+            <div class="flex items-start gap-3">
+                <span class="rounded-full bg-primary/10 p-2 text-primary">
+                    <Bell class="size-5" aria-hidden="true" />
+                </span>
+                <div class="grid gap-1">
+                    <h2 id="push-widget-title" class="font-semibold">
+                        Recibe avisos en este dispositivo
+                    </h2>
+                    <p class="text-sm text-muted-foreground">
+                        <template v-if="assistantDashboard">
+                            Entérate cuando llegue una solicitud, se registre un
+                            pago o se derive a un cliente, aunque no tengas
+                            abierto el panel.
+                        </template>
+                        <template v-else-if="professionalDashboard">
+                            Recibe avisos sobre nuevas citas, confirmaciones y
+                            derivaciones a tu cargo, aunque no tengas abierto el
+                            panel.
+                        </template>
+                        <template v-else>
+                            Cuando haya una notificación para tu cuenta, podrás
+                            verla en este dispositivo aunque no tengas abierto
+                            el panel.
+                        </template>
+                    </p>
+                </div>
+            </div>
+            <Button
+                type="button"
+                class="min-h-11 w-full sm:w-fit"
+                :disabled="busy"
+                @click="enablePush"
+            >
+                {{
+                    busy
+                        ? 'Activando notificaciones…'
+                        : 'Activar notificaciones'
+                }}
+            </Button>
+            <p
+                v-if="message"
+                role="alert"
+                class="text-sm text-destructive sm:col-span-full"
+            >
+                {{ message }}
+            </p>
+        </section>
+    </div>
 
     <section
         v-if="clientDashboard"
@@ -56,19 +158,26 @@ defineOptions({
 
         <section class="grid gap-3 border-t pt-5">
             <h2 class="text-lg font-semibold">Próximas citas</h2>
-            <p
+            <Empty
                 v-if="!clientDashboard.upcoming.length"
-                class="text-sm text-muted-foreground"
+                class="border p-4 md:p-5"
             >
-                Todavía no tienes citas confirmadas próximas.
-            </p>
+                <EmptyDescription
+                    >Todavía no tienes citas confirmadas
+                    próximas.</EmptyDescription
+                >
+            </Empty>
             <ul v-else class="divide-y">
                 <li
                     v-for="appointment in clientDashboard.upcoming"
                     :key="appointment.id"
                 >
                     <Link
-                        :href="showAppointment(appointment.id)"
+                        :href="
+                            showAppointment(appointment.id, {
+                                query: { from: 'dashboard' },
+                            })
+                        "
                         class="flex min-h-12 items-center justify-between gap-2 py-2 text-sm hover:text-primary"
                     >
                         <span>
@@ -87,19 +196,23 @@ defineOptions({
 
         <section class="grid gap-3 border-t pt-5">
             <h2 class="text-lg font-semibold">Citas pendientes de pago</h2>
-            <p
+            <Empty
                 v-if="!clientDashboard.pending.length"
-                class="text-sm text-muted-foreground"
+                class="border p-4 md:p-5"
             >
-                No tienes pagos pendientes.
-            </p>
+                <EmptyDescription>No tienes pagos pendientes.</EmptyDescription>
+            </Empty>
             <ul v-else class="divide-y">
                 <li
                     v-for="appointment in clientDashboard.pending"
                     :key="appointment.id"
                 >
                     <Link
-                        :href="showAppointment(appointment.id)"
+                        :href="
+                            showAppointment(appointment.id, {
+                                query: { from: 'dashboard' },
+                            })
+                        "
                         class="grid min-h-12 gap-1 py-2 text-sm hover:text-primary"
                     >
                         <strong>{{ appointment.name }}</strong>
@@ -126,6 +239,16 @@ defineOptions({
             </Button>
         </section>
     </section>
+
+    <ProfessionalDashboard
+        v-else-if="professionalDashboard"
+        :data="professionalDashboard"
+    />
+
+    <AssistantDashboard
+        v-else-if="assistantDashboard"
+        :data="assistantDashboard"
+    />
 
     <section v-else class="p-4 sm:p-8">
         <Card class="max-w-3xl bg-muted">

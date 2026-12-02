@@ -27,13 +27,14 @@ class PlatformPush extends Notification implements ShouldQueue
 
     public function shouldSend(User $notifiable): bool
     {
-        return self::configured() && $notifiable->role === UserRole::Assistant && $notifiable->hasVerifiedEmail();
+        return self::configured() && in_array($notifiable->role, [UserRole::Assistant, UserRole::Professional], true) && $notifiable->hasVerifiedEmail();
     }
 
     public function toWebPush(User $notifiable): WebPushMessage
     {
         return (new WebPushMessage)
             ->title('Amada Vida')
+            ->data(['type' => 'platform-update', 'recipient' => $notifiable->id])
             ->body('Tienes una nueva notificación en la plataforma.');
     }
 }

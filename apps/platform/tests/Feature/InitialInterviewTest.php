@@ -5,8 +5,13 @@ use App\Models\Appointment;
 use App\Models\IntakeRequest;
 use App\Models\User;
 use App\Notifications\AccountInvitation;
+use App\Notifications\AppointmentConfirmed;
+use App\Notifications\GuestAppointmentConfirmed;
+use App\Notifications\IntakeReferred;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Notifications\AnonymousNotifiable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -97,19 +102,68 @@ test('an assistant can reserve an accountless paid interview, which expires and 
         ->assertRedirect($details);
 
     expect($active->refresh()->status)->toBe(Appointment::CONFIRMED);
+    Notification::assertSentToTimes($professional, AppointmentConfirmed::class, 1);
+    Notification::assertSentOnDemand(GuestAppointmentConfirmed::class, function ($notice, $channels, AnonymousNotifiable $recipient) use ($intake) {
+        return $recipient->routeNotificationFor('mail') === $intake->email
+            && $channels === ['mail']
+            && in_array('Te esperamos el viernes 4 de diciembre de 2026 a las 09:00 (hora de Quito).', $notice->toMail($recipient)->introLines, true);
+    });
     $this->get(route('intake.index'))->assertInertia(fn (Assert $page) => $page
         ->where('requests.data.0.interview.status', Appointment::CONFIRMED));
     $this->get($details)->assertInertia(fn (Assert $page) => $page
         ->where('interview.status', Appointment::CONFIRMED)
         ->where('interview.receipt.has_receipt', true));
 
-    $this->post($profile)->assertRedirect($details);
+    $this->postJson($profile)->assertUnprocessable()->assertJsonValidationErrors('profile');
+
+    $conclude = route('agenda.concludeInterview', $active);
+    $outcome = ['outcome' => 'continue', 'note' => 'Nota clínica ficticia reservada'];
+    $this->postJson($conclude, $outcome)->assertForbidden();
+    $this->actingAs(interviewProfessional())->postJson($conclude, $outcome)->assertNotFound();
+    $this->actingAs($professional)->postJson($conclude, $outcome)
+        ->assertUnprocessable()->assertJsonValidationErrors('outcome');
+    $this->travelTo(CarbonImmutable::parse('2026-12-04 15:00:00', 'UTC'));
+    $appointmentDetails = route('agenda.showInternalAppointment', $active);
+    $this->get($appointmentDetails)->assertInertia(fn (Assert $page) => $page->where('canConcludeInterview', true));
+    $this->postJson(route('agenda.concludeInterview', ['appointment' => $active, 'validate_only' => 1]), $outcome)
+        ->assertNoContent();
+    expect($active->refresh()->interview_outcome)->toBeNull();
+    $this->post($conclude, $outcome)->assertRedirect($appointmentDetails);
+    expect(DB::table('appointments')->where('id', $active->id)->value('interview_note'))->not->toContain($outcome['note']);
+    $this->get($appointmentDetails)->assertInertia(fn (Assert $page) => $page
+        ->where('appointment.reason', $intake->reason)
+        ->where('appointment.intake_contact.email', $intake->email)
+        ->where('appointment.intake_contact.whatsapp', $intake->whatsapp)
+        ->where('interviewConclusion.note', $outcome['note'])
+        ->where('canConcludeInterview', false));
+    $this->postJson($conclude, ['outcome' => 'close'])->assertUnprocessable()->assertJsonValidationErrors('outcome');
+    $this->actingAs($assistant)->get($appointmentDetails)->assertInertia(fn (Assert $page) => $page
+        ->where('interviewConclusion.outcome', 'continue')
+        ->missing('interviewConclusion.note'));
+    $this->get($details)->assertInertia(fn (Assert $page) => $page
+        ->where('interview.outcome', 'continue')->missing('interview.note'));
+    $this->get(route('agenda.showInternalAppointment', ['appointment' => $active, 'from' => 'intake-details']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('backLabel', 'Detalle de solicitud')->where('backUrl', $details));
+    $this->get(route('agenda.showInternalAppointment', ['appointment' => $active, 'from' => 'intake-list']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('backLabel', 'Solicitudes')->where('backUrl', route('intake.index')));
+
+    $this->post(route('intake.createClient', ['intakeRequest' => $intake, 'from' => 'intake-list']))
+        ->assertRedirect(route('intake.index'));
+    $this->get(route('intake.index'))->assertInertia(fn (Assert $page) => $page->where('requests.data', []));
     $client = User::query()->where('email', $intake->email)->sole();
     expect($client->role)->toBe(UserRole::Applicant)
         ->and($client->assigned_professional_id)->toBeNull()
         ->and($active->fresh()?->client_id)->toBe($client->id);
     $this->post($profile)->assertRedirect($details);
     Notification::assertSentToTimes($client, AccountInvitation::class, 1);
+    $client->markEmailAsVerified();
+    $this->actingAs($client)->get(route('agenda.showAppointment', $active))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('interviewConclusion', null)
+            ->where('appointment.intake_contact', null)
+            ->where('appointment.reason', 'Entrevista inicial'));
     $this->actingAs($professional)->post($profile)->assertForbidden();
 });
 
@@ -137,4 +191,87 @@ test('a zero interview tariff confirms the slot without creating a payment or cu
         'starts_at' => '2026-12-04T09:00',
         'reason' => 'Motivo ficticio',
     ])->assertUnprocessable()->assertJsonValidationErrors('starts_at');
+});
+
+test('an interview marked as no-show can be scheduled again from the same request', function () {
+    config(['appointments.initial_interview_price_usd' => '0']);
+    $intake = interviewRequest();
+    $professional = interviewProfessional();
+    $assistant = User::factory()->create(['role' => UserRole::Assistant]);
+    $data = ['intake_request_id' => $intake->id, 'professional_id' => $professional->id];
+    $details = route('intake.show', $intake);
+    $store = route('agenda.storeInternalAppointment');
+    $this->actingAs($assistant)->post($store, $data + ['starts_at' => '2026-12-04T09:00'])->assertRedirect($details);
+    $original = Appointment::query()->sole();
+
+    $this->travelTo(CarbonImmutable::parse('2026-12-04 15:00:00', 'UTC'));
+    $this->actingAs($professional)->post(route('agenda.concludeInterview', $original), ['outcome' => 'no_show'])
+        ->assertRedirect();
+    $this->actingAs($assistant)->get($details)->assertInertia(fn (Assert $page) => $page
+        ->where('interview', null)->where('last_no_show', true));
+    $this->postJson(route('intake.createClient', $intake))->assertUnprocessable()->assertJsonValidationErrors('profile');
+    $this->post($store, $data + ['starts_at' => '2026-12-05T09:00'])->assertRedirect($details);
+    $this->assertDatabaseCount('appointments', 2);
+});
+
+test('a referral requires a destination and assigns it when the client account is created', function () {
+    config(['appointments.initial_interview_price_usd' => '0']);
+    $intake = interviewRequest();
+    $professional = interviewProfessional();
+    $target = interviewProfessional();
+    $assistant = User::factory()->create(['role' => UserRole::Assistant]);
+    $this->actingAs($assistant)->post(route('agenda.storeInternalAppointment'), [
+        'intake_request_id' => $intake->id,
+        'professional_id' => $professional->id,
+        'starts_at' => '2026-12-04T09:00',
+    ])->assertRedirect();
+
+    $this->travelTo(CarbonImmutable::parse('2026-12-04 15:00:00', 'UTC'));
+    $appointment = Appointment::query()->sole();
+    $conclude = route('agenda.concludeInterview', $appointment);
+    $this->actingAs($professional)->postJson($conclude, ['outcome' => 'refer', 'referral_id' => $professional->id])
+        ->assertUnprocessable()->assertJsonValidationErrors('referral_id');
+    $this->post($conclude, ['outcome' => 'refer', 'referral_id' => $target->id])->assertRedirect();
+    $this->actingAs($assistant)->get(route('intake.show', $intake))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('interview.outcome', 'refer')->where('referral_name', $target->name));
+    $notice = $assistant->unreadNotifications()->where('type', IntakeReferred::TYPE)->sole();
+    expect($notice->data)->toBe(['intake_request_id' => $intake->id]);
+    $this->patch(route('notifications.open', $notice->id))->assertRedirect(route('intake.show', $intake));
+    Notification::fake();
+    $this->post(route('intake.createClient', $intake))->assertRedirect();
+    $client = User::query()->where('email', $intake->email)->sole();
+    expect($client->assigned_professional_id)->toBe($target->id)
+        ->and($appointment->refresh()->professional_id)->toBe($professional->id);
+    Notification::assertSentToTimes($client, AccountInvitation::class, 1);
+});
+
+test('an assistant can discard a request without cancelling its existing interview', function () {
+    config(['appointments.initial_interview_price_usd' => '0']);
+    $assistant = User::factory()->create(['role' => UserRole::Assistant]);
+    $professional = interviewProfessional();
+    $intake = interviewRequest();
+    $details = route('intake.show', $intake);
+    $discard = route('intake.discard', $intake);
+    $store = route('agenda.storeInternalAppointment');
+    $initial = [
+        'intake_request_id' => $intake->id,
+        'professional_id' => $professional->id,
+        'starts_at' => '2026-12-04T09:00',
+    ];
+    $this->actingAs($professional)->patchJson($discard)->assertForbidden();
+    $this->actingAs($assistant)->post($store, $initial)->assertRedirect($details);
+    $appointment = Appointment::query()->sole();
+    $reason = 'La persona indicó que no desea continuar.';
+    $this->patchJson($discard)->assertUnprocessable()->assertJsonValidationErrors('reason');
+    $this->patchJson($discard, ['reason' => str_repeat('a', 1001)])->assertUnprocessable()->assertJsonValidationErrors('reason');
+    $this->patch($discard, ['reason' => $reason])->assertRedirect($details);
+    expect(DB::table('intake_requests')->where('id', $intake->id)->value('discard_reason'))->not->toContain($reason);
+    $this->get($details)->assertInertia(fn (Assert $page) => $page
+        ->where('intake.discarded', true)->where('intake.discard_reason', $reason));
+    $this->get(route('intake.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('requests.data.0.discarded', true)->missing('requests.data.0.discard_reason'));
+    $this->postJson($store, $initial)->assertUnprocessable()->assertJsonValidationErrors('intake_request_id');
+    $this->postJson(route('intake.createClient', $intake))->assertUnprocessable()->assertJsonValidationErrors('profile');
+    expect($appointment->refresh()->status)->toBe(Appointment::CONFIRMED);
 });

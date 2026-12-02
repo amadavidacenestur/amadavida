@@ -1,9 +1,13 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Models\Appointment;
 use App\Models\IntakeRequest;
 use App\Models\User;
+use App\Notifications\AppointmentActivity;
+use App\Notifications\AppointmentConfirmed;
 use App\Notifications\FirstContactReceived;
+use App\Notifications\PlatformPush;
 use Inertia\Testing\AssertableInertia as Assert;
 
 test('first contact stores private unread notifications only for verified assistants', function () {
@@ -29,7 +33,9 @@ test('first contact stores private unread notifications only for verified assist
         ->and($professional->notifications()->count())->toBe(0)
         ->and($unverified->notifications()->count())->toBe(0);
 
-    $this->actingAs($professional)->get(route('notifications.index'))->assertForbidden();
+    $this->actingAs($professional)->get(route('notifications.index'))
+        ->assertInertia(fn (Assert $page) => $page->where('notifications.data', []));
+    $this->patch(route('notifications.open', $entry->id))->assertNotFound();
     $this->actingAs($otherAssistant)->patch(route('notifications.open', $entry->id))->assertNotFound();
     $this->actingAs($assistant)->get(route('notifications.index'))
         ->assertInertia(fn (Assert $page) => $page->component('Notifications')
@@ -77,3 +83,71 @@ test('an assistant can manage push subscriptions for their own device', function
     $this->post(route('logout'))->assertRedirect();
     $this->assertDatabaseMissing('push_subscriptions', ['endpoint' => $endpoint]);
 });
+
+test('appointment updates notify the assigned professional and assistants', function () {
+    $assistant = User::factory()->create(['role' => UserRole::Assistant]);
+    $professional = User::factory()->create(['role' => UserRole::Professional]);
+    $other = User::factory()->create(['role' => UserRole::Professional]);
+    $client = User::factory()->create();
+    $appointment = Appointment::query()->create([
+        'professional_id' => $professional->id,
+        'client_id' => $client->id,
+        'created_by' => $client->id,
+        'starts_at' => '2026-12-04 14:00:00',
+        'ends_at' => '2026-12-04 15:00:00',
+        'status' => Appointment::REGISTERED,
+    ]);
+    expect($professional->unreadNotifications()->sole()->type)->toBe(AppointmentActivity::CREATED);
+    expect($assistant->unreadNotifications()->sole()->type)->toBe(AppointmentActivity::CREATED);
+    $professional->unreadNotifications()->update(['read_at' => now()]);
+    $this->travel(1)->seconds();
+    $appointment->update(['status' => Appointment::CONFIRMED]);
+    $appointment->update(['reason' => 'Motivo ficticio']);
+    $entry = $professional->unreadNotifications()->sole();
+    expect($entry->type)->toBe(AppointmentConfirmed::TYPE)
+        ->and($entry->data)->toBe(['appointment_id' => $appointment->id])
+        ->and($client->notifications()->count())->toBe(0);
+    $this->actingAs($other)->patch(route('notifications.open', $entry->id))->assertNotFound();
+    $this->actingAs($professional)->get(route('notifications.index'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('unreadNotificationCount', 1)
+            ->where('notifications.data.0.title', 'Cita confirmada en tu agenda'));
+    $this->patch(route('notifications.open', $entry->id))
+        ->assertRedirect(route('agenda.showInternalAppointment', $appointment));
+    expect($professional->unreadNotifications()->count())->toBe(0);
+    $confirmation = $assistant->notifications()->where('type', AppointmentConfirmed::TYPE)->sole();
+    $this->actingAs($assistant)->patch(route('notifications.open', $confirmation->id))
+        ->assertRedirect(route('agenda.showInternalAppointment', $appointment));
+});
+
+test('web push carries a refresh signal for its recipient without operation details', function () {
+    $assistant = User::factory()->create(['role' => UserRole::Assistant]);
+
+    expect((new PlatformPush)->toWebPush($assistant)->toArray())->toBe([
+        'title' => 'Amada Vida',
+        'body' => 'Tienes una nueva notificación en la plataforma.',
+        'data' => ['type' => 'platform-update', 'recipient' => $assistant->id],
+    ]);
+});
+
+test('every verified role can activate push from its dashboard', function (UserRole $role) {
+    config(['webpush.vapid.public_key' => 'test-public', 'webpush.vapid.private_key' => 'test-private']);
+    $user = User::factory()->create(['role' => $role]);
+    $endpoint = 'https://fcm.googleapis.com/fcm/send/dashboard-device';
+
+    $this->actingAs($user)->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+        ->where('pushDevice.publicKey', 'test-public')
+        ->where('pushDevice.subscribedDevices', []));
+
+    $this->post(route('notifications.subscribe'), [
+        'endpoint' => $endpoint,
+        'keys' => ['p256dh' => 'B'.str_repeat('a', 86), 'auth' => str_repeat('a', 22)],
+        'from_dashboard' => true,
+    ])->assertRedirect(route('dashboard'));
+
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+        ->where('pushDevice.subscribedDevices', [hash('sha256', $endpoint)]));
+    $this->delete(route('notifications.unsubscribe'), ['endpoint' => $endpoint])->assertRedirect(route('notifications.settings'));
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+        ->where('pushDevice.subscribedDevices', []));
+})->with(UserRole::cases());

@@ -33,6 +33,15 @@ export function usePlatformNavigation() {
         return [
             { title: 'Panel', href: dashboard(), icon: LayoutGrid },
             ...(agendaItem ? [agendaItem] : []),
+            ...(role === 'professional'
+                ? [
+                      {
+                          title: 'Citas',
+                          href: internalAppointments(),
+                          icon: Calendar,
+                      },
+                  ]
+                : []),
             ...(role === 'assistant'
                 ? [
                       {

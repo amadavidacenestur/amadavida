@@ -16,10 +16,9 @@ import { edit } from '@/routes/profile';
 import { install } from '@/routes/platform-app';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
 import { usePlatformNavigation } from '@/composables/usePlatformNavigation';
-import { toUrl } from '@/lib/utils';
-import type { BreadcrumbItem, NavItem } from '@/types';
+import type { NavItem, PageAction } from '@/types';
 
-defineProps<{ actionLink?: BreadcrumbItem | null }>();
+defineProps<{ actionLink?: PageAction | null }>();
 const { mainNavItems } = usePlatformNavigation();
 const page = usePage();
 const open = ref(false);
@@ -29,11 +28,15 @@ const secondaryItems = computed(() => [
     { title: 'Perfil y configuración', href: edit(), icon: Settings },
     { title: 'Instalar aplicación', href: install(), icon: Download },
 ]);
-const { currentUrl, isCurrentUrl } = useCurrentUrl();
+const { isCurrentNavItem } = useCurrentUrl();
 
 function isActive(item: NavItem) {
-    const path = toUrl(item.href);
-    return isCurrentUrl(item.href) || currentUrl.value.startsWith(path + '/');
+    return isCurrentNavItem(
+        item.href,
+        [...primaryItems.value, ...secondaryItems.value].map(
+            ({ href }) => href,
+        ),
+    );
 }
 </script>
 
@@ -41,8 +44,9 @@ function isActive(item: NavItem) {
     <Button
         v-if="actionLink"
         as-child
-        size="icon"
-        class="fixed right-4 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-30 size-14 rounded-full shadow-md md:hidden"
+        :size="actionLink.showMobileLabel ? 'lg' : 'icon'"
+        class="fixed right-4 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-30 rounded-full shadow-md md:hidden"
+        :class="actionLink.showMobileLabel ? 'h-14 px-5' : 'size-14'"
     >
         <Link
             :href="actionLink.href"
@@ -50,6 +54,9 @@ function isActive(item: NavItem) {
             :title="actionLink.title"
         >
             <Plus class="size-6" aria-hidden="true" />
+            <span v-if="actionLink.showMobileLabel">{{
+                actionLink.title
+            }}</span>
         </Link>
     </Button>
     <nav

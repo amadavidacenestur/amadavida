@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppLayout from '@/layouts/app/AppSidebarLayout.vue';
-import type { BreadcrumbItem } from '@/types';
+import type { BreadcrumbItem, PageAction } from '@/types';
 
 const {
     breadcrumbs = [],
@@ -10,7 +10,7 @@ const {
 } = defineProps<{
     breadcrumbs?: BreadcrumbItem[];
     settingsLink?: BreadcrumbItem | null;
-    actionLink?: BreadcrumbItem | null;
+    actionLink?: PageAction | null;
     headerDescription?: string;
 }>();
 </script>

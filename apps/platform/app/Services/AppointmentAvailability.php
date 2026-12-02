@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Appointment;
+use App\Models\CalendarBlock;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -23,10 +24,11 @@ class AppointmentAvailability
         $end = $start->addMonth();
         $buffer = $professional->availability_schedule['settings']['buffer_minutes'] ?? 0;
         $existing = $this->blockingAppointments($professional, $start->utc(), $end->utc(), $buffer);
+        $blocks = $this->calendarBlocks($professional, $start->utc(), $end->utc());
         $days = [];
 
         for ($date = $start; $date->lt($end); $date = $date->addDay()) {
-            $count = count($this->slots($professional, $date, $existing, $publicBooking));
+            $count = count($this->slots($professional, $date, $existing, $publicBooking, $blocks));
             if ($count > 0) {
                 $days[$date->toDateString()] = $count;
             }
@@ -37,9 +39,10 @@ class AppointmentAvailability
 
     /**
      * @param  Collection<int, Appointment>|null  $existing
+     * @param  Collection<int, CalendarBlock>|null  $blocks
      * @return list<array{start: CarbonImmutable, end: CarbonImmutable}>
      */
-    public function slots(User $professional, CarbonImmutable $date, ?Collection $existing = null, bool $publicBooking = true): array
+    public function slots(User $professional, CarbonImmutable $date, ?Collection $existing = null, bool $publicBooking = true, ?Collection $blocks = null): array
     {
         $schedule = $professional->availability_schedule;
         if ($schedule === null) {
@@ -71,6 +74,7 @@ class AppointmentAvailability
         }
 
         $existing ??= $this->blockingAppointments($professional, $dayStart, $dayEnd, $buffer);
+        $blocks ??= $this->calendarBlocks($professional, $dayStart, $dayEnd);
 
         $dailyLimit = $settings['daily_limit'] ?? null;
         $booked = $existing->filter(fn (Appointment $appointment): bool => CarbonImmutable::parse($appointment->starts_at, 'UTC')->gte($dayStart)
@@ -89,7 +93,9 @@ class AppointmentAvailability
                 $nextStart = $end->addMinutes($buffer);
                 if ((! $publicBooking || $start->gte($earliest))
                     && ! $existing->contains(fn (Appointment $appointment): bool => CarbonImmutable::parse($appointment->starts_at, 'UTC')->lt($end->addMinutes($buffer))
-                        && CarbonImmutable::parse($appointment->ends_at, 'UTC')->gt($start->subMinutes($buffer)))) {
+                        && CarbonImmutable::parse($appointment->ends_at, 'UTC')->gt($start->subMinutes($buffer)))
+                    && ! $blocks->contains(fn (CalendarBlock $block): bool => CarbonImmutable::parse($block->starts_at, 'UTC')->lt($end)
+                        && CarbonImmutable::parse($block->ends_at, 'UTC')->gt($start))) {
                     $result[] = ['start' => $start, 'end' => $end];
                 }
                 $start = $nextStart;
@@ -108,12 +114,20 @@ class AppointmentAvailability
             ->get(['starts_at', 'ends_at']);
     }
 
+    /** @return Collection<int, CalendarBlock> */
+    private function calendarBlocks(User $professional, CarbonImmutable $start, CarbonImmutable $end): Collection
+    {
+        return CalendarBlock::query()->where('professional_id', $professional->id)
+            ->overlapping($start, $end)->get(['starts_at', 'ends_at']);
+    }
+
     public function overlaps(int $professionalId, ?int $clientId, CarbonImmutable $start, CarbonImmutable $end): bool
     {
-        return Appointment::query()->blocking()
-            ->where(fn (Builder $query) => $query->where('professional_id', $professionalId)->when($clientId !== null, fn (Builder $accounts) => $accounts->orWhere('client_id', $clientId)))
-            ->where('starts_at', '<', $end)
-            ->where('ends_at', '>', $start)
-            ->exists();
+        return CalendarBlock::query()->where('professional_id', $professionalId)->overlapping($start, $end)->exists()
+            || Appointment::query()->blocking()
+                ->where(fn (Builder $query) => $query->where('professional_id', $professionalId)->when($clientId !== null, fn (Builder $accounts) => $accounts->orWhere('client_id', $clientId)))
+                ->where('starts_at', '<', $end)
+                ->where('ends_at', '>', $start)
+                ->exists();
     }
 }

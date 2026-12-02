@@ -3,6 +3,7 @@
 use App\Enums\UserRole;
 use App\Models\Appointment;
 use App\Models\User;
+use App\Notifications\AppointmentActivity;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -350,10 +351,22 @@ test('the first regular appointment assigns the professional and only that profe
     $target = ['target_professional_id' => $next->id];
     $this->patchJson($referral, $target)->assertForbidden();
     $this->actingAs($next)->patchJson($referral, $target)->assertNotFound();
-    $this->actingAs($first)->patch($referral, $target)->assertRedirect();
+    $this->actingAs($first)->patchJson(route('agenda.referClient', ['appointment' => $appointment, 'validate_only' => 1]), $target)
+        ->assertNoContent();
+    expect($client->refresh()->assigned_professional_id)->toBe($first->id);
+    expect($assistant->notifications()->where('type', AppointmentActivity::CLIENT_REFERRED)->exists())->toBeFalse();
+    $this->patch($referral, $target)->assertRedirect();
+    foreach ([$assistant, $next] as $recipient) {
+        $notice = $recipient->unreadNotifications()->where('type', AppointmentActivity::CLIENT_REFERRED)->sole();
+        expect($notice->data)->toBe(['record_id' => $client->id]);
+    }
+    $this->actingAs($next)->postJson(route('agenda.storeInternalAppointment', ['validate_only' => 1]), [
+        'client_id' => $client->id, 'starts_at' => '2026-12-03T10:00', 'reason' => 'Motivo ficticio',
+    ])->assertNoContent();
+    $this->assertDatabaseCount('appointments', 1);
     expect($client->fresh()->assigned_professional_id)->toBe($next->id)
         ->and($appointment->fresh()->professional_id)->toBe($first->id);
-    $this->patchJson($referral, $target)->assertNotFound();
+    $this->actingAs($first)->patchJson($referral, $target)->assertNotFound();
 
     $this->actingAs($client->refresh())->get(route('agenda.appointments', ['professional_id' => $first->id]))
         ->assertInertia(fn (Assert $page) => $page

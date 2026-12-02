@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\UserRole;
 use App\Models\User;
 
 test('profile page is displayed', function () {
@@ -123,4 +124,19 @@ test('correct password must be provided to delete account', function () {
         ->assertRedirect(route('profile.edit'));
 
     expect($user->fresh())->not->toBeNull();
+});
+
+test('professional profile and password checks can be validated without changing or deleting the account', function () {
+    $professional = User::factory()->create(['role' => UserRole::Professional]);
+    $this->actingAs($professional)->patchJson(route('profile.update', ['validate_only' => 1]), [
+        'name' => 'Nuevo nombre',
+        'email' => 'nuevo@example.test',
+    ])->assertNoContent();
+    expect($professional->fresh()->name)->toBe($professional->name)
+        ->and($professional->fresh()->email)->toBe($professional->email);
+    $this->deleteJson(route('profile.destroy', ['validate_only' => 1]), ['password' => 'incorrecta'])
+        ->assertUnprocessable()->assertJsonValidationErrors('password');
+    $this->deleteJson(route('profile.destroy', ['validate_only' => 1]), ['password' => 'password'])->assertNoContent();
+    $this->assertAuthenticatedAs($professional);
+    $this->assertDatabaseHas('users', ['id' => $professional->id]);
 });

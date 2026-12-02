@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { Link, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { Link } from '@inertiajs/vue3';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -12,8 +11,7 @@ import { edit as editProfile } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
 import type { NavItem } from '@/types';
 
-const page = usePage();
-const sidebarNavItems = computed<NavItem[]>(() => [
+const sidebarNavItems: NavItem[] = [
     {
         title: 'Perfil',
         href: editProfile(),
@@ -23,10 +21,8 @@ const sidebarNavItems = computed<NavItem[]>(() => [
         href: editSecurity(),
     },
     { title: 'Instalar aplicación', href: install() },
-    ...(page.props.auth.user.role === 'assistant'
-        ? [{ title: 'Notificaciones', href: notificationSettings() }]
-        : []),
-]);
+    { title: 'Notificaciones', href: notificationSettings() },
+];
 
 const { isCurrentOrParentUrl } = useCurrentUrl();
 </script>

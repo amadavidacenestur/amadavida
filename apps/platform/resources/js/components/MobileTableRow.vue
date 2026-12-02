@@ -2,9 +2,9 @@
 import { Link } from '@inertiajs/vue3';
 
 defineProps<{
-    href: string;
+    href?: string | null;
     title: string;
-    status: string;
+    status?: string;
     compactStatus?: string;
     subtitle?: string;
     metadata?: string;
@@ -14,9 +14,14 @@ defineProps<{
 
 <template>
     <li class="min-w-0">
-        <Link
-            :href="href"
-            class="grid min-h-12 grid-cols-[auto_minmax(0,1fr)] items-start gap-2 rounded-lg border bg-background px-2.5 py-2 text-left text-sm transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        <component
+            :is="href ? Link : 'div'"
+            v-bind="href ? { href } : {}"
+            class="grid min-h-12 grid-cols-[auto_minmax(0,1fr)] items-start gap-2 rounded-lg border bg-background px-2.5 py-2 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            :class="{
+                'hover:bg-accent/50': href,
+                'grid-cols-[auto_minmax(0,1fr)_auto]': $slots.actions,
+            }"
         >
             <slot name="icon" />
             <div class="grid min-w-0 gap-0.5">
@@ -29,6 +34,7 @@ defineProps<{
                         >{{ title }}</span
                     >
                     <span
+                        v-if="status"
                         class="max-w-28 truncate rounded-full border px-1.5 text-xs leading-4"
                         :title="status"
                     >
@@ -61,6 +67,7 @@ defineProps<{
                     >
                 </div>
             </div>
-        </Link>
+            <slot name="actions" />
+        </component>
     </li>
 </template>

@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { Form } from '@inertiajs/vue3';
-import { useTemplateRef } from 'vue';
+import { useForm } from '@inertiajs/vue3';
+import { ref, useTemplateRef, watch } from 'vue';
 import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import ManagementConfirmation from '@/components/ManagementConfirmation.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
-    DialogClose,
     DialogContent,
     DialogDescription,
     DialogFooter,
@@ -17,96 +17,139 @@ import {
     DialogTrigger,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { useManagementConfirmation } from '@/composables/useManagementConfirmation';
 
+const props = defineProps<{ validateBeforeConfirm?: boolean }>();
 const passwordInput = useTemplateRef('passwordInput');
+const open = ref(false);
+const form = useForm({ password: '' });
+const {
+    action,
+    validating,
+    error: confirmationError,
+    review,
+    confirm,
+    cancel,
+} = useManagementConfirmation();
+
+watch(action, (value) => {
+    if (value) open.value = false;
+});
+
+function deleteAccount() {
+    form.delete(ProfileController.destroy.url(), {
+        preserveScroll: true,
+        onSuccess: () => form.reset(),
+        onError: () => {
+            open.value = true;
+            passwordInput.value?.focus();
+        },
+    });
+}
+
+function reviewDeletion() {
+    if (!props.validateBeforeConfirm) {
+        deleteAccount();
+        return;
+    }
+    void review(
+        {
+            title: 'Eliminar cuenta',
+            description:
+                'Confirma que quieres eliminar tu cuenta de forma permanente.',
+            apply: deleteAccount,
+        },
+        {
+            url: ProfileController.destroy.url(),
+            method: 'delete',
+            data: () => form.data(),
+            setErrors: (errors) => form.clearErrors().setError(errors),
+        },
+    );
+}
+
+function cancelDeletion() {
+    open.value = false;
+    form.resetAndClearErrors();
+    cancel();
+}
 </script>
 
 <template>
     <div class="space-y-6">
         <Heading
             variant="small"
-            title="Delete account"
-            description="Delete your account and all of its resources"
+            title="Eliminar cuenta"
+            description="La eliminación de tu cuenta es permanente."
         />
-        <div class="space-y-4 rounded-lg border border-red-100 bg-red-50 p-4">
-            <div class="relative space-y-0.5 text-red-600">
-                <p class="font-medium">Warning</p>
-                <p class="text-sm">
-                    Please proceed with caution, this cannot be undone.
-                </p>
-            </div>
-            <Dialog>
+        <div class="rounded-lg border border-destructive/20 p-4">
+            <Dialog v-model:open="open">
                 <DialogTrigger as-child>
                     <Button variant="destructive" data-test="delete-user-button"
-                        >Delete account</Button
+                        >Eliminar cuenta</Button
                     >
                 </DialogTrigger>
-                <DialogContent>
-                    <Form
+                <DialogContent as-child>
+                    <form
                         novalidate
-                        v-bind="ProfileController.destroy.form()"
-                        reset-on-success
-                        @error="() => passwordInput?.focus()"
-                        :options="{
-                            preserveScroll: true,
-                        }"
                         class="space-y-6"
-                        v-slot="{ errors, processing, reset, clearErrors }"
+                        @submit.prevent="reviewDeletion"
                     >
-                        <DialogHeader class="space-y-3">
-                            <DialogTitle
-                                >Are you sure you want to delete your
-                                account?</DialogTitle
+                        <DialogHeader>
+                            <DialogTitle>{{
+                                validateBeforeConfirm
+                                    ? 'Verificar contraseña'
+                                    : 'Confirmar eliminación de cuenta'
+                            }}</DialogTitle>
+                            <DialogDescription
+                                >Ingresa tu contraseña actual para
+                                continuar.</DialogDescription
                             >
-                            <DialogDescription>
-                                Once your account is deleted, all of its
-                                resources and data will also be permanently
-                                deleted. Please enter your password to confirm
-                                you would like to permanently delete your
-                                account.
-                            </DialogDescription>
                         </DialogHeader>
-
                         <div class="grid gap-2">
-                            <Label for="password" class="sr-only"
-                                >Password</Label
+                            <Label for="delete-account-password"
+                                >Contraseña</Label
                             >
                             <PasswordInput
-                                id="password"
-                                name="password"
+                                id="delete-account-password"
+                                v-model="form.password"
                                 ref="passwordInput"
-                                placeholder="Password"
+                                autocomplete="current-password"
                             />
-                            <InputError :message="errors.password" />
+                            <InputError
+                                :message="
+                                    form.errors.password || confirmationError
+                                "
+                            />
                         </div>
-
-                        <DialogFooter class="gap-2">
-                            <DialogClose as-child>
-                                <Button
-                                    variant="secondary"
-                                    @click="
-                                        () => {
-                                            clearErrors();
-                                            reset();
-                                        }
-                                    "
-                                >
-                                    Cancel
-                                </Button>
-                            </DialogClose>
-
+                        <DialogFooter>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                @click="cancelDeletion"
+                                >Cancelar</Button
+                            >
                             <Button
                                 type="submit"
                                 variant="destructive"
-                                :disabled="processing"
+                                :disabled="form.processing || validating"
                                 data-test="confirm-delete-user-button"
                             >
-                                Delete account
+                                {{
+                                    validateBeforeConfirm
+                                        ? 'Validar contraseña'
+                                        : 'Eliminar cuenta'
+                                }}
                             </Button>
                         </DialogFooter>
-                    </Form>
+                    </form>
                 </DialogContent>
             </Dialog>
         </div>
+        <ManagementConfirmation
+            :action="action"
+            @confirm="confirm"
+            @cancel="cancelDeletion"
+        />
     </div>
 </template>

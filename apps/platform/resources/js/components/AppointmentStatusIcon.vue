@@ -2,17 +2,24 @@
 import { Check, Dot, X, Clock3 } from '@lucide/vue';
 import { computed } from 'vue';
 import StatusIcon from '@/components/StatusIcon.vue';
-import { appointmentStatusLabel, isPaymentPending } from '@/types/appointments';
+import {
+    appointmentStatusLabel,
+    isPaymentPending,
+    professionalAppointmentStatus,
+} from '@/types/appointments';
 
 const props = defineProps<{
     status: string;
     showLabel?: boolean;
     inline?: boolean;
     iconOnly?: boolean;
+    operational?: boolean;
     hasTransfer?: boolean;
 }>();
 const label = computed(() =>
-    appointmentStatusLabel(props.status, props.hasTransfer),
+    props.operational
+        ? professionalAppointmentStatus(props.status)
+        : appointmentStatusLabel(props.status, props.hasTransfer),
 );
 const appearance = computed(() => {
     if (isPaymentPending(props.status)) {

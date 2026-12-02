@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, type HTMLAttributes } from 'vue';
+import { cn } from '@/lib/utils';
 import {
     Select,
     SelectContent,
@@ -9,6 +10,7 @@ import {
 } from '@/components/ui/select';
 
 defineOptions({ inheritAttrs: false });
+defineProps<{ class?: HTMLAttributes['class'] }>();
 
 const time = defineModel<string>({ required: true });
 const quarterHours = Array.from({ length: 96 }, (_, index) => {
@@ -32,7 +34,7 @@ const options = computed(() => {
         required
         @update:model-value="time = String($event ?? '')"
     >
-        <SelectTrigger v-bind="$attrs" class="w-28">
+        <SelectTrigger v-bind="$attrs" :class="cn('w-28', $props.class)">
             <SelectValue placeholder="Elegir hora" />
         </SelectTrigger>
         <SelectContent class="max-h-64">

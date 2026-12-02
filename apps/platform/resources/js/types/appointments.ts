@@ -1,4 +1,5 @@
 import { describeMoment } from '@/lib/localDate';
+import type { InterviewOutcome } from '@/types/intake';
 
 export type AppointmentEntry = {
     id: number;
@@ -13,6 +14,28 @@ export type AppointmentEntry = {
     has_receipt: boolean;
     receipt_is_pdf: boolean;
     paypal_in_progress: boolean;
+};
+
+export type ProfessionalDashboardData = {
+    name: string;
+    availabilityConfigured: boolean;
+    date: string;
+    today: AppointmentEntry[];
+    upcoming: AppointmentEntry[];
+    toConclude: AppointmentEntry[];
+};
+
+export type AssistantDashboardData = {
+    name: string;
+    date: string;
+    today: AppointmentEntry[];
+    pendingPayments: AppointmentEntry[];
+    pendingIntakes: {
+        id: number;
+        name: string;
+        receivedAt: string | null;
+        outcome: InterviewOutcome | null;
+    }[];
 };
 
 export function isPaymentPending(status: string): boolean {
@@ -31,6 +54,12 @@ export function appointmentStatus(status: string): string {
         default:
             return 'Registrada';
     }
+}
+
+export function professionalAppointmentStatus(status: string) {
+    return isPaymentPending(status)
+        ? 'Por confirmar'
+        : appointmentStatus(status);
 }
 
 export function appointmentStatusLabel(status: string, hasTransfer?: boolean) {

@@ -3,11 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class AvailabilityController extends Controller
 {
@@ -40,13 +40,16 @@ class AvailabilityController extends Controller
         ];
         $schedule['settings'] = array_intersect_key($schedule['settings'] ?? [], self::DEFAULT_SETTINGS) + self::DEFAULT_SETTINGS;
 
+        $calendar = $request->validate(['date' => ['sometimes', 'date_format:Y-m-d']]);
+
         return Inertia::render('Availability', [
+            'selectedDate' => $calendar['date'] ?? null,
             'schedule' => $schedule,
             'configuring' => $configuring,
         ]);
     }
 
-    public function update(Request $request): RedirectResponse
+    public function update(Request $request): HttpResponse
     {
         $professional = $request->user();
         abort_unless($professional instanceof User, 403);
@@ -102,6 +105,10 @@ class AvailabilityController extends Controller
             ];
         }
         usort($exceptions, fn (array $first, array $second): int => $first['date'] <=> $second['date']);
+
+        if ($request->boolean('validate_only')) {
+            return response()->noContent();
+        }
 
         $professional->availability_schedule = [
             'duration_minutes' => $duration,

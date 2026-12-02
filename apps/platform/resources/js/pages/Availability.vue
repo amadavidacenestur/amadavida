@@ -1,11 +1,25 @@
 <script setup lang="ts">
-import { Head, Link, setLayoutProps, useForm } from '@inertiajs/vue3';
-import { Copy, Plus, X } from '@lucide/vue';
+import { Head, Link, router, setLayoutProps, useForm } from '@inertiajs/vue3';
+import { Copy, Lock, Plus, X } from '@lucide/vue';
 import { computed, ref, watch, watchEffect } from 'vue';
 import AvailabilityTimeSelect from '@/components/AvailabilityTimeSelect.vue';
+import AppointmentStatusIcon from '@/components/AppointmentStatusIcon.vue';
+import ManagementConfirmation from '@/components/ManagementConfirmation.vue';
+import { useManagementConfirmation } from '@/composables/useManagementConfirmation';
+import MobileTableRow from '@/components/MobileTableRow.vue';
 import InputError from '@/components/InputError.vue';
 import ScheduleCalendar from '@/components/ScheduleCalendar.vue';
 import { Button } from '@/components/ui/button';
+import { platformCalendarRevision } from '@/composables/usePlatformUpdates';
+import { useMobileViewport } from '@/composables/useMobileViewport';
+import {
+    Sheet,
+    SheetContent,
+    SheetDescription,
+    SheetHeader,
+    SheetTitle,
+    SheetTrigger,
+} from '@/components/ui/sheet';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -20,10 +34,16 @@ import {
     availability,
     calendar,
     calendarAppointments,
-    internalAppointments,
+    calendarBlocks,
+    destroyCalendarBlock,
+    storeCalendarBlock,
+    showInternalAppointment,
     updateAvailability,
 } from '@/routes/agenda';
-import { appointmentStatus, type AppointmentEntry } from '@/types/appointments';
+import {
+    professionalAppointmentStatus,
+    type AppointmentEntry,
+} from '@/types/appointments';
 
 type TimeRange = { start: string; end: string };
 type ScheduleSettings = {
@@ -66,7 +86,11 @@ const optionalLimits = [
     },
 ] as const;
 
-const props = defineProps<{ schedule: Schedule; configuring: boolean }>();
+const props = defineProps<{
+    schedule: Schedule;
+    configuring: boolean;
+    selectedDate?: string | null;
+}>();
 const settingsLink = {
     title: 'Configurar disponibilidad',
     href: availability(),
@@ -153,35 +177,140 @@ const quitoDate = new Intl.DateTimeFormat('sv-SE', {
     timeZone: 'America/Guayaquil',
 });
 const today = quitoDate.format(now);
-const selectedDate = ref(today);
+const selectedDate = ref(props.selectedDate ?? today);
 const previewMonth = ref(selectedDate.value.slice(0, 7));
+type CalendarBlock = {
+    id: number;
+    title: string;
+    starts_at: string;
+    ends_at: string;
+};
 const appointments = ref<AppointmentEntry[]>([]);
+const blocks = ref<CalendarBlock[]>([]);
 const calendarUnavailable = ref(false);
+const calendarRevision = ref(0);
+const blockOpen = ref(false);
+const isMobile = useMobileViewport();
+const blockForm = useForm({ title: '', date: '', start: '', end: '' });
+const removingBlock = ref<number | null>(null);
+const {
+    action,
+    validating,
+    error: confirmationError,
+    review,
+    confirm,
+    cancel,
+} = useManagementConfirmation();
+
+function reviewBlock() {
+    blockForm.date = selectedDate.value;
+    void review(
+        {
+            title: 'Confirmar bloqueo',
+            description:
+                'La franja dejará de estar disponible para citas y reservas.',
+            apply: saveBlock,
+        },
+        {
+            url: storeCalendarBlock.url(),
+            method: 'post',
+            data: () => ({ ...blockForm.data(), date: selectedDate.value }),
+            setErrors: (errors) => blockForm.clearErrors().setError(errors),
+        },
+    );
+}
+
+function saveBlock() {
+    blockForm.date = selectedDate.value;
+    blockForm.post(storeCalendarBlock.url(), {
+        preserveScroll: true,
+        preserveState: true,
+        onSuccess: () => {
+            blockOpen.value = false;
+            blockForm.reset();
+            calendarRevision.value++;
+        },
+    });
+}
+
+function reviewRemoveBlock(id: number) {
+    void review({
+        title: 'Eliminar bloqueo',
+        description:
+            'El horario volverá a estar disponible si coincide con tus franjas de atención.',
+        apply: () => removeBlock(id),
+    });
+}
+
+function removeBlock(id: number) {
+    removingBlock.value = id;
+    router.delete(destroyCalendarBlock.url(id), {
+        preserveScroll: true,
+        preserveState: true,
+        onSuccess: () => {
+            calendarRevision.value++;
+        },
+        onFinish: () => {
+            removingBlock.value = null;
+        },
+    });
+}
+
 watch(
-    [previewMonth, () => props.configuring],
-    async ([month, configuring], _, onCleanup) => {
-        appointments.value = [];
+    [
+        previewMonth,
+        () => props.configuring,
+        calendarRevision,
+        platformCalendarRevision,
+    ],
+    async (
+        [month, configuring],
+        [previousMonth, previousConfiguring],
+        onCleanup,
+    ) => {
+        if (month !== previousMonth || configuring !== previousConfiguring) {
+            appointments.value = [];
+            blocks.value = [];
+        }
         calendarUnavailable.value = false;
         if (configuring || typeof window === 'undefined') return;
 
         const request = new AbortController();
         onCleanup(() => request.abort());
         try {
-            const response = await fetch(
-                calendarAppointments.url({ query: { month } }),
-                {
+            const responses = await Promise.all([
+                fetch(calendarAppointments.url({ query: { month } }), {
                     signal: request.signal,
                     headers: { Accept: 'application/json' },
-                },
+                }),
+                fetch(calendarBlocks.url({ query: { month } }), {
+                    signal: request.signal,
+                    headers: { Accept: 'application/json' },
+                }),
+            ]);
+            if (responses.some((response) => !response.ok))
+                throw new Error('Could not load calendar');
+            const [entries, calendarBlocksForMonth] = await Promise.all(
+                responses.map((response) => response.json()),
             );
-            if (!response.ok) throw new Error(String(response.status));
-            const entries: AppointmentEntry[] = await response.json();
-            if (!request.signal.aborted) appointments.value = entries;
+            if (!request.signal.aborted) {
+                appointments.value = entries;
+                blocks.value = calendarBlocksForMonth;
+            }
         } catch {
             if (!request.signal.aborted) calendarUnavailable.value = true;
         }
     },
     { immediate: true },
+);
+
+const dayBlocks = computed(() =>
+    blocks.value.filter(
+        (block) => block.starts_at.slice(0, 10) === selectedDate.value,
+    ),
+);
+const blockDates = computed(() =>
+    blocks.value.map((block) => block.starts_at.slice(0, 10)),
 );
 
 const dayAppointments = computed(() =>
@@ -314,7 +443,7 @@ const dayEntries = computed(() => {
         }))
         .filter(
             ({ start, end }) =>
-                !dayAppointments.value.some(
+                ![...dayAppointments.value, ...dayBlocks.value].some(
                     (entry) => entry.starts_at < end && entry.ends_at > start,
                 ),
         )
@@ -322,17 +451,39 @@ const dayEntries = computed(() => {
             key: start,
             start,
             end,
+            href: null,
+            blockId: null,
+            status: null,
+            subtitle: undefined,
             label: props.configuring
                 ? 'Disponible para reservar'
                 : 'Horario de atención',
         }));
     return [
         ...sessions,
+        ...dayBlocks.value.map((entry) => ({
+            key: `block-${entry.id}`,
+            start: entry.starts_at,
+            end: entry.ends_at,
+            href: null,
+            blockId: entry.id,
+            status: null,
+            subtitle: undefined,
+            label: entry.title,
+        })),
         ...dayAppointments.value.map((entry) => ({
             key: String(entry.id),
             start: entry.starts_at,
             end: entry.ends_at,
-            label: `${entry.name}${entry.is_initial_interview ? ' · Primer contacto' : ''} · ${appointmentStatus(entry.status)}`,
+            href: showInternalAppointment.url(entry.id, {
+                query: { from: 'calendar' },
+            }),
+            blockId: null,
+            status: entry.status,
+            subtitle: entry.is_initial_interview
+                ? 'Entrevista inicial'
+                : undefined,
+            label: entry.name,
         })),
     ].sort((first, second) => first.start.localeCompare(second.start));
 });
@@ -340,6 +491,24 @@ const dayEntries = computed(() => {
 function dayTime(timestamp: string) {
     const [date, time] = timestamp.split('T');
     return date === selectedDate.value ? time : `${describeDate(date)} ${time}`;
+}
+
+function reviewSchedule() {
+    if (!props.configuring) return;
+    void review(
+        {
+            title: 'Guardar disponibilidad',
+            description:
+                'Se actualizarán los horarios disponibles. Las citas existentes conservarán su horario.',
+            apply: save,
+        },
+        {
+            url: updateAvailability.url(),
+            method: 'put',
+            data: () => form.data(),
+            setErrors: (errors) => form.clearErrors().setError(errors),
+        },
+    );
 }
 
 function save() {
@@ -358,10 +527,21 @@ function save() {
 </script>
 
 <template>
-    <section class="mx-auto grid w-full max-w-5xl gap-6 p-4 sm:p-6">
+    <section
+        class="mx-auto grid w-full max-w-5xl gap-6 p-4 sm:p-6"
+        :class="{ 'max-md:pb-20 lg:flex lg:flex-1 lg:flex-col': !configuring }"
+    >
         <Head :title="configuring ? 'Configurar disponibilidad' : 'Agenda'" />
-        <form novalidate @submit.prevent="save">
-            <fieldset :disabled="form.processing" class="grid gap-5">
+        <form
+            novalidate
+            :class="{ 'lg:flex lg:flex-1 lg:flex-col': !configuring }"
+            @submit.prevent="reviewSchedule"
+        >
+            <fieldset
+                :disabled="form.processing"
+                class="grid min-w-0 gap-5"
+                :class="{ 'lg:flex-1': !configuring }"
+            >
                 <template v-if="configuring">
                     <section class="grid gap-4 border-b pb-6">
                         <header class="grid gap-1">
@@ -848,7 +1028,12 @@ function save() {
                         </div>
                     </section>
                 </template>
-                <section class="grid gap-4">
+                <section
+                    class="grid gap-4"
+                    :class="{
+                        'lg:grid-rows-[auto_minmax(0,1fr)]': !configuring,
+                    }"
+                >
                     <header class="grid gap-1">
                         <h2 class="text-base font-semibold">
                             {{
@@ -891,12 +1076,14 @@ function save() {
                     </header>
                     <div class="grid gap-5 lg:grid-cols-2">
                         <ScheduleCalendar
+                            class="self-start"
                             v-model="selectedDate"
                             v-model:month="previewMonth"
                             :today="today"
                             :markers="previewMarkers"
                             :show-capacity="configuring"
                             :exception-dates="exceptionDates"
+                            :block-dates="configuring ? undefined : blockDates"
                             :appointment-dates="
                                 configuring ? undefined : appointmentDates
                             "
@@ -923,32 +1110,127 @@ function save() {
                                         : 'Cierre por excepción'
                                 }}
                             </p>
-                            <Button
-                                v-if="!configuring"
-                                as-child
-                                variant="outline"
-                                class="justify-self-start"
-                            >
-                                <Link
-                                    :href="
-                                        internalAppointments({
-                                            query: {
-                                                date: selectedDate,
-                                                request: 1,
-                                            },
-                                        })
+                            <Sheet v-if="!configuring" v-model:open="blockOpen">
+                                <SheetTrigger as-child>
+                                    <Button
+                                        type="button"
+                                        :variant="
+                                            isMobile ? 'default' : 'outline'
+                                        "
+                                        class="max-md:fixed max-md:right-4 max-md:bottom-[calc(5.25rem+env(safe-area-inset-bottom))] max-md:z-30 max-md:h-14 max-md:rounded-full max-md:px-5 max-md:shadow-md md:w-fit"
+                                    >
+                                        <Lock aria-hidden="true" /> Bloquear
+                                        horario
+                                    </Button>
+                                </SheetTrigger>
+                                <SheetContent
+                                    :side="isMobile ? 'bottom' : 'right'"
+                                    class="overflow-y-auto p-4 sm:p-6"
+                                    :class="
+                                        isMobile
+                                            ? 'max-h-[85dvh] rounded-t-xl pb-[max(1rem,env(safe-area-inset-bottom))]'
+                                            : 'h-dvh w-full max-w-md sm:max-w-md'
                                     "
                                 >
-                                    <Plus aria-hidden="true" /> Registrar cita
-                                </Link>
-                            </Button>
+                                    <SheetHeader class="p-0 pr-6">
+                                        <SheetTitle
+                                            >Bloquear horario</SheetTitle
+                                        >
+                                        <SheetDescription class="grid gap-1">
+                                            <span
+                                                class="text-lg leading-snug font-semibold text-foreground capitalize"
+                                            >
+                                                {{ selectedDateLabel }}
+                                            </span>
+                                            <span>Hora de Quito</span>
+                                        </SheetDescription>
+                                    </SheetHeader>
+                                    <form
+                                        novalidate
+                                        class="grid gap-4"
+                                        @submit.prevent="reviewBlock"
+                                    >
+                                        <div class="grid gap-2">
+                                            <Label for="block-title"
+                                                >Título (opcional)</Label
+                                            >
+                                            <Input
+                                                id="block-title"
+                                                v-model="blockForm.title"
+                                                maxlength="120"
+                                                placeholder="Bloqueo personal"
+                                                aria-describedby="block-title-hint"
+                                            />
+                                            <p
+                                                id="block-title-hint"
+                                                class="text-sm text-muted-foreground"
+                                            >
+                                                El título solo lo puedes ver tú.
+                                            </p>
+                                            <InputError
+                                                :message="
+                                                    blockForm.errors.title
+                                                "
+                                            />
+                                        </div>
+                                        <div class="grid gap-4">
+                                            <div class="grid gap-2">
+                                                <Label for="block-start"
+                                                    >Desde</Label
+                                                >
+                                                <AvailabilityTimeSelect
+                                                    id="block-start"
+                                                    v-model="blockForm.start"
+                                                    class="w-full"
+                                                />
+                                                <InputError
+                                                    :message="
+                                                        blockForm.errors.start
+                                                    "
+                                                />
+                                            </div>
+                                            <div class="grid gap-2">
+                                                <Label for="block-end"
+                                                    >Hasta</Label
+                                                >
+                                                <AvailabilityTimeSelect
+                                                    id="block-end"
+                                                    v-model="blockForm.end"
+                                                    class="w-full"
+                                                />
+                                                <InputError
+                                                    :message="
+                                                        blockForm.errors.end
+                                                    "
+                                                />
+                                            </div>
+                                        </div>
+                                        <InputError
+                                            :message="
+                                                blockForm.errors.date ||
+                                                confirmationError
+                                            "
+                                        />
+                                        <Button
+                                            type="submit"
+                                            class="min-h-11 w-full sm:w-fit"
+                                            :disabled="
+                                                blockForm.processing ||
+                                                validating
+                                            "
+                                        >
+                                            Guardar bloqueo
+                                        </Button>
+                                    </form>
+                                </SheetContent>
+                            </Sheet>
                             <p
                                 v-if="calendarUnavailable"
                                 role="alert"
                                 class="text-sm text-destructive"
                             >
-                                No se pudieron cargar las citas del mes.
-                                Actualiza la página para reintentar.
+                                No se pudo cargar la agenda del mes. Actualiza
+                                la página para reintentar.
                             </p>
                             <p
                                 v-if="!dayEntries.length"
@@ -968,15 +1250,85 @@ function save() {
                                 <li
                                     v-for="entry in dayEntries"
                                     :key="entry.key"
-                                    class="grid gap-1 py-3 text-sm sm:grid-cols-[8rem_1fr] sm:items-baseline"
+                                    class="grid gap-2 py-3"
                                 >
-                                    <span class="font-medium tabular-nums">
-                                        {{ dayTime(entry.start) }} –
-                                        {{ dayTime(entry.end) }}
-                                    </span>
-                                    <span class="text-muted-foreground">{{
-                                        entry.label
-                                    }}</span>
+                                    <div
+                                        class="grid grid-cols-[7rem_minmax(0,1fr)] items-baseline gap-3 text-sm"
+                                    >
+                                        <span
+                                            class="font-mono font-medium whitespace-nowrap tabular-nums"
+                                        >
+                                            {{ dayTime(entry.start) }} – {{
+                                                dayTime(entry.end)
+                                            }}
+                                        </span>
+                                        <span
+                                            v-if="
+                                                !entry.href &&
+                                                entry.blockId === null
+                                            "
+                                            class="text-muted-foreground"
+                                        >
+                                            {{ entry.label }}
+                                        </span>
+                                    </div>
+                                    <ul
+                                        v-if="
+                                            entry.href || entry.blockId !== null
+                                        "
+                                    >
+                                        <MobileTableRow
+                                            :href="entry.href"
+                                            :title="entry.label"
+                                            :subtitle="entry.subtitle"
+                                            :status="
+                                                entry.status
+                                                    ? professionalAppointmentStatus(
+                                                          entry.status,
+                                                      )
+                                                    : 'Bloqueo personal'
+                                            "
+                                        >
+                                            <template #icon>
+                                                <AppointmentStatusIcon
+                                                    v-if="entry.status"
+                                                    :status="entry.status"
+                                                    operational
+                                                    icon-only
+                                                />
+                                                <span
+                                                    v-else
+                                                    class="grid size-7 place-items-center rounded-full bg-accent/70 text-primary"
+                                                >
+                                                    <Lock
+                                                        class="size-3.5"
+                                                        aria-hidden="true"
+                                                    />
+                                                </span>
+                                            </template>
+                                            <template
+                                                v-if="entry.blockId !== null"
+                                                #actions
+                                            >
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="icon-sm"
+                                                    :disabled="
+                                                        removingBlock !== null
+                                                    "
+                                                    :aria-label="`Eliminar bloqueo ${entry.label}`"
+                                                    @click="
+                                                        reviewRemoveBlock(
+                                                            entry.blockId,
+                                                        )
+                                                    "
+                                                >
+                                                    <X aria-hidden="true" />
+                                                </Button>
+                                            </template>
+                                        </MobileTableRow>
+                                    </ul>
                                 </li>
                             </ul>
                         </section>
@@ -995,12 +1347,20 @@ function save() {
                     </p>
                     <Button
                         type="submit"
-                        :disabled="!form.isDirty || form.processing"
+                        :disabled="
+                            !form.isDirty || form.processing || validating
+                        "
                     >
                         Guardar disponibilidad
                     </Button>
                 </div>
             </fieldset>
         </form>
+        <InputError v-if="!blockOpen" :message="confirmationError" />
+        <ManagementConfirmation
+            :action="action"
+            @confirm="confirm"
+            @cancel="cancel"
+        />
     </section>
 </template>

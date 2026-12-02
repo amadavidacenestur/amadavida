@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Enums\UserRole;
 use App\Models\Appointment;
 use App\Models\User;
+use App\Notifications\AppointmentActivity;
 use App\Services\AppointmentTransfers;
+use App\Services\PlatformNotices;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -49,6 +51,10 @@ class AppointmentTransferController extends Controller
                 ...$details,
                 'receipt_path' => $path,
             ]);
+
+            if ($user->role === UserRole::Applicant) {
+                PlatformNotices::assistants(new AppointmentActivity(AppointmentActivity::TRANSFER_RECEIVED, $pending->id));
+            }
 
             if ($confirmPayment) {
                 $pending->markPaymentConfirmed($user, $details['voucher']);

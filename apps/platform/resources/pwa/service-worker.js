@@ -68,14 +68,64 @@ async function loadAsset(request) {
 }
 
 self.addEventListener('push', (event) => {
-    event.waitUntil(
-        self.registration.showNotification('Amada Vida', {
-            body: 'Tienes una nueva notificación. Abre la plataforma para consultarla.',
-            icon: '/brand/pwa-192.png',
-            tag: 'amada-vida-update',
-        }),
-    );
+    event.waitUntil(receivePush(event));
 });
+
+async function receivePush(event) {
+    let update;
+    try {
+        update = event.data?.json()?.data;
+    } catch {
+        update = null;
+    }
+
+    const windows = await self.clients.matchAll({
+        type: 'window',
+        includeUncontrolled: true,
+    });
+    const validUpdate =
+        update?.type === 'platform-update' &&
+        Number.isInteger(update.recipient);
+    const focused = validUpdate
+        ? windows.find(
+              (window) =>
+                  window.visibilityState === 'visible' && window.focused,
+          )
+        : null;
+
+    if (validUpdate) {
+        for (const window of windows) {
+            if (window !== focused) window.postMessage(update);
+        }
+    }
+    const played = focused ? await requestChime(focused, update) : false;
+
+    await self.registration.showNotification('Amada Vida', {
+        body: 'Tienes una nueva notificación. Abre la plataforma para consultarla.',
+        icon: '/brand/pwa-192.png',
+        tag: 'amada-vida-update',
+        renotify: true,
+        silent: played,
+    });
+}
+
+function requestChime(window, update) {
+    return new Promise((resolve) => {
+        const { port1, port2 } = new MessageChannel();
+        const finish = (played) => {
+            clearTimeout(timeout);
+            port1.close();
+            resolve(played);
+        };
+        const timeout = setTimeout(() => finish(false), 350);
+        port1.onmessage = ({ data }) => finish(data?.played === true);
+        try {
+            window.postMessage({ ...update, playSound: true }, [port2]);
+        } catch {
+            finish(false);
+        }
+    });
+}
 
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();

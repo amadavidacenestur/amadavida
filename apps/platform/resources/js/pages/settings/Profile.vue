@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { Form, Head, usePage } from '@inertiajs/vue3';
+import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
+import ManagementConfirmation from '@/components/ManagementConfirmation.vue';
+import { useManagementConfirmation } from '@/composables/useManagementConfirmation';
+import { availability, calendar, internalAppointments } from '@/routes/agenda';
 import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
 import DeleteUser from '@/components/DeleteUser.vue';
 import Heading from '@/components/Heading.vue';
@@ -25,6 +28,52 @@ defineOptions({
 
 const page = usePage();
 const user = computed(() => page.props.auth.user);
+const isProfessional = computed(() => user.value.role === 'professional');
+const form = useForm({ name: user.value.name, email: user.value.email });
+const {
+    action,
+    validating,
+    error: confirmationError,
+    review,
+    confirm,
+    cancel,
+} = useManagementConfirmation();
+
+function saveProfile() {
+    form.patch(ProfileController.update.url(), {
+        preserveScroll: true,
+        onSuccess: () => form.defaults(),
+    });
+}
+
+function reviewProfile() {
+    if (!isProfessional.value) {
+        saveProfile();
+        return;
+    }
+
+    void review(
+        {
+            title: 'Guardar cambios de perfil',
+            description:
+                'Se actualizarán tus datos. Si cambias el correo, tendrás que verificarlo de nuevo.',
+            apply: saveProfile,
+        },
+        {
+            url: ProfileController.update.url(),
+            method: 'patch',
+            data: () => form.data(),
+            setErrors: (errors) => form.clearErrors().setError(errors),
+        },
+    );
+}
+function reviewVerificationEmail() {
+    void review({
+        title: 'Reenviar correo de verificación',
+        description: `Enviaremos un nuevo enlace de verificación a ${user.value.email}.`,
+        apply: () => router.post(send.url(), {}, { preserveScroll: true }),
+    });
+}
 </script>
 
 <template>
@@ -32,57 +81,79 @@ const user = computed(() => page.props.auth.user);
 
     <h1 class="sr-only">Perfil</h1>
 
+    <section v-if="isProfessional" class="mb-6 grid gap-3">
+        <h2 class="text-lg font-semibold">Gestión profesional</h2>
+        <div class="grid gap-2 sm:flex sm:flex-wrap">
+            <Button as-child variant="outline"
+                ><Link :href="calendar()">Agenda</Link></Button
+            >
+            <Button as-child variant="outline"
+                ><Link :href="internalAppointments()">Citas</Link></Button
+            >
+            <Button as-child variant="outline"
+                ><Link :href="availability()"
+                    >Configurar disponibilidad</Link
+                ></Button
+            >
+        </div>
+    </section>
+
     <div class="flex flex-col space-y-6">
         <Heading
             variant="small"
-            title="Profile"
-            description="Update your name and email address"
+            title="Datos del perfil"
+            description="Actualiza tu nombre y correo electrónico."
         />
 
-        <Form
-            novalidate
-            v-bind="ProfileController.update.form()"
-            class="space-y-6"
-            v-slot="{ errors, processing }"
-        >
+        <form novalidate class="space-y-6" @submit.prevent="reviewProfile">
             <div class="grid gap-2">
-                <Label for="name">Name</Label>
+                <Label for="name">Nombre</Label>
                 <Input
                     id="name"
                     class="mt-1 block w-full"
                     name="name"
-                    :default-value="user.name"
+                    v-model="form.name"
                     required
                     autocomplete="name"
-                    placeholder="Full name"
+                    placeholder="Nombre completo"
                 />
-                <InputError class="mt-2" :message="errors.name" />
+                <InputError class="mt-2" :message="form.errors.name" />
             </div>
 
             <div class="grid gap-2">
-                <Label for="email">Email address</Label>
+                <Label for="email">Correo electrónico</Label>
                 <Input
                     id="email"
                     type="email"
                     class="mt-1 block w-full"
                     name="email"
-                    :default-value="user.email"
+                    v-model="form.email"
                     required
                     autocomplete="username"
-                    placeholder="Email address"
+                    placeholder="Correo electrónico"
                 />
-                <InputError class="mt-2" :message="errors.email" />
+                <InputError class="mt-2" :message="form.errors.email" />
             </div>
 
             <div v-if="page.props.mustVerifyEmail && !user.email_verified_at">
                 <p class="-mt-4 text-sm text-muted-foreground">
-                    Your email address is unverified.
+                    Tu correo electrónico está pendiente de verificación.
+                    <Button
+                        v-if="isProfessional"
+                        type="button"
+                        variant="ghost"
+                        class="px-1 text-sm text-primary"
+                        @click="reviewVerificationEmail"
+                    >
+                        Reenviar correo de verificación
+                    </Button>
                     <Link
+                        v-else
                         :href="send()"
                         as="button"
                         class="text-foreground underline decoration-neutral-300 underline-offset-4 transition-colors duration-300 ease-out hover:decoration-current!"
                     >
-                        Click here to re-send the verification email.
+                        Reenviar correo de verificación.
                     </Link>
                 </p>
 
@@ -90,17 +161,25 @@ const user = computed(() => page.props.auth.user);
                     v-if="page.props.status === 'verification-link-sent'"
                     class="mt-2 text-sm font-medium text-green-600"
                 >
-                    A new verification link has been sent to your email address.
+                    Enviamos un nuevo enlace de verificación a tu correo.
                 </div>
             </div>
 
             <div class="flex items-center gap-4">
-                <Button :disabled="processing" data-test="update-profile-button"
-                    >Save</Button
+                <Button
+                    :disabled="form.processing || validating"
+                    data-test="update-profile-button"
+                    >Guardar</Button
                 >
             </div>
-        </Form>
+        </form>
     </div>
 
-    <DeleteUser />
+    <InputError :message="confirmationError" />
+    <ManagementConfirmation
+        :action="action"
+        @confirm="confirm"
+        @cancel="cancel"
+    />
+    <DeleteUser :validate-before-confirm="isProfessional" />
 </template>
