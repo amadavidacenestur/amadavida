@@ -58,6 +58,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('settings/notifications', [PlatformNotificationController::class, 'settings'])->name('notifications.settings');
     Route::post('settings/notifications/device', [PlatformNotificationController::class, 'subscribe'])->middleware('throttle:12,1')->name('notifications.subscribe');
+    Route::post('settings/notifications/test', [PlatformNotificationController::class, 'testPush'])->middleware('throttle:3,1')->name('notifications.testPush');
     Route::delete('settings/notifications/device', [PlatformNotificationController::class, 'unsubscribe'])->name('notifications.unsubscribe');
 
     Route::middleware(RequireUserRole::class.':'.UserRole::Applicant->value)->group(function () {

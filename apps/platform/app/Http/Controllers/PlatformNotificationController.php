@@ -110,6 +110,7 @@ class PlatformNotificationController extends Controller
 
         return Inertia::render('settings/Notifications', [
             ...PlatformNotices::deviceSettings($user),
+            'pushTestStatus' => $request->session()->get('push_test_status'),
             'hasInbox' => in_array($user->role, [UserRole::Assistant, UserRole::Professional], true),
         ]);
     }
@@ -126,9 +127,11 @@ class PlatformNotificationController extends Controller
                     'web.push.apple.com',
                 ];
 
+                $host = is_array($endpoint) ? ($endpoint['host'] ?? '') : '';
+
                 if (
                     ! is_array($endpoint) ||
-                    ! in_array($endpoint['host'] ?? '', $hosts, true) ||
+                    (! in_array($host, $hosts, true) && ! str_ends_with($host, '.web.push.apple.com')) ||
                     isset($endpoint['user']) ||
                     isset($endpoint['fragment']) ||
                     ($endpoint['port'] ?? 443) !== 443
@@ -147,6 +150,18 @@ class PlatformNotificationController extends Controller
         $request->session()->put(self::PUSH_ENDPOINT_SESSION_KEY, $details['endpoint']);
 
         return to_route($request->boolean('from_dashboard') ? 'dashboard' : 'notifications.settings');
+    }
+
+    public function testPush(Request $request): RedirectResponse
+    {
+        $user = $this->user($request);
+        if (! PlatformPush::configured() || ! $user->pushSubscriptions()->exists()) {
+            return to_route('notifications.settings')->withErrors(['pushTest' => 'Activa las notificaciones en un dispositivo para enviar una prueba.']);
+        }
+
+        $user->notify(new PlatformPush(test: true));
+
+        return to_route('notifications.settings')->with('push_test_status', 'Prueba solicitada. Revisa los avisos de tus dispositivos registrados.');
     }
 
     public function unsubscribe(Request $request): RedirectResponse

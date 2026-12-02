@@ -2,7 +2,6 @@
 
 namespace App\Notifications;
 
-use App\Enums\UserRole;
 use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -14,9 +13,18 @@ class PlatformPush extends Notification implements ShouldQueue
 {
     use Queueable;
 
+    public function __construct(public bool $test = false) {}
+
     public static function configured(): bool
     {
-        return filled(config('webpush.vapid.public_key')) && filled(config('webpush.vapid.private_key'));
+        $subject = config('webpush.vapid.subject') ?: config('app.url');
+
+        return is_string($subject)
+            && (str_starts_with($subject, 'mailto:')
+                ? filter_var(substr($subject, 7), FILTER_VALIDATE_EMAIL) !== false
+                : str_starts_with($subject, 'https://') && filter_var($subject, FILTER_VALIDATE_URL) !== false)
+            && filled(config('webpush.vapid.public_key'))
+            && filled(config('webpush.vapid.private_key'));
     }
 
     /** @return list<class-string<WebPushChannel>> */
@@ -27,14 +35,14 @@ class PlatformPush extends Notification implements ShouldQueue
 
     public function shouldSend(User $notifiable): bool
     {
-        return self::configured() && in_array($notifiable->role, [UserRole::Assistant, UserRole::Professional], true) && $notifiable->hasVerifiedEmail();
+        return self::configured() && $notifiable->hasVerifiedEmail();
     }
 
     public function toWebPush(User $notifiable): WebPushMessage
     {
         return (new WebPushMessage)
             ->title('Amada Vida')
-            ->data(['type' => 'platform-update', 'recipient' => $notifiable->id])
+            ->data(['type' => 'platform-update', 'recipient' => $notifiable->id, ...($this->test ? ['test' => true] : [])])
             ->body('Tienes una nueva notificación en la plataforma.');
     }
 }

@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Form, Head, Link } from '@inertiajs/vue3';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { usePushDevice } from '@/composables/usePushDevice';
-import { settings } from '@/routes/notifications';
+import { settings, testPush } from '@/routes/notifications';
 import { install } from '@/routes/platform-app';
 
 const props = defineProps<{
     publicKey: string | null;
     subscribedDevices: string[];
     hasInbox: boolean;
+    pushTestStatus?: string | null;
 }>();
 
 defineOptions({
@@ -60,6 +61,36 @@ const { busy, ready, message, pushEnabled, enablePush, disablePush } =
                 @click="enablePush"
                 >Activar en este dispositivo</Button
             >
+            <Form
+                v-if="pushEnabled && publicKey"
+                v-bind="testPush.form()"
+                :options="{ preserveScroll: true }"
+                v-slot="{ processing, errors }"
+                class="grid gap-2"
+            >
+                <Button
+                    type="submit"
+                    variant="outline"
+                    class="min-h-11 w-full sm:w-fit"
+                    :disabled="busy || processing"
+                >
+                    Enviar notificación de prueba
+                </Button>
+                <p
+                    v-if="errors.pushTest"
+                    role="alert"
+                    class="text-sm text-destructive"
+                >
+                    {{ errors.pushTest }}
+                </p>
+                <p
+                    v-else-if="pushTestStatus"
+                    role="status"
+                    class="text-sm text-muted-foreground"
+                >
+                    {{ pushTestStatus }}
+                </p>
+            </Form>
             <p v-if="message" role="alert" class="text-sm text-destructive">
                 {{ message }}
             </p>

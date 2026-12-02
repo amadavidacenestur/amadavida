@@ -8,6 +8,7 @@ use App\Notifications\AppointmentActivity;
 use App\Notifications\AppointmentConfirmed;
 use App\Notifications\FirstContactReceived;
 use App\Notifications\PlatformPush;
+use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
 
 test('first contact stores private unread notifications only for verified assistants', function () {
@@ -62,7 +63,7 @@ test('an assistant can manage push subscriptions for their own device', function
     $this->actingAs($assistant)->postJson(route('notifications.subscribe'), $subscription)
         ->assertServiceUnavailable();
 
-    config(['webpush.vapid.public_key' => 'test-public', 'webpush.vapid.private_key' => 'test-private']);
+    config(['webpush.vapid.subject' => 'mailto:push@example.test', 'webpush.vapid.public_key' => 'test-public', 'webpush.vapid.private_key' => 'test-private']);
     $this->postJson(route('notifications.subscribe'), [
         ...$subscription,
         'endpoint' => 'https://example.test/device',
@@ -131,7 +132,7 @@ test('web push carries a refresh signal for its recipient without operation deta
 });
 
 test('every verified role can activate push from its dashboard', function (UserRole $role) {
-    config(['webpush.vapid.public_key' => 'test-public', 'webpush.vapid.private_key' => 'test-private']);
+    config(['webpush.vapid.subject' => 'mailto:push@example.test', 'webpush.vapid.public_key' => 'test-public', 'webpush.vapid.private_key' => 'test-private']);
     $user = User::factory()->create(['role' => $role]);
     $endpoint = 'https://fcm.googleapis.com/fcm/send/dashboard-device';
 
@@ -151,3 +152,22 @@ test('every verified role can activate push from its dashboard', function (UserR
     $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
         ->where('pushDevice.subscribedDevices', []));
 })->with(UserRole::cases());
+
+test('a verified user can queue a generic push test only with a registered device and valid VAPID subject', function () {
+    Notification::fake();
+    $user = User::factory()->create(['role' => UserRole::Applicant]);
+    $this->actingAs($user);
+    config(['app.url' => 'http://localhost', 'webpush.vapid.subject' => null,
+        'webpush.vapid.public_key' => 'test-public', 'webpush.vapid.private_key' => 'test-private']);
+    expect(PlatformPush::configured())->toBeFalse();
+    config(['app.url' => 'https://example.test']);
+    expect(PlatformPush::configured())->toBeTrue();
+
+    $this->post(route('notifications.testPush'))->assertSessionHasErrors('pushTest');
+    Notification::assertNothingSent();
+
+    $user->updatePushSubscription('https://fcm.googleapis.com/fcm/send/test-device');
+    $this->post(route('notifications.testPush'))->assertRedirect(route('notifications.settings'));
+    Notification::assertSentTo($user, PlatformPush::class,
+        fn (PlatformPush $notice): bool => $notice->test && $notice->shouldSend($user));
+});

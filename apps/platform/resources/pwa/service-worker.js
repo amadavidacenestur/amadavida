@@ -100,10 +100,14 @@ async function receivePush(event) {
     }
     const played = focused ? await requestChime(focused, update) : false;
 
+    const test = validUpdate && update.test === true;
     await self.registration.showNotification('Amada Vida', {
-        body: 'Tienes una nueva notificación. Abre la plataforma para consultarla.',
+        body: test
+            ? 'Esta es una notificación de prueba.'
+            : 'Tienes una nueva notificación. Abre la plataforma para consultarla.',
+        data: { test },
         icon: '/brand/pwa-192.png',
-        tag: 'amada-vida-update',
+        tag: test ? 'amada-vida-test' : 'amada-vida-update',
         renotify: true,
         silent: played,
     });
@@ -129,7 +133,10 @@ function requestChime(window, update) {
 
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
-    const inbox = new URL('/notificaciones', self.location.origin).href;
+    const destination = event.notification.data?.test
+        ? '/dashboard'
+        : '/notificaciones';
+    const inbox = new URL(destination, self.location.origin).href;
 
     event.waitUntil(
         self.clients.matchAll({ type: 'window' }).then((windows) => {
