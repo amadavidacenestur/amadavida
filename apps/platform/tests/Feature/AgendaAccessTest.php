@@ -72,13 +72,14 @@ test('staff accounts have a server-assigned role and receive an invitation', fun
 
     $assignments = [
         [UserRole::Administrator, UserRole::Assistant],
+        [UserRole::Administrator, UserRole::Professional],
         [UserRole::Assistant, UserRole::Professional],
         [UserRole::Assistant, UserRole::Applicant],
     ];
 
     foreach ($assignments as [$creator, $target]) {
         $this->actingAs(User::factory()->create(['role' => $creator]));
-        $email = $target->value.'@example.test';
+        $email = $creator->value.'-'.$target->value.'@example.test';
 
         $this->get(route('staff.create'))->assertOk();
         $this->post(route('staff.store'), [
@@ -162,4 +163,20 @@ test('a directory fixes the creation role and receives the assistant back after 
 
     $professional = User::query()->where('email', $details['email'])->sole();
     Notification::assertSentTo($professional, AccountInvitation::class);
+});
+
+test('administrators can invite only assistants and professionals', function () {
+    $this->actingAs(User::factory()->create(['role' => UserRole::Administrator]));
+    $this->get(route('staff.create'))->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('allowedRoles', ['assistant', 'professional']));
+
+    foreach ([UserRole::Applicant, UserRole::Administrator] as $role) {
+        $this->postJson(route('staff.store', ['directory' => 'applicant']), [
+            'name' => 'Cuenta ficticia',
+            'email' => 'denied@example.test',
+            'role' => $role->value,
+        ])->assertUnprocessable()->assertJsonValidationErrors('role');
+    }
+
+    $this->assertDatabaseMissing('users', ['email' => 'denied@example.test']);
 });
