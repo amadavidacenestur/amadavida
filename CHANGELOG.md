@@ -3,6 +3,7 @@
 ## Sin publicar
 
 - Se incorpora el pago de citas por PayPal Sandbox con tarifa configurable de 20 USD por defecto y confirmación automática tras validar la captura.
+- La persona solicitante revisa y confirma el horario antes de iniciar el apartado de 12 horas. En móvil, la confirmación se abre en un panel inferior.
 
 - Se incorpora el código del proyecto `PRYAV202611` al levantamiento de requerimientos.
 - Se documentan las reglas de commits semánticos, atómicos y en español, el versionamiento semántico y la actualización obligatoria de este registro en cada PR.

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { CalendarDays, Info } from '@lucide/vue';
 import { createColumnHelper } from '@tanstack/vue-table';
+import { useMediaQuery } from '@vueuse/core';
 import {
     Head,
     Link,
@@ -20,7 +21,22 @@ import PaymentSheetContent from '@/components/PaymentSheetContent.vue';
 import ScheduleCalendar from '@/components/ScheduleCalendar.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Sheet, SheetTrigger } from '@/components/ui/sheet';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import {
+    Sheet,
+    SheetContent,
+    SheetDescription,
+    SheetHeader,
+    SheetTitle,
+    SheetTrigger,
+} from '@/components/ui/sheet';
 import { Label } from '@/components/ui/label';
 import {
     Select,
@@ -120,6 +136,8 @@ const filters = useForm({
     professional_id: props.professionalId ? String(props.professionalId) : '',
 });
 const confirmPaymentOpen = ref(false);
+const bookingConfirmationOpen = ref(false);
+const isMobile = useMediaQuery('(width < 48rem)');
 const form = useForm({
     professional_id: props.professionalId ? String(props.professionalId) : '',
     client_id: props.clientId ? String(props.clientId) : '',
@@ -334,17 +352,23 @@ if (!customer) {
     );
 }
 
-function bookSession(start: string) {
-    if (
-        form.processing ||
-        filters.processing ||
-        props.date !== filters.date ||
-        props.professionalId !== Number(filters.professional_id)
-    )
-        return;
-    form.starts_at = start;
-    save();
-}
+const selectedSlot = computed(() =>
+    props.slots.find((slot) => slot.start === form.starts_at),
+);
+const selectedProfessional = computed(() =>
+    props.professionals.find(
+        (professional) => professional.id === props.professionalId,
+    ),
+);
+
+const canReviewSession = computed(
+    () =>
+        Boolean(selectedSlot.value) &&
+        !form.processing &&
+        !filters.processing &&
+        props.date === filters.date &&
+        props.professionalId === Number(filters.professional_id),
+);
 
 function save(confirmPayment = false) {
     const selectedStart = form.starts_at;
@@ -362,6 +386,7 @@ function save(confirmPayment = false) {
     ).post(customer ? storeAppointment.url() : storeInternalAppointment.url(), {
         preserveScroll: true,
         onError: (errors) => {
+            bookingConfirmationOpen.value = false;
             if (
                 Object.keys(errors).some(
                     (field) =>
@@ -381,6 +406,7 @@ function save(confirmPayment = false) {
                 ?.focus();
         },
         onSuccess: () => {
+            bookingConfirmationOpen.value = false;
             form.reset(
                 'client_id',
                 'starts_at',
@@ -504,8 +530,8 @@ function save(confirmPayment = false) {
                                 id="booking-reason-hint"
                                 class="text-sm text-muted-foreground"
                             >
-                                Describe brevemente el motivo. Después, elige un
-                                horario para apartar la sesión.
+                                Describe brevemente el motivo, elige un horario
+                                y pulsa Reservar para revisar la cita.
                             </p>
                             <InputError
                                 id="booking-reason-error"
@@ -517,30 +543,49 @@ function save(confirmPayment = false) {
                                 v-for="slot in slots"
                                 :key="slot.start"
                                 type="button"
-                                variant="outline"
-                                class="grid h-auto min-h-11 gap-0.5 px-2 py-2 tabular-nums"
-                                :aria-label="`Apartar sesión de ${slot.start.slice(11)} a ${slot.end.slice(11)}`"
-                                @click="bookSession(slot.start)"
+                                :variant="
+                                    form.starts_at === slot.start
+                                        ? 'default'
+                                        : 'outline'
+                                "
+                                class="min-h-11 tabular-nums"
+                                :aria-pressed="form.starts_at === slot.start"
+                                :aria-label="`Seleccionar horario de ${slot.start.slice(11)} a ${slot.end.slice(11)}`"
+                                @click="form.starts_at = slot.start"
                             >
                                 <span
                                     >{{ slot.start.slice(11) }} –
                                     {{ slot.end.slice(11) }}</span
                                 >
-                                <span class="text-xs text-muted-foreground"
-                                    >Apartar sesión</span
-                                >
                             </Button>
                         </div>
                     </div>
-                    <Button
-                        v-if="nextAvailableDate && !filters.processing"
-                        type="button"
-                        variant="outline"
-                        class="justify-self-start"
-                        @click="selectNextAvailableDate"
+                    <div
+                        v-if="
+                            !filters.processing &&
+                            (nextAvailableDate || slots.length)
+                        "
+                        class="flex flex-col gap-2 md:flex-row md:flex-wrap md:justify-end"
                     >
-                        Consultar {{ describeDate(nextAvailableDate) }}
-                    </Button>
+                        <Button
+                            v-if="nextAvailableDate"
+                            type="button"
+                            variant="outline"
+                            class="min-h-11 w-full md:w-auto"
+                            @click="selectNextAvailableDate"
+                        >
+                            Consultar {{ describeDate(nextAvailableDate) }}
+                        </Button>
+                        <Button
+                            v-if="slots.length"
+                            type="button"
+                            class="min-h-11 w-full md:w-auto"
+                            :disabled="!canReviewSession"
+                            @click="bookingConfirmationOpen = true"
+                        >
+                            Reservar
+                        </Button>
+                    </div>
                     <InputError :message="form.errors.starts_at" />
                     <p
                         v-if="form.processing"
@@ -552,6 +597,99 @@ function save(confirmPayment = false) {
                 </section>
             </div>
         </fieldset>
+
+        <component
+            :is="isMobile ? Sheet : Dialog"
+            v-if="customer"
+            :open="bookingConfirmationOpen"
+            @update:open="
+                (open) => {
+                    if (!form.processing) bookingConfirmationOpen = open;
+                }
+            "
+        >
+            <component
+                :is="isMobile ? SheetContent : DialogContent"
+                v-bind="
+                    isMobile ? { side: 'bottom' } : { showCloseButton: false }
+                "
+                :class="
+                    isMobile
+                        ? 'max-h-[85dvh] gap-4 overflow-y-auto rounded-t-xl p-4 pb-[max(1rem,env(safe-area-inset-bottom))]'
+                        : ''
+                "
+            >
+                <component
+                    :is="isMobile ? SheetHeader : DialogHeader"
+                    class="p-0 pr-8"
+                >
+                    <component
+                        :is="isMobile ? SheetTitle : DialogTitle"
+                        class="text-xl leading-snug font-semibold text-foreground"
+                    >
+                        Confirmar solicitud de cita
+                    </component>
+                </component>
+                <dl v-if="selectedSlot" class="grid gap-3 text-foreground">
+                    <div v-if="selectedProfessional">
+                        <dt class="text-sm">Profesional</dt>
+                        <dd class="text-base font-semibold">
+                            {{ selectedProfessional.name }}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="text-sm">Fecha y hora de Quito</dt>
+                        <dd class="text-xl leading-snug font-semibold">
+                            {{ describeDate(selectedSlot.start.slice(0, 10)) }}
+                        </dd>
+                        <dd class="mt-1 text-lg font-semibold tabular-nums">
+                            {{ selectedSlot.start.slice(11) }} –
+                            {{ selectedSlot.end.slice(11) }}
+                        </dd>
+                    </div>
+                </dl>
+                <component
+                    :is="isMobile ? SheetDescription : DialogDescription"
+                    class="grid gap-1 rounded-lg bg-muted p-4 text-base leading-relaxed text-foreground"
+                >
+                    <strong class="text-lg leading-snug"
+                        >Apartado por 12 horas</strong
+                    >
+                    <span>
+                        Al confirmar, la cita queda pendiente de pago. Si el
+                        pago no se confirma dentro de ese plazo, el horario se
+                        libera.
+                    </span>
+                </component>
+                <DialogFooter
+                    class="max-md:flex-col-reverse [&>button]:max-md:w-full"
+                >
+                    <Button
+                        type="button"
+                        variant="outline"
+                        :disabled="form.processing"
+                        @click="bookingConfirmationOpen = false"
+                    >
+                        Volver a elegir
+                    </Button>
+                    <Button
+                        type="button"
+                        :disabled="
+                            form.processing ||
+                            !selectedSlot ||
+                            filters.processing
+                        "
+                        @click="save()"
+                    >
+                        {{
+                            form.processing
+                                ? 'Apartando horario…'
+                                : 'Confirmar y apartar horario'
+                        }}
+                    </Button>
+                </DialogFooter>
+            </component>
+        </component>
 
         <form
             novalidate
