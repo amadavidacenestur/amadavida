@@ -2,6 +2,8 @@
 
 ## Sin publicar
 
+- Se distingue el aviso local del envío push y se registra la aceptación de las pruebas por el proveedor. Se renuevan las suscripciones de dispositivos que conservan una clave VAPID anterior.
+
 - Se centra el logo de acceso en móvil y se configura la barra de estado de la aplicación instalada en iOS. Se añade un aviso push de prueba y diagnóstico de rechazos del proveedor.
 
 - El directorio administrativo muestra el último inicio de sesión y permite restablecer el doble factor o eliminar las claves de acceso de una cuenta con confirmación de contraseña.

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Form, Head, Link } from '@inertiajs/vue3';
+import { ref } from 'vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { usePushDevice } from '@/composables/usePushDevice';
@@ -21,6 +22,32 @@ defineOptions({
 
 const { busy, ready, message, pushEnabled, enablePush, disablePush } =
     usePushDevice(() => props);
+const localTestStatus = ref('');
+const testingLocally = ref(false);
+
+async function testLocally() {
+    testingLocally.value = true;
+    try {
+        const worker = await navigator.serviceWorker.getRegistration();
+        if (!worker?.active || Notification.permission !== 'granted') {
+            localTestStatus.value =
+                'Activa el permiso de notificaciones en este navegador.';
+            return;
+        }
+        await worker.showNotification('Amada Vida', {
+            body: 'Prueba local de este navegador.',
+            icon: '/brand/pwa-192.png',
+            tag: 'amada-vida-local-test',
+            data: { test: true },
+        });
+        localTestStatus.value =
+            'El navegador aceptó el aviso local. Si no ves un banner, revisa el centro de notificaciones del sistema.';
+    } catch {
+        localTestStatus.value = 'El navegador no pudo mostrar el aviso local.';
+    } finally {
+        testingLocally.value = false;
+    }
+}
 </script>
 
 <template>
@@ -91,6 +118,24 @@ const { busy, ready, message, pushEnabled, enablePush, disablePush } =
                     {{ pushTestStatus }}
                 </p>
             </Form>
+            <div v-if="pushEnabled" class="grid gap-2">
+                <Button
+                    type="button"
+                    variant="outline"
+                    class="min-h-11 w-full sm:w-fit"
+                    :disabled="testingLocally"
+                    @click="testLocally"
+                >
+                    Probar aviso local
+                </Button>
+                <p
+                    v-if="localTestStatus"
+                    role="status"
+                    class="text-sm text-muted-foreground"
+                >
+                    {{ localTestStatus }}
+                </p>
+            </div>
             <p v-if="message" role="alert" class="text-sm text-destructive">
                 {{ message }}
             </p>

@@ -29,12 +29,36 @@ export function usePushDevice(
         ).join('');
     }
 
+    function decodeKey(key: string) {
+        return Uint8Array.from(
+            atob(key.replaceAll('-', '+').replaceAll('_', '/')),
+            (character) => character.charCodeAt(0),
+        );
+    }
+
+    function usesServerKey(subscription: PushSubscription, key: Uint8Array) {
+        const existingKey = subscription.options.applicationServerKey;
+        if (!existingKey) return true;
+        const bytes = new Uint8Array(existingKey);
+        return (
+            bytes.length === key.length &&
+            bytes.every((byte, i) => byte === key[i])
+        );
+    }
+
     onMounted(async () => {
         try {
             const registration = await browserSubscription();
             const subscription =
                 await registration?.pushManager.getSubscription();
-            if (subscription) await rememberDevice(subscription.endpoint);
+            const key = settings().publicKey;
+            if (
+                subscription &&
+                key &&
+                usesServerKey(subscription, decodeKey(key))
+            ) {
+                await rememberDevice(subscription.endpoint);
+            }
         } catch {
             // A browser with push disabled has no active subscription to match.
         } finally {
@@ -77,15 +101,17 @@ export function usePushDevice(
                 );
             }
 
-            const key = publicKey.replaceAll('-', '+').replaceAll('_', '/');
+            const key = decodeKey(publicKey);
+            let existing = await registration.pushManager.getSubscription();
+            if (existing && !usesServerKey(existing, key)) {
+                await existing.unsubscribe();
+                existing = null;
+            }
             const subscription =
-                (await registration.pushManager.getSubscription()) ??
+                existing ??
                 (await registration.pushManager.subscribe({
                     userVisibleOnly: true,
-                    applicationServerKey: Uint8Array.from(
-                        atob(key),
-                        (character) => character.charCodeAt(0),
-                    ),
+                    applicationServerKey: key.buffer,
                 }));
 
             const data = subscription.toJSON();
