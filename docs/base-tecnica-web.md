@@ -83,3 +83,22 @@ Cada despliegue crea una versión independiente, comparte `.env` y `storage`, ej
 Si falla el envío push en el VPS, comprobar que `APP_URL` corresponde al dominio HTTPS y configurar explícitamente `VAPID_SUBJECT=https://amadavida.bvelastegui.dev` en pruebas. Tras editar el entorno, ejecutar `php artisan config:cache` y `php artisan queue:restart` desde la versión activa. Con `QUEUE_CONNECTION=database`, mantener `php artisan queue:work` bajo el gestor de servicios del VPS. `queue:restart` pide al trabajador que salga y el gestor debe volver a iniciarlo. Revisar `php artisan queue:failed` y los registros de Laravel para distinguir trabajos fallidos de rechazos HTTP del proveedor. Conservar el par de claves VAPID existente para que las suscripciones sigan siendo válidas.
 
 Un trabajo de cola procesado puede recibir un rechazo del proveedor. Si el log muestra HTTP 403 de FCM, renovar la suscripción del navegador con la clave pública actual. Si una suscripción nueva también falla, comprobar que ambas claves VAPID formen un par, que web y worker lean la misma configuración y que el reloj del VPS esté sincronizado. El aviso local comprueba la presentación del navegador. El envío de prueba registra por separado la aceptación del proveedor.
+
+## Datos para la revisión de la clienta
+
+Ejecutar el seeder explícitamente desde la plataforma en pruebas, con el usuario de despliegue. El entorno debe ser `staging`, `testing` o `local`.
+
+```bash
+cd /var/www/amadavida/current
+php artisan db:seed --class=ClientReviewSeeder
+```
+
+Al crear las cuentas por primera vez, la consola muestra el correo y una contraseña distinta para cada perfil. Compartir las contraseñas por un canal privado. Una segunda ejecución conserva las cuentas, las contraseñas y el avance de los casos existentes.
+
+| Perfil | Correo | Qué revisar |
+| --- | --- | --- |
+| Asistente | `asistente@demo.amadavida.test` | Gestionar una solicitud nueva, agendar una entrevista y revisar pagos. |
+| Profesional | `profesional@demo.amadavida.test` | Consultar la agenda y registrar la conclusión de una entrevista de prueba. |
+| Cliente | `cliente@demo.amadavida.test` | Consultar citas, probar una reserva y registrar una transferencia ficticia. |
+
+Los correos y números de contacto son ficticios. Para probar un pago en línea, usar el entorno Sandbox de PayPal.

@@ -2,6 +2,8 @@
 
 ## Sin publicar
 
+- Se incorpora un seeder para la revisión en pruebas con accesos ficticios de asistente, profesional y cliente, solicitudes y citas de ejemplo.
+
 - Se distingue el aviso local del envío push y se registra la aceptación de las pruebas por el proveedor. Se renuevan las suscripciones de dispositivos que conservan una clave VAPID anterior.
 
 - Se centra el logo de acceso en móvil y se configura la barra de estado de la aplicación instalada en iOS. Se añade un aviso push de prueba y diagnóstico de rechazos del proveedor.
