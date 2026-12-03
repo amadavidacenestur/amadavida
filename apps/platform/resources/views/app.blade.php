@@ -9,6 +9,7 @@
         <link rel="icon" href="{{ asset('brand/logo.webp') }}" type="image/webp">
 
         @if (! \Illuminate\Support\Facades\Vite::isRunningHot())
+            <meta name="mobile-web-app-capable" content="yes">
             <meta name="apple-mobile-web-app-capable" content="yes">
             <meta name="apple-mobile-web-app-status-bar-style" content="default">
             <link rel="manifest" href="{{ asset('app.webmanifest') }}">

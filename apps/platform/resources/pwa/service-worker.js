@@ -95,7 +95,12 @@ async function receivePush(event) {
 
     if (validUpdate) {
         for (const window of windows) {
-            if (window !== focused) window.postMessage(update);
+            if (window === focused) continue;
+            try {
+                window.postMessage(update);
+            } catch {
+                // A tab may close while the push is being handled.
+            }
         }
     }
     const played = focused ? await requestChime(focused, update) : false;

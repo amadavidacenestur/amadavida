@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use NotificationChannels\WebPush\Events\NotificationFailed;
+use NotificationChannels\WebPush\Events\NotificationSent;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -36,6 +37,15 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(function (Login $event): void {
             if ($event->guard === 'web' && $event->user instanceof User && ! Auth::guard('web')->viaRemember()) {
                 $event->user->forceFill(['last_login_at' => now()])->saveQuietly();
+            }
+        });
+
+        Event::listen(function (NotificationSent $event): void {
+            if (data_get($event->message->toArray(), 'data.test') === true) {
+                Log::info('Web push provider accepted a test notification', [
+                    'provider_host' => parse_url($event->subscription->endpoint, PHP_URL_HOST),
+                    'status' => $event->report->getResponse()?->getStatusCode(),
+                ]);
             }
         });
 
