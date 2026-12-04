@@ -30,7 +30,7 @@ defineProps<{
     </span>
     <span
         v-else-if="inline"
-        class="inline-flex items-center gap-1.5 text-left whitespace-normal text-foreground"
+        class="flex w-fit max-w-full items-start gap-1.5 text-left leading-4 whitespace-normal text-foreground"
     >
         <span
             :class="[
@@ -40,7 +40,7 @@ defineProps<{
         >
             <component :is="icon" class="size-3" aria-hidden="true" />
         </span>
-        {{ label }}
+        <span>{{ label }}</span>
     </span>
     <Badge
         v-else-if="showLabel"

@@ -14,6 +14,10 @@ export type AppointmentEntry = {
     has_receipt: boolean;
     receipt_is_pdf: boolean;
     paypal_in_progress: boolean;
+    canChangeAppointment?: boolean;
+    canCancelAppointment?: boolean;
+    paymentStatusForChange?: 'verified' | 'waived' | 'unverified';
+    outsideChangeWindow?: boolean;
 };
 
 export type ProfessionalDashboardData = {
@@ -49,6 +53,8 @@ export function appointmentStatus(status: string): string {
             return 'Pendiente de pago';
         case 'expired':
             return 'Apartado vencido';
+        case 'cancelled':
+            return 'Cancelada';
         case 'confirmed':
             return 'Confirmada';
         default:

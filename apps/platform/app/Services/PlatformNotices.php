@@ -3,10 +3,17 @@
 namespace App\Services;
 
 use App\Enums\UserRole;
+use App\Models\Appointment;
 use App\Models\User;
+use App\Notifications\AppointmentActivity;
+use App\Notifications\AppointmentConfirmed;
+use App\Notifications\AppointmentScheduleMail;
+use App\Notifications\GuestAppointmentConfirmed;
 use App\Notifications\PlatformPush;
+use Carbon\CarbonImmutable;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Notification as Notifications;
 
 class PlatformNotices
 {
@@ -26,6 +33,39 @@ class PlatformNotices
 
         if (PlatformPush::configured() && $recipient->hasVerifiedEmail() && $recipient->pushSubscriptions()->exists()) {
             $recipient->notify((new PlatformPush)->afterCommit());
+        }
+    }
+
+    public static function appointment(Appointment $appointment, string $event, ?CarbonImmutable $previous = null): void
+    {
+        $notice = $event === AppointmentConfirmed::TYPE
+            ? new AppointmentConfirmed($appointment->id)
+            : new AppointmentActivity($event, $appointment->id);
+        $start = CarbonImmutable::parse($appointment->starts_at, 'UTC')->setTimezone(AppointmentAvailability::TIMEZONE);
+        $start->locale('es');
+        $previous = $previous?->setTimezone(AppointmentAvailability::TIMEZONE);
+        $previous?->locale('es');
+        $mail = (new AppointmentScheduleMail(
+            $event,
+            $start->isoFormat('dddd D [de] MMMM [de] YYYY [a las] HH:mm'),
+            $previous?->isoFormat('dddd D [de] MMMM [de] YYYY [a las] HH:mm'),
+        ))->afterCommit();
+
+        User::query()
+            ->where(fn ($recipients) => $recipients
+                ->where(fn ($assistants) => $assistants->where('role', UserRole::Assistant->value)->whereNotNull('email_verified_at'))
+                ->orWhereKey($appointment->professional_id)
+                ->when($appointment->client_id !== null, fn ($accounts) => $accounts->orWhereKey($appointment->client_id)))
+            ->eachById(function (User $recipient) use ($notice, $mail): void {
+                self::send($recipient, $notice);
+                $recipient->notify($mail);
+            });
+
+        $intake = $appointment->client_id === null ? $appointment->intakeRequest()->first() : null;
+        if ($intake !== null) {
+            Notifications::route('mail', $intake->email)->notify($event === AppointmentConfirmed::TYPE
+                ? (new GuestAppointmentConfirmed($start->isoFormat('dddd D [de] MMMM [de] YYYY'), $start->format('H:i')))->afterCommit()
+                : $mail);
         }
     }
 

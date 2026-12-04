@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { CalendarDays, CalendarPlus, Receipt, UserPlus } from '@lucide/vue';
+import {
+    CalendarDays,
+    CalendarPlus,
+    Mail,
+    MessageCircle,
+    Receipt,
+    UserPlus,
+} from '@lucide/vue';
 import { Head, Link } from '@inertiajs/vue3';
 import { createColumnHelper } from '@tanstack/vue-table';
 import { h, ref } from 'vue';
@@ -43,11 +50,11 @@ defineProps<{ requests: { data: Intake[] } }>();
 
 const column = createColumnHelper<DataTableFeatures, Intake>();
 const columnWidths = {
-    name: '22%',
-    contact: '28%',
-    received_at: '18%',
+    name: '20%',
+    contact: '25%',
+    received_at: '17%',
     status: '15%',
-    actions: '17%',
+    actions: '23%',
 };
 
 const columns = column.columns([
@@ -55,15 +62,6 @@ const columns = column.columns([
         header: 'Nombre',
         sortFn: 'text',
         enableHiding: false,
-        cell: ({ row }) =>
-            h(
-                Link,
-                {
-                    href: show.url(row.original.id),
-                    class: 'text-primary hover:text-primary/80',
-                },
-                () => row.original.name,
-            ),
     }),
     column.accessor((row) => `${row.email} ${row.whatsapp}`, {
         id: 'contact',
@@ -72,21 +70,8 @@ const columns = column.columns([
         cell: ({ row }) => {
             const { email, whatsapp } = row.original;
             return h('div', { class: 'grid gap-0.5' }, [
-                h(
-                    'a',
-                    { href: `mailto:${email}`, class: 'text-primary' },
-                    email,
-                ),
-                /^\+[1-9]\d+$/.test(whatsapp)
-                    ? h(
-                          'a',
-                          {
-                              href: `https://wa.me/${whatsapp.slice(1)}`,
-                              class: 'text-primary',
-                          },
-                          whatsapp,
-                      )
-                    : h('span', whatsapp),
+                h('span', email),
+                h('span', whatsapp),
             ]);
         },
     }),
@@ -161,6 +146,38 @@ function openProfileConfirmation(intake: Intake) {
             <template #actions="{ row }">
                 <TooltipProvider>
                     <div class="flex flex-wrap justify-end gap-1">
+                        <Tooltip v-if="/^\+[1-9]\d+$/.test(row.whatsapp)">
+                            <TooltipTrigger as-child>
+                                <Button as-child variant="outline" size="icon">
+                                    <a
+                                        :href="`https://wa.me/${row.whatsapp.slice(1)}`"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        :aria-label="`Contactar a ${row.name} por WhatsApp`"
+                                        @click.stop
+                                    >
+                                        <MessageCircle aria-hidden="true" />
+                                    </a>
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent
+                                >Contactar por WhatsApp</TooltipContent
+                            >
+                        </Tooltip>
+                        <Tooltip v-if="row.email">
+                            <TooltipTrigger as-child>
+                                <Button as-child variant="outline" size="icon">
+                                    <a
+                                        :href="`mailto:${row.email}`"
+                                        :aria-label="`Enviar correo a ${row.name}`"
+                                        @click.stop
+                                    >
+                                        <Mail aria-hidden="true" />
+                                    </a>
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Enviar correo</TooltipContent>
+                        </Tooltip>
                         <Tooltip v-if="row.interview || !row.discarded">
                             <TooltipTrigger as-child>
                                 <Button as-child variant="outline" size="icon">

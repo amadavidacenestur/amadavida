@@ -15,20 +15,35 @@ class AppointmentAvailability
 
     public const string LOCAL_FORMAT = 'Y-m-d\TH:i';
 
+    public const int BOOKING_NOTICE_HOURS = 48;
+
     public const int HOLD_HOURS = 12;
 
     /** @return array<string, int> */
-    public function monthDays(User $professional, CarbonImmutable $month, bool $publicBooking = true): array
+    public function monthDays(User $professional, CarbonImmutable $month, bool $publicBooking = true, ?Appointment $rescheduling = null): array
     {
         $start = $month->startOfMonth();
         $end = $start->addMonth();
         $buffer = $professional->availability_schedule['settings']['buffer_minutes'] ?? 0;
-        $existing = $this->blockingAppointments($professional, $start->utc(), $end->utc(), $buffer);
+        $existing = $this->blockingAppointments($professional, $start->utc(), $end->utc(), $buffer, $rescheduling?->id);
         $blocks = $this->calendarBlocks($professional, $start->utc(), $end->utc());
+        $clientAppointments = $rescheduling?->client_id === null ? collect() : Appointment::query()->blocking()
+            ->where('client_id', $rescheduling->client_id)->whereKeyNot($rescheduling->id)
+            ->where('starts_at', '<', $end->utc())->where('ends_at', '>', $start->utc())
+            ->get(['starts_at', 'ends_at']);
+        $earliest = now()->addHours(self::BOOKING_NOTICE_HOURS);
+        $previousStart = $rescheduling === null ? null : CarbonImmutable::parse($rescheduling->starts_at, 'UTC');
         $days = [];
 
         for ($date = $start; $date->lt($end); $date = $date->addDay()) {
-            $count = count($this->slots($professional, $date, $existing, $publicBooking, $blocks));
+            $slots = $this->slots($professional, $date, $existing, $publicBooking, $blocks);
+            if ($previousStart !== null) {
+                $slots = array_filter($slots, fn (array $slot): bool => $slot['start']->gte($earliest)
+                    && $slot['start']->ne($previousStart)
+                    && ! $clientAppointments->contains(fn (Appointment $appointment): bool => CarbonImmutable::parse($appointment->starts_at, 'UTC')->lt($slot['end'])
+                        && CarbonImmutable::parse($appointment->ends_at, 'UTC')->gt($slot['start'])));
+            }
+            $count = count($slots);
             if ($count > 0) {
                 $days[$date->toDateString()] = $count;
             }
@@ -42,7 +57,7 @@ class AppointmentAvailability
      * @param  Collection<int, CalendarBlock>|null  $blocks
      * @return list<array{start: CarbonImmutable, end: CarbonImmutable}>
      */
-    public function slots(User $professional, CarbonImmutable $date, ?Collection $existing = null, bool $publicBooking = true, ?Collection $blocks = null): array
+    public function slots(User $professional, CarbonImmutable $date, ?Collection $existing = null, bool $publicBooking = true, ?Collection $blocks = null, ?int $exceptAppointment = null): array
     {
         $schedule = $professional->availability_schedule;
         if ($schedule === null) {
@@ -68,12 +83,12 @@ class AppointmentAvailability
 
         $dayStart = $date->utc();
         $dayEnd = $date->addDay()->utc();
-        $earliest = CarbonImmutable::now('UTC')->addHours(48);
+        $earliest = CarbonImmutable::now('UTC')->addHours(self::BOOKING_NOTICE_HOURS);
         if ($ranges === [] || ($publicBooking && $dayEnd->lte($earliest))) {
             return [];
         }
 
-        $existing ??= $this->blockingAppointments($professional, $dayStart, $dayEnd, $buffer);
+        $existing ??= $this->blockingAppointments($professional, $dayStart, $dayEnd, $buffer, $exceptAppointment);
         $blocks ??= $this->calendarBlocks($professional, $dayStart, $dayEnd);
 
         $dailyLimit = $settings['daily_limit'] ?? null;
@@ -106,9 +121,10 @@ class AppointmentAvailability
     }
 
     /** @return Collection<int, Appointment> */
-    private function blockingAppointments(User $professional, CarbonImmutable $start, CarbonImmutable $end, int $buffer): Collection
+    private function blockingAppointments(User $professional, CarbonImmutable $start, CarbonImmutable $end, int $buffer, ?int $exceptAppointment = null): Collection
     {
         return Appointment::query()->blocking()->where('professional_id', $professional->id)
+            ->when($exceptAppointment !== null, fn (Builder $query) => $query->whereKeyNot($exceptAppointment))
             ->where('starts_at', '<', $end->addMinutes($buffer))
             ->where('ends_at', '>', $start->subMinutes($buffer))
             ->get(['starts_at', 'ends_at']);
@@ -121,10 +137,11 @@ class AppointmentAvailability
             ->overlapping($start, $end)->get(['starts_at', 'ends_at']);
     }
 
-    public function overlaps(int $professionalId, ?int $clientId, CarbonImmutable $start, CarbonImmutable $end): bool
+    public function overlaps(int $professionalId, ?int $clientId, CarbonImmutable $start, CarbonImmutable $end, ?int $exceptAppointment = null): bool
     {
         return CalendarBlock::query()->where('professional_id', $professionalId)->overlapping($start, $end)->exists()
             || Appointment::query()->blocking()
+                ->when($exceptAppointment !== null, fn (Builder $query) => $query->whereKeyNot($exceptAppointment))
                 ->where(fn (Builder $query) => $query->where('professional_id', $professionalId)->when($clientId !== null, fn (Builder $accounts) => $accounts->orWhere('client_id', $clientId)))
                 ->where('starts_at', '<', $end)
                 ->where('ends_at', '>', $start)

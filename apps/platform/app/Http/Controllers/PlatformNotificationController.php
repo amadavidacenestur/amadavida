@@ -32,6 +32,8 @@ class PlatformNotificationController extends Controller
                 fn (DatabaseNotification $notification): array => [
                     'id' => $notification->id,
                     'title' => match ($notification->type) {
+                        AppointmentActivity::CANCELLED => $user->role === UserRole::Assistant ? 'Cita cancelada · revisar pago' : 'Cita cancelada',
+                        AppointmentActivity::RESCHEDULED => 'Cita reprogramada',
                         AppointmentActivity::CREATED => 'Nueva cita en la agenda',
                         AppointmentActivity::TRANSFER_RECEIVED => 'Comprobante recibido para confirmar',
                         AppointmentActivity::CLIENT_REFERRED => 'Cliente derivado a otro profesional',
@@ -61,22 +63,13 @@ class PlatformNotificationController extends Controller
             }
         }
 
-        if ($entry->type === AppointmentConfirmed::TYPE) {
-            $id = $entry->data['appointment_id'] ?? null;
-
+        if (in_array($entry->type, [AppointmentConfirmed::TYPE, AppointmentActivity::CREATED, AppointmentActivity::TRANSFER_RECEIVED, AppointmentActivity::CANCELLED, AppointmentActivity::RESCHEDULED], true)) {
+            $id = $entry->data[$entry->type === AppointmentConfirmed::TYPE ? 'appointment_id' : 'record_id'] ?? null;
             if (is_int($id) && Appointment::query()->whereKey($id)
                 ->when($user->role === UserRole::Professional, fn ($query) => $query->where('professional_id', $user->id))
+                ->when($user->role === UserRole::Applicant, fn ($query) => $query->where('client_id', $user->id))
                 ->exists()) {
-                return to_route('agenda.showInternalAppointment', $id);
-            }
-        }
-
-        if (in_array($entry->type, [AppointmentActivity::CREATED, AppointmentActivity::TRANSFER_RECEIVED], true)) {
-            $id = $entry->data['record_id'] ?? null;
-            if (is_int($id) && Appointment::query()->whereKey($id)
-                ->when($user->role === UserRole::Professional, fn ($query) => $query->where('professional_id', $user->id))
-                ->exists()) {
-                return to_route('agenda.showInternalAppointment', [
+                return to_route($user->role === UserRole::Applicant ? 'agenda.showAppointment' : 'agenda.showInternalAppointment', [
                     'appointment' => $id,
                     ...($entry->type === AppointmentActivity::TRANSFER_RECEIVED ? ['from' => 'payments'] : []),
                 ]);
@@ -111,7 +104,7 @@ class PlatformNotificationController extends Controller
         return Inertia::render('settings/Notifications', [
             ...PlatformNotices::deviceSettings($user),
             'pushTestStatus' => $request->session()->get('push_test_status'),
-            'hasInbox' => in_array($user->role, [UserRole::Assistant, UserRole::Professional], true),
+            'hasInbox' => in_array($user->role, [UserRole::Assistant, UserRole::Professional, UserRole::Applicant], true),
         ]);
     }
 

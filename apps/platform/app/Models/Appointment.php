@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Enums\InterviewOutcome;
 use App\Observers\AppointmentObserver;
+use App\Services\AppointmentAvailability;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
@@ -23,6 +25,8 @@ class Appointment extends Model
     public const string REGISTERED = 'registered';
 
     public const string CONFIRMED = 'confirmed';
+
+    public const string CANCELLED = 'cancelled';
 
     protected function casts(): array
     {
@@ -71,13 +75,30 @@ class Appointment extends Model
         ])->exists();
     }
 
+    public function paymentDeadline(): ?CarbonImmutable
+    {
+        if (! in_array($this->status, [self::HELD, self::REGISTERED], true)) {
+            return null;
+        }
+
+        $createdDeadline = CarbonImmutable::parse($this->created_at, 'UTC')->addHours(AppointmentAvailability::HOLD_HOURS);
+
+        return $this->held_until === null ? $createdDeadline : $createdDeadline->min(CarbonImmutable::parse($this->held_until, 'UTC'));
+    }
+
+    public function hasActivePaymentWindow(): bool
+    {
+        return $this->paymentDeadline()?->gt(now()) === true;
+    }
+
     /** @param Builder<Appointment> $query */
     public function scopeBlocking(Builder $query): void
     {
         $query->where(fn (Builder $active) => $active
-            ->whereIn('status', [self::REGISTERED, self::CONFIRMED])
-            ->orWhere(fn (Builder $held) => $held
-                ->where('status', self::HELD)
-                ->where('held_until', '>', now())));
+            ->where('status', self::CONFIRMED)
+            ->orWhere(fn (Builder $pending) => $pending
+                ->whereIn('status', [self::HELD, self::REGISTERED])
+                ->where('created_at', '>', now()->subHours(AppointmentAvailability::HOLD_HOURS))
+                ->where(fn (Builder $deadline) => $deadline->whereNull('held_until')->orWhere('held_until', '>', now()))));
     }
 }

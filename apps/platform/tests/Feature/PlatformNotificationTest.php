@@ -6,8 +6,11 @@ use App\Models\IntakeRequest;
 use App\Models\User;
 use App\Notifications\AppointmentActivity;
 use App\Notifications\AppointmentConfirmed;
+use App\Notifications\AppointmentScheduleMail;
 use App\Notifications\FirstContactReceived;
 use App\Notifications\PlatformPush;
+use App\Services\PlatformNotices;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -107,7 +110,7 @@ test('appointment updates notify the assigned professional and assistants', func
     $entry = $professional->unreadNotifications()->sole();
     expect($entry->type)->toBe(AppointmentConfirmed::TYPE)
         ->and($entry->data)->toBe(['appointment_id' => $appointment->id])
-        ->and($client->notifications()->count())->toBe(0);
+        ->and($client->notifications()->count())->toBe(2);
     $this->actingAs($other)->patch(route('notifications.open', $entry->id))->assertNotFound();
     $this->actingAs($professional)->get(route('notifications.index'))
         ->assertInertia(fn (Assert $page) => $page
@@ -119,6 +122,9 @@ test('appointment updates notify the assigned professional and assistants', func
     $confirmation = $assistant->notifications()->where('type', AppointmentConfirmed::TYPE)->sole();
     $this->actingAs($assistant)->patch(route('notifications.open', $confirmation->id))
         ->assertRedirect(route('agenda.showInternalAppointment', $appointment));
+    $clientConfirmation = $client->notifications()->where('type', AppointmentConfirmed::TYPE)->sole();
+    $this->actingAs($client)->patch(route('notifications.open', $clientConfirmation->id))
+        ->assertRedirect(route('agenda.showAppointment', $appointment));
 });
 
 test('web push carries a refresh signal for its recipient without operation details', function () {
@@ -170,4 +176,46 @@ test('a verified user can queue a generic push test only with a registered devic
     $this->post(route('notifications.testPush'))->assertRedirect(route('notifications.settings'));
     Notification::assertSentTo($user, PlatformPush::class,
         fn (PlatformPush $notice): bool => $notice->test && $notice->shouldSend($user));
+});
+
+test('scheduling and rescheduling dispatch inbox, email and push for each affected account', function () {
+    Notification::fake();
+    config(['webpush.vapid.subject' => 'mailto:push@example.test', 'webpush.vapid.public_key' => 'test-public', 'webpush.vapid.private_key' => 'test-private']);
+    $assistant = User::factory()->create(['role' => UserRole::Assistant]);
+    $professional = User::factory()->create(['role' => UserRole::Professional]);
+    $client = User::factory()->create();
+    $other = User::factory()->create(['role' => UserRole::Professional]);
+    foreach ([$assistant, $professional, $client, $other] as $user) {
+        $user->updatePushSubscription('https://fcm.googleapis.com/fcm/send/test-'.$user->id);
+    }
+
+    $appointment = Appointment::query()->create([
+        'professional_id' => $professional->id,
+        'client_id' => $client->id,
+        'created_by' => $assistant->id,
+        'starts_at' => '2026-12-04 14:00:00',
+        'ends_at' => '2026-12-04 15:00:00',
+        'status' => Appointment::CONFIRMED,
+        'reason' => 'Motivo reservado',
+    ]);
+    $previous = Carbon::parse($appointment->starts_at)->toImmutable();
+    $appointment->update(['starts_at' => '2026-12-05 14:00:00']);
+    PlatformNotices::appointment($appointment, AppointmentActivity::RESCHEDULED, $previous);
+
+    foreach ([$assistant, $professional, $client] as $user) {
+        Notification::assertSentTo($user, AppointmentConfirmed::class);
+        Notification::assertSentTo($user, AppointmentActivity::class,
+            fn (AppointmentActivity $notice): bool => $notice->databaseType($user) === AppointmentActivity::RESCHEDULED);
+        Notification::assertSentToTimes($user, PlatformPush::class, 2);
+        Notification::assertSentTo($user, AppointmentScheduleMail::class,
+            fn (AppointmentScheduleMail $mail): bool => $mail->event === AppointmentConfirmed::TYPE);
+        Notification::assertSentTo($user, AppointmentScheduleMail::class, function (AppointmentScheduleMail $mail) use ($user): bool {
+            return $mail->event === AppointmentActivity::RESCHEDULED
+                && in_array('Horario anterior: viernes 4 de diciembre de 2026 a las 09:00 (hora de Quito).', $mail->toMail($user)->introLines, true)
+                && ! str_contains(implode(' ', $mail->toMail($user)->introLines), 'Motivo reservado');
+        });
+    }
+
+    Notification::assertNotSentTo($other, PlatformPush::class);
+    Notification::assertNotSentTo($other, AppointmentScheduleMail::class);
 });
