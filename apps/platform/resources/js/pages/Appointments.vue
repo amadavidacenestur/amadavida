@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Info, Receipt } from '@lucide/vue';
+import { Info } from '@lucide/vue';
 import { createColumnHelper } from '@tanstack/vue-table';
 import { useMobileViewport } from '@/composables/useMobileViewport';
 import {
@@ -13,6 +13,9 @@ import {
 import { computed, h, nextTick, ref, watch, watchEffect } from 'vue';
 import ManagementConfirmation from '@/components/ManagementConfirmation.vue';
 import { useManagementConfirmation } from '@/composables/useManagementConfirmation';
+import AppointmentChangeActions from '@/components/AppointmentChangeActions.vue';
+import AppointmentReceiptSheet from '@/components/AppointmentReceiptSheet.vue';
+import AppointmentRowActions from '@/components/AppointmentRowActions.vue';
 import AppointmentPaymentSheet from '@/components/AppointmentPaymentSheet.vue';
 import AppointmentTransferFields from '@/components/AppointmentTransferFields.vue';
 import AppointmentStatusIcon from '@/components/AppointmentStatusIcon.vue';
@@ -41,12 +44,6 @@ import {
     SheetTitle,
     SheetTrigger,
 } from '@/components/ui/sheet';
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipProvider,
-    TooltipTrigger,
-} from '@/components/ui/tooltip';
 import { Label } from '@/components/ui/label';
 import {
     Select,
@@ -175,6 +172,24 @@ function openListPayment(appointment: AppointmentEntry) {
     selectedPayment.value = appointment;
     listPaymentOpen.value = true;
 }
+const selectedChange = ref<{
+    appointment: AppointmentEntry;
+    operation: 'cancel' | 'reschedule';
+} | null>(null);
+const listChangeOpen = ref(false);
+const selectedReceipt = ref<AppointmentEntry | null>(null);
+const listReceiptOpen = ref(false);
+function openListChange(
+    appointment: AppointmentEntry,
+    operation: 'cancel' | 'reschedule',
+) {
+    selectedChange.value = { appointment, operation };
+    listChangeOpen.value = true;
+}
+function openListReceipt(appointment: AppointmentEntry) {
+    selectedReceipt.value = appointment;
+    listReceiptOpen.value = true;
+}
 const bookingConfirmationOpen = ref(false);
 const isMobile = useMobileViewport();
 const form = useForm({
@@ -225,7 +240,13 @@ const appointmentColumnWidths: Record<string, string> = assistant
       }
     : customer
       ? { name: '28%', starts_at: '35%', status: '13%', actions: '24%' }
-      : { name: '33%', starts_at: '32%', type: '20%', status: '15%' };
+      : {
+            name: '26%',
+            starts_at: '28%',
+            type: '17%',
+            status: '14%',
+            actions: '15%',
+        };
 
 const column = createColumnHelper<DataTableFeatures, AppointmentEntry>();
 const appointmentColumns = column.columns([
@@ -235,14 +256,7 @@ const appointmentColumns = column.columns([
         enableHiding: false,
         cell: ({ row }) =>
             h('div', { class: 'grid gap-1' }, [
-                h(
-                    Link,
-                    {
-                        href: appointmentDetail(row.original.id),
-                        class: 'text-primary hover:text-primary/80',
-                    },
-                    () => row.original.name,
-                ),
+                h('span', row.original.name),
                 !professional && row.original.is_initial_interview
                     ? h(
                           Badge,
@@ -329,15 +343,7 @@ const appointmentColumns = column.columns([
             sortFn: 'text',
         },
     ),
-    ...(!professional
-        ? [
-              column.display({
-                  id: 'actions',
-                  header: 'Acciones',
-                  enableHiding: false,
-              }),
-          ]
-        : []),
+    column.display({ id: 'actions', header: 'Acciones', enableHiding: false }),
 ]);
 const appointmentFilters = computed(() => [
     ...(assistant
@@ -370,6 +376,7 @@ const appointmentFilters = computed(() => [
               options: [
                   'Pendiente de pago',
                   'Confirmada',
+                  'Cancelada',
                   'Apartado vencido',
               ].map((label) => ({ value: label, label })),
           },
@@ -1045,37 +1052,16 @@ function save(confirmPayment = false) {
                 empty-message="Todavía no hay citas para mostrar."
             >
                 <template #actions="{ row: appointment }">
-                    <TooltipProvider>
-                        <div class="flex flex-wrap justify-end gap-1">
-                            <Tooltip
-                                v-if="
-                                    !professional &&
-                                    isPaymentPending(appointment.status) &&
-                                    !appointment.paypal_in_progress &&
-                                    (assistant || !appointment.has_transfer)
-                                "
-                            >
-                                <TooltipTrigger as-child>
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="icon"
-                                        :aria-label="`${appointment.has_transfer ? 'Confirmar pago' : 'Registrar transferencia'} de la cita de ${appointment.name}`"
-                                        @click="openListPayment(appointment)"
-                                    >
-                                        <Receipt aria-hidden="true" />
-                                    </Button>
-                                </TooltipTrigger>
-                                <TooltipContent>
-                                    {{
-                                        appointment.has_transfer
-                                            ? 'Confirmar pago'
-                                            : 'Registrar transferencia'
-                                    }}
-                                </TooltipContent>
-                            </Tooltip>
-                        </div>
-                    </TooltipProvider>
+                    <AppointmentRowActions
+                        :appointment="appointment"
+                        :mode="props.mode"
+                        @change="
+                            (operation) =>
+                                openListChange(appointment, operation)
+                        "
+                        @receipt="openListReceipt(appointment)"
+                        @payment="openListPayment(appointment)"
+                    />
                 </template>
                 <template #mobile="{ rows }">
                     <ul>
@@ -1132,6 +1118,25 @@ function save(confirmPayment = false) {
                     </ul>
                 </template>
             </DataTable>
+            <AppointmentChangeActions
+                v-if="listChangeOpen && selectedChange"
+                v-model:open="listChangeOpen"
+                :appointment-id="selectedChange.appointment.id"
+                :current-start="selectedChange.appointment.starts_at"
+                :payment-status="
+                    selectedChange.appointment.paymentStatusForChange
+                "
+                :operation="selectedChange.operation"
+                :payment-pending="
+                    isPaymentPending(selectedChange.appointment.status)
+                "
+            />
+            <AppointmentReceiptSheet
+                v-if="listReceiptOpen && selectedReceipt"
+                v-model:open="listReceiptOpen"
+                :appointment-id="selectedReceipt.id"
+                :is-pdf="selectedReceipt.receipt_is_pdf"
+            />
             <AppointmentPaymentSheet
                 v-if="selectedPayment"
                 :key="selectedPayment.id"

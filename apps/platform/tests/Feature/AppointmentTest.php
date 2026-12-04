@@ -203,7 +203,7 @@ test('an assistant can open the internal booking form with either account presel
 
     $this->actingAs($client)->get(route('agenda.appointments'))->assertInertia(fn (Assert $page) => $page
         ->where('appointments.0.status', Appointment::REGISTERED)
-        ->where('appointments.0.held_until', null));
+        ->where('appointments.0.held_until', '2026-11-30T21:00'));
 });
 
 test('the internal calendar suggests same-day hours that public booking cannot offer', function () {

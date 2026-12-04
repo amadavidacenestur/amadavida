@@ -2,6 +2,10 @@
 
 ## Sin publicar
 
+- El cliente, el profesional y la asistencia reciben avisos por correo, bandeja y push al registrar, confirmar, reprogramar o cancelar citas.
+
+- Las citas confirmadas se pueden cancelar o reprogramar con los plazos del piloto, historial de cambios y conservación del pago.
+
 - Se incorpora un seeder para la revisión en pruebas con accesos ficticios de asistente, profesional y cliente, solicitudes y citas de ejemplo.
 
 - Se distingue el aviso local del envío push y se registra la aceptación de las pruebas por el proveedor. Se renuevan las suscripciones de dispositivos que conservan una clave VAPID anterior.

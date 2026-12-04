@@ -5,7 +5,11 @@ const calendarRevision = ref(0);
 export const platformCalendarRevision = readonly(calendarRevision);
 
 const liveProps: Record<string, string[]> = {
-    Dashboard: ['assistantDashboard', 'professionalDashboard'],
+    Dashboard: [
+        'assistantDashboard',
+        'professionalDashboard',
+        'clientDashboard',
+    ],
     IntakeRequests: ['requests'],
     IntakeRequestDetails: [
         'intake',
@@ -19,6 +23,11 @@ const liveProps: Record<string, string[]> = {
         'paypal',
         'interviewConclusion',
         'canConcludeInterview',
+        'canChangeAppointment',
+        'reschedulingHistory',
+        'canCancelAppointment',
+        'paymentStatusForChange',
+        'outsideChangeWindow',
         'referralOptions',
     ],
     AccountDetails: ['account'],

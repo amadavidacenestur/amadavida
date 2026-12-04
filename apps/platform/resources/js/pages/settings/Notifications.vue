@@ -55,9 +55,10 @@ async function testLocally() {
     <section class="grid gap-5">
         <h1 class="text-xl font-semibold">Configurar notificaciones</h1>
         <div v-if="hasInbox" class="grid gap-2">
-            <h2 class="font-medium">Solicitudes de primer contacto</h2>
+            <h2 class="font-medium">Bandeja de notificaciones</h2>
             <p class="text-sm text-muted-foreground">
-                Cada solicitud nueva aparece en tu bandeja de notificaciones.
+                Consulta los avisos de tu cuenta en la bandeja de
+                notificaciones.
             </p>
             <Badge variant="secondary">En la plataforma</Badge>
         </div>

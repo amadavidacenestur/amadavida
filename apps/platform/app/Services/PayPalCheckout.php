@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\Appointment;
 use App\Models\AppointmentPayPalPayment;
 use App\Models\User;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
@@ -185,8 +184,7 @@ class PayPalCheckout
 
     private function activeHold(Appointment $appointment): bool
     {
-        return $appointment->status === Appointment::HELD && $appointment->held_until !== null
-            && CarbonImmutable::parse($appointment->held_until, 'UTC')->isFuture();
+        return $appointment->status === Appointment::HELD && $appointment->hasActivePaymentWindow();
     }
 
     private function matchesAmount(mixed $amount, AppointmentPayPalPayment $payment): bool

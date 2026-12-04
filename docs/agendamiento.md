@@ -23,7 +23,7 @@ Guía de validación con la clienta para el siguiente incremento del sistema web
 2. La persona elige un horario, proporciona los datos de contacto necesarios y selecciona el medio de pago. El sistema registra la solicitud como pendiente, indica el vencimiento y aparta el horario por 12 horas.
 3. Para una transferencia, la persona solicitante o la asistente registra el banco, la fecha y el número de voucher y adjunta el comprobante en uno de los formatos permitidos y dentro del límite de 5 MB. Adjuntar el archivo deja el pago pendiente de verificación. La asistente verifica la transferencia y registra el resultado. Para PayPal, la confirmación es automática cuando el proveedor comunica una captura completada y el sistema la valida.
 4. Si el pago se confirma mientras el apartado está vigente, el sistema confirma la cita y comunica el resultado. Al cumplirse las 12 horas sin confirmación de pago, vence la solicitud y se libera el horario. Un pago tardío queda para revisión según la política que se apruebe.
-5. Si la persona solicita cancelar o reprogramar, se aplica el límite acordado. La reprogramación requiere un horario disponible y se debe definir si también aplica el mínimo de 48 horas respecto del nuevo horario.
+5. Si la persona solicita cancelar o reprogramar, se aplica el límite acordado. La reprogramación requiere un horario disponible con el mismo profesional y al menos 48 horas de anticipación respecto del momento del cambio.
 
 ## Escenarios para la sesión de validación
 
@@ -83,3 +83,27 @@ La primera cita regular se coordina internamente y fija el profesional del clien
 Una vez que termina la entrevista confirmada, el profesional que la atendió registra si la atención continúa, si corresponde derivar a otro profesional, si se cierra la solicitud o si la persona no asistió. El profesional puede guardar una nota clínica opcional y cifrada. La asistente ve el resultado operativo y el destino de la derivación cuando corresponda.
 
 Si la atención continúa o el resultado es una derivación, la asistente puede crear el perfil desde la solicitud. En una derivación se asigna el profesional de destino al crear la cuenta. En los demás casos el profesional se fija en la primera cita regular. La asistente puede descartar una solicitud abierta sin modificar las citas ni los pagos ya registrados. Si la persona no asistió, se conserva la entrevista anterior y se permite coordinar otra fecha desde la misma solicitud. La nueva entrevista sigue las reglas de pago vigentes.
+
+
+### Supuestos del piloto para cancelar y reprogramar
+
+- El flujo se aplica a citas confirmadas que aún no comienzan. Los apartados pendientes de pago conservan su vencimiento de 12 horas.
+- El cliente puede cambiar su propia cita hasta 24 horas antes, incluido el instante exacto. Fuera de plazo debe contactar a Amada Vida.
+- La asistente y el profesional asignado pueden cambiar una cita futura pasada la ventana del cliente. En ese caso el motivo es obligatorio y se guarda cifrado. El historial conserva quién actuó, cuándo y los horarios anterior y nuevo.
+- El destino pertenece al mismo profesional, usa la duración configurada para el nuevo horario, respeta sus franjas, excepciones y bloqueos, y comienza al menos 48 horas después de la solicitud del cambio. Las reglas de reservas públicas, incluido el cupo diario, se aplican al cliente. Para el equipo se mantiene el criterio interno de disponibilidad.
+- Al reprogramar, se conserva el identificador y el pago. El horario se cambia en una sola transacción, con los mismos bloqueos que la creación. Si el destino se ocupó o cambió la cita original, se conserva el estado vigente y se informa el conflicto.
+- Al cancelar, se libera el horario y se conserva el pago y su comprobante. Se avisa a la asistente para revisar el pago y se avisa al profesional si el cambio lo hizo otra persona. Las devoluciones y saldos a favor se resuelven fuera del sistema durante el piloto.
+- Validar con Amada Vida la regla de 24 y 48 horas, el tratamiento de cambios gestionados por el equipo y la política de devolución o saldo a favor.
+
+### Reagendamiento operativo por la asistente
+
+La asistente puede reagendar una cita confirmada (incluso si su hora original pasó y la entrevista todavía no tiene conclusión) o una cita pendiente de pago mientras siga vigente. Dentro de las 24 horas previas a la hora original o después de ella, debe registrar el motivo. Una cita vencida, cancelada o con conclusión se conserva como historial. El plazo del nuevo horario se mantiene en 48 horas.
+
+Todas las citas pendientes de pago vencen como máximo 12 horas después de su creación, incluidas las registradas por el personal. Si tenían un vencimiento más temprano, se conserva. El reagendamiento mantiene la fecha de creación, el pago y su plazo. Al vencer, el horario queda libre y un cambio posterior requiere una nueva cita.
+
+En el listado de citas de escritorio, los accesos directos de cambio, pago y comprobante respetan los permisos de cada rol. En móvil, la fila abre el detalle y las acciones se encuentran allí. Los formularios y la vista previa se abren desde abajo en móvil y desde la derecha en escritorio. La reprogramación usa el calendario de la agenda y muestra los horarios de la fecha seleccionada.
+
+Cada cancelación requiere un motivo. Antes de confirmarla, el panel muestra la fecha y hora reservadas, el estado del pago y el efecto de liberar el horario. La confirmación se hace en el mismo panel.
+Cada reprogramación requiere un motivo, incluso dentro del plazo. En el detalle figura el historial del más reciente al más antiguo, con nombre y rol al momento del cambio, fecha de registro y horarios anterior y nuevo en hora de Quito. El motivo se almacena cifrado y se muestra a quienes tienen acceso al detalle de esa cita.
+
+Al registrar una cita pendiente, confirmarla, reprogramarla o cancelarla, se avisa por correo y bandeja al cliente con cuenta, al profesional asignado y a las cuentas activas de asistencia. El push se envía a los dispositivos suscritos. Cuando la persona solicitante todavía no tiene cuenta, recibe correo. Los mensajes externos incluyen el horario en Quito según el canal y omiten los motivos clínicos y los datos de pago.

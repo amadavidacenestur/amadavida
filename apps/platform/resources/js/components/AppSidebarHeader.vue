@@ -23,7 +23,7 @@ const props = withDefaults(
     },
 );
 const page = usePage();
-const canSeeNotifications = ['assistant', 'professional'].includes(
+const canSeeNotifications = ['assistant', 'professional', 'applicant'].includes(
     page.props.auth.user.role,
 );
 
