@@ -52,15 +52,6 @@ const columns = column.columns([
         header: 'Nombre',
         sortFn: 'text',
         enableHiding: false,
-        cell: ({ row }) =>
-            h(
-                Link,
-                {
-                    href: accountDetail(row.original.id),
-                    class: 'text-primary hover:text-primary/80',
-                },
-                () => row.original.name,
-            ),
     }),
     column.accessor('email', { header: 'Correo electrónico', sortFn: 'text' }),
     column.accessor((row) => accountStatus(row.active).label, {
