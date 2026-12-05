@@ -4,6 +4,7 @@ import {
     CalendarDays,
     LayoutGrid,
     Inbox,
+    FileText,
     Contact,
     Users,
 } from '@lucide/vue';
@@ -11,6 +12,7 @@ import { computed } from 'vue';
 import { dashboard } from '@/routes';
 import { index as adminUsers } from '@/routes/admin/users';
 import { appointments, calendar, internalAppointments } from '@/routes/agenda';
+import { index as consents } from '@/routes/consents';
 import { index as intakeRequests } from '@/routes/intake';
 import { clients, professionals } from '@/routes/staff';
 import type { NavItem, User } from '@/types';
@@ -39,6 +41,15 @@ export function usePlatformNavigation() {
                           title: 'Citas',
                           href: internalAppointments(),
                           icon: Calendar,
+                      },
+                  ]
+                : []),
+            ...(role === 'applicant' || role === 'professional'
+                ? [
+                      {
+                          title: 'Consentimientos',
+                          href: consents(),
+                          icon: FileText,
                       },
                   ]
                 : []),

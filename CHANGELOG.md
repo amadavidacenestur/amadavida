@@ -2,6 +2,8 @@
 
 ## Sin publicar
 
+- Se integra la asignación y entrega privada de los consentimientos oficiales de adultos e infantojuvenil.
+
 - El cliente, el profesional y la asistencia reciben avisos por correo, bandeja y push al registrar, confirmar, reprogramar o cancelar citas.
 
 - Las citas confirmadas se pueden cancelar o reprogramar con los plazos del piloto, historial de cambios y conservación del pago.
