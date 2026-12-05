@@ -7,6 +7,8 @@ use App\Models\Consent;
 use App\Models\User;
 use App\Notifications\ConsentAssigned;
 use App\Notifications\ConsentAssignmentMail;
+use App\Notifications\ConsentSubmissionMail;
+use App\Notifications\ConsentSubmitted;
 use App\Services\PlatformNotices;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -32,22 +34,106 @@ class ConsentController extends Controller
 
         $response = Inertia::render('Consents', [
             'professional' => $professional,
-            'selectedConsentId' => $request->integer('consent') ?: null,
+            'openAssignment' => $professional && $request->boolean('assign'),
             'clients' => $professional ? $this->clients($actor)->orderBy('name')->get(['id', 'name']) : [],
             'consents' => Consent::query()->whereIn('client_id', $this->clients($actor)->select('id'))
-                ->latest('id')->get()->map(fn (Consent $consent): array => [
-                    'id' => $consent->id,
-                    'patient' => $consent->patient_name,
-                    'template' => $consent->template,
-                    'version' => $consent->version,
-                    'signatureType' => $consent->signature_type,
-                    'signers' => $consent->signers,
-                    'submittedAt' => $consent->submitted_at?->toISOString(),
-                ]),
+                ->whereNotExists(fn ($later) => $later->selectRaw('1')->from('consents as later')
+                    ->whereRaw('later.series_id = COALESCE(consents.series_id, consents.id)')
+                    ->whereColumn('later.id', '>', 'consents.id'))
+                ->latest('id')->get()->map($this->present(...)),
         ])->toResponse($request);
         $response->headers->set('Cache-Control', 'private, no-store');
 
         return $response;
+    }
+
+    public function show(Request $request, Consent $consent): Response
+    {
+        $actor = $this->actor($request);
+        $this->authorizeConsent($actor, $consent);
+        $root = $consent->series_id ?? $consent->id;
+        $records = Consent::query()->where('client_id', $consent->client_id)
+            ->where(fn ($query) => $query->whereKey($root)->orWhere('series_id', $root))
+            ->latest('id')->get();
+        $actors = User::query()->whereKey($records->pluck('assigned_by')->merge($records->pluck('submitted_by'))
+            ->filter()->unique()->values()->all())->pluck('name', 'id');
+        Inertia::encryptHistory();
+
+        $response = Inertia::render('ConsentDetails', [
+            'consent' => $this->present($consent),
+            'professional' => $actor->role === UserRole::Professional,
+            'current' => $records->first()?->id === $consent->id,
+            'history' => $records->map(fn (Consent $entry): array => [
+                ...$this->present($entry),
+                'assignedBy' => $entry->assigner_name ?? $actors->get($entry->assigned_by),
+                'submittedBy' => $entry->submitted_by === null ? null : $actors->get($entry->submitted_by),
+                'assignedAt' => $entry->created_at?->toISOString(),
+                'instructions' => $entry->instructions,
+            ]),
+        ])->toResponse($request);
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
+    }
+
+    public function requestAgain(Request $request, Consent $consent): RedirectResponse
+    {
+        $actor = $this->actor($request);
+        abort_unless($actor->role === UserRole::Professional, 403);
+        $this->authorizeConsent($actor, $consent);
+        $data = $request->validate(['instructions' => ['required', 'string', 'max:1000']], [
+            'instructions.required' => 'Indica qué debe corregir o volver a entregar el cliente.',
+            'instructions.max' => 'Las indicaciones admiten hasta 1000 caracteres.',
+        ]);
+
+        $next = DB::transaction(function () use ($actor, $consent, $data): Consent {
+            $client = $this->clients($actor)->lockForUpdate()->findOrFail($consent->client_id);
+            $root = $consent->series_id ?? $consent->id;
+            Consent::query()->lockForUpdate()->findOrFail($root);
+            $latest = Consent::query()->where('client_id', $client->id)
+                ->where(fn ($query) => $query->whereKey($root)->orWhere('series_id', $root))->latest('id')->firstOrFail();
+            if ($latest->id !== $consent->id || $latest->submitted_at === null) {
+                throw ValidationException::withMessages(['instructions' => 'Esta solicitud ya tiene una entrega pendiente o fue reemplazada.']);
+            }
+
+            $next = Consent::query()->create([
+                'client_id' => $client->id,
+                'assigned_by' => $actor->id,
+                'assigner_name' => $actor->name,
+                'patient_name' => $latest->patient_name,
+                'template' => $latest->template,
+                'version' => $latest->version,
+                'series_id' => $root,
+                'instructions' => $data['instructions'],
+            ]);
+            $this->notifyAssignment($client, $next);
+
+            return $next;
+        });
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Se solicitó una nueva entrega.']);
+
+        return to_route('consents.show', $next);
+    }
+
+    /** @return array{id: int, patient: string, template: string, version: string, signatureType: ?string, signers: ?string, submittedAt: ?string} */
+    private function present(Consent $consent): array
+    {
+        return [
+            'id' => $consent->id,
+            'patient' => $consent->patient_name,
+            'template' => $consent->template,
+            'version' => $consent->version,
+            'signatureType' => $consent->signature_type,
+            'signers' => $consent->signers,
+            'submittedAt' => $consent->submitted_at?->toISOString(),
+        ];
+    }
+
+    private function notifyAssignment(User $client, Consent $consent): void
+    {
+        PlatformNotices::send($client, new ConsentAssigned($consent->id));
+        $client->notify((new ConsentAssignmentMail($consent->id))->afterCommit());
     }
 
     public function store(Request $request): RedirectResponse
@@ -70,12 +156,12 @@ class ConsentController extends Controller
             $consent = Consent::query()->create([
                 'client_id' => $client->id,
                 'assigned_by' => $actor->id,
+                'assigner_name' => $actor->name,
                 'patient_name' => $data['template'] === Consent::ADULT ? $client->name : $data['patient_name'],
                 'template' => $data['template'],
                 'version' => Consent::TEMPLATE_VERSION,
             ]);
-            PlatformNotices::send($client, new ConsentAssigned($consent->id));
-            $client->notify((new ConsentAssignmentMail($consent->id))->afterCommit());
+            $this->notifyAssignment($client, $consent);
         });
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Consentimiento asignado.']);
@@ -137,21 +223,42 @@ class ConsentController extends Controller
             throw $error;
         }
 
+        $professional = User::query()->where('role', UserRole::Professional->value)
+            ->whereKey($actor->fresh()?->assigned_professional_id)->first();
+        if ($professional !== null) {
+            PlatformNotices::send($professional, new ConsentSubmitted($consent->id));
+            $professional->notify((new ConsentSubmissionMail($consent->id))->afterCommit());
+        }
+
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Consentimiento entregado.']);
 
-        return to_route('consents.index');
+        return $request->boolean('detail') ? to_route('consents.show', $consent) : to_route('consents.index');
     }
 
     public function signed(Request $request, Consent $consent): Response
     {
         $this->authorizeConsent($this->actor($request), $consent);
+
+        return $this->signedFile($consent, 'attachment');
+    }
+
+    public function preview(Request $request, Consent $consent): Response
+    {
+        $this->authorizeConsent($this->actor($request), $consent);
+
+        return $this->signedFile($consent, 'inline');
+    }
+
+    private function signedFile(Consent $consent, string $disposition): Response
+    {
         abort_unless($consent->signed_path !== null && Storage::disk('local')->exists($consent->signed_path), 404);
 
-        return Storage::disk('local')->download($consent->signed_path, 'consentimiento-firmado.pdf', [
+        return Storage::disk('local')->response($consent->signed_path, 'consentimiento-firmado.pdf', [
             'Content-Type' => 'application/pdf',
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
-        ]);
+            'X-Frame-Options' => 'SAMEORIGIN',
+        ], $disposition);
     }
 
     private function actor(Request $request): User

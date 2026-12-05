@@ -2,7 +2,7 @@
 
 ## Sin publicar
 
-- Se integra la asignación y entrega privada de los consentimientos oficiales de adultos e infantojuvenil.
+- Se integra la asignación y entrega privada de los consentimientos oficiales de adultos e infantojuvenil, con historial de asignaciones, solicitud de nueva entrega, notificaciones y vista previa del PDF firmado.
 
 - El cliente, el profesional y la asistencia reciben avisos por correo, bandeja y push al registrar, confirmar, reprogramar o cancelar citas.
 

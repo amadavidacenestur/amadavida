@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { FileText } from '@lucide/vue';
-import { computed, h, ref, watch } from 'vue';
+import { h, ref, watch } from 'vue';
 import { createColumnHelper } from '@tanstack/vue-table';
 import DataTable from '@/components/DataTable.vue';
 import MobileTableRow from '@/components/MobileTableRow.vue';
+import ConsentDeliverySheet from '@/components/ConsentDeliverySheet.vue';
 import ConsentDocumentActions from '@/components/ConsentDocumentActions.vue';
 import type { DataTableFeatures } from '@/components/dataTableFeatures';
 import InputError from '@/components/InputError.vue';
@@ -14,7 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Sheet } from '@/components/ui/sheet';
-import { index, store, submit } from '@/routes/consents';
+import { index, show, store } from '@/routes/consents';
 
 type Consent = {
     id: number;
@@ -28,13 +29,23 @@ type Consent = {
 
 const props = defineProps<{
     professional: boolean;
-    selectedConsentId: number | null;
+    openAssignment: boolean;
     clients: { id: number; name: string }[];
     consents: Consent[];
 }>();
 
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'Consentimientos', href: index() }] },
+    layout: (props: { professional: boolean; clients: { id: number }[] }) => ({
+        breadcrumbs: [{ title: 'Consentimientos', href: index() }],
+        actionLink:
+            props.professional && props.clients.length
+                ? {
+                      title: 'Asignar formulario',
+                      href: index({ query: { assign: 1 } }),
+                      showMobileLabel: true,
+                  }
+                : null,
+    }),
 });
 
 const labels = { adult: 'Adultos', 'child-adolescent': 'Infantojuvenil' };
@@ -98,31 +109,25 @@ const filters = [
         })),
     },
 ];
-const detailOpen = ref(false);
-const detail = computed(() =>
-    props.consents.find((row) => row.id === props.selectedConsentId),
-);
+const assignmentOpen = ref(props.openAssignment);
 watch(
-    () => props.selectedConsentId,
-    () => {
-        detailOpen.value = Boolean(detail.value);
+    () => props.openAssignment,
+    (open) => {
+        assignmentOpen.value = open;
     },
-    { immediate: true },
 );
 
-function closeDetail() {
-    detailOpen.value = false;
-    if (props.selectedConsentId !== null) {
+function changeAssignmentOpen(open: boolean) {
+    assignmentOpen.value = open;
+    if (!open && props.openAssignment) {
         router.replace({
             url: index.url(),
-            props: (props) => ({ ...props, selectedConsentId: null }),
+            props: (page) => ({ ...page, openAssignment: false }),
             preserveState: true,
             preserveScroll: true,
         });
     }
 }
-
-const assignmentOpen = ref(false);
 const uploadOpen = ref(false);
 const selected = ref<Consent | null>(null);
 const assignment = useForm({
@@ -131,12 +136,6 @@ const assignment = useForm({
     patient_name: '',
     representative_confirmed: false,
 });
-const delivery = useForm({
-    signature_type: '',
-    signers: '',
-    document: null as File | null,
-});
-
 function assign() {
     assignment.post(store.url(), {
         onSuccess: () => {
@@ -147,49 +146,19 @@ function assign() {
 }
 
 function openUpload(consent: Consent) {
-    closeDetail();
-    delivery.resetAndClearErrors();
     selected.value = consent;
     uploadOpen.value = true;
-}
-
-function deliver() {
-    if (!selected.value) return;
-    delivery.post(submit.url(selected.value.id), {
-        onSuccess: () => {
-            uploadOpen.value = false;
-            delivery.reset();
-        },
-    });
 }
 </script>
 
 <template>
     <Head title="Consentimientos" />
     <section class="grid w-full min-w-0 gap-5 p-4 sm:p-6">
-        <header
-            class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
-        >
-            <div>
-                <h1 class="text-xl font-semibold">
-                    Consentimientos informados
-                </h1>
-                <p class="text-sm text-muted-foreground">
-                    Formularios de atención y documentos firmados.
-                </p>
-            </div>
-            <Button
-                v-if="professional && clients.length"
-                class="min-h-11 w-full sm:w-fit"
-                @click="assignmentOpen = true"
-                >Asignar formulario</Button
-            >
-        </header>
         <DataTable
             :data="consents"
             :columns="columns"
             :column-widths="columnWidths"
-            :row-href="(row) => index.url({ query: { consent: row.id } })"
+            :row-href="(row) => show.url(row.id)"
             :column-alignments="{ actions: 'right' }"
             :filters="filters"
             search-label="Buscar consentimientos"
@@ -200,6 +169,7 @@ function deliver() {
                     :id="row.id"
                     :delivered="Boolean(row.submittedAt)"
                     :professional="professional"
+                    icons-only
                     @upload="openUpload(row)"
                 />
             </template>
@@ -208,7 +178,7 @@ function deliver() {
                     <MobileTableRow
                         v-for="row in rows"
                         :key="row.id"
-                        :href="index.url({ query: { consent: row.id } })"
+                        :href="show.url(row.id)"
                         :title="row.patient"
                         :status="status(row)"
                         :compact-status="
@@ -233,42 +203,7 @@ function deliver() {
         </DataTable>
     </section>
 
-    <Sheet
-        :open="detailOpen"
-        @update:open="
-            (open) => {
-                if (!open) closeDetail();
-            }
-        "
-    >
-        <PaymentSheetContent
-            v-if="detail"
-            :title="detail.patient"
-            :description="`${labels[detail.template]} · ${detail.version} · ${status(detail)}`"
-        >
-            <p v-if="detail.submittedAt" class="text-sm text-muted-foreground">
-                Entregado el
-                {{ dateFormat.format(new Date(detail.submittedAt)) }} · Hora de
-                Quito
-            </p>
-            <p v-if="detail.signers" class="text-sm wrap-anywhere">
-                Firmado por {{ detail.signers }} ·
-                {{
-                    detail.signatureType === 'electronic'
-                        ? 'Firma electrónica'
-                        : 'Firma física'
-                }}
-            </p>
-            <ConsentDocumentActions
-                :id="detail.id"
-                :delivered="Boolean(detail.submittedAt)"
-                :professional="professional"
-                @upload="openUpload(detail)"
-            />
-        </PaymentSheetContent>
-    </Sheet>
-
-    <Sheet v-model:open="assignmentOpen">
+    <Sheet :open="assignmentOpen" @update:open="changeAssignmentOpen">
         <PaymentSheetContent
             title="Asignar consentimiento"
             description="Selecciona la cuenta que recibirá el formulario oficial."
@@ -341,71 +276,9 @@ function deliver() {
         </PaymentSheetContent>
     </Sheet>
 
-    <Sheet v-model:open="uploadOpen">
-        <PaymentSheetContent
-            title="Entregar consentimiento"
-            description="Adjunta el PDF firmado electrónicamente o el escaneo del documento con firma física."
-        >
-            <form
-                novalidate
-                class="grid content-start gap-4"
-                @submit.prevent="deliver"
-            >
-                <div class="grid gap-2">
-                    <Label for="consent-signature">Tipo de firma</Label>
-                    <select
-                        id="consent-signature"
-                        v-model="delivery.signature_type"
-                        class="min-h-11 rounded-md border border-input bg-background px-3"
-                    >
-                        <option value="" disabled>Seleccionar</option>
-                        <option value="electronic">Firma electrónica</option>
-                        <option value="handwritten">
-                            Firma física escaneada
-                        </option>
-                    </select>
-                    <InputError :message="delivery.errors.signature_type" />
-                </div>
-                <div
-                    v-if="selected?.template === 'child-adolescent'"
-                    class="grid gap-2"
-                >
-                    <Label for="consent-signers"
-                        >Nombres de los padres o representantes que
-                        firmaron</Label
-                    >
-                    <Input
-                        id="consent-signers"
-                        v-model="delivery.signers"
-                        maxlength="500"
-                    />
-                    <InputError :message="delivery.errors.signers" />
-                </div>
-                <p v-else class="text-sm">Firma de {{ selected?.patient }}.</p>
-                <div class="grid gap-2">
-                    <Label for="consent-document">PDF firmado</Label>
-                    <Input
-                        id="consent-document"
-                        type="file"
-                        accept="application/pdf,.pdf"
-                        @change="
-                            delivery.document =
-                                ($event.target as HTMLInputElement)
-                                    .files?.[0] ?? null
-                        "
-                    />
-                    <p class="text-xs text-muted-foreground">
-                        Tamaño máximo de 5 MB.
-                    </p>
-                    <InputError :message="delivery.errors.document" />
-                </div>
-                <Button
-                    type="submit"
-                    class="min-h-11"
-                    :disabled="delivery.processing"
-                    >Confirmar entrega</Button
-                >
-            </form>
-        </PaymentSheetContent>
-    </Sheet>
+    <ConsentDeliverySheet
+        v-if="uploadOpen && selected"
+        v-model:open="uploadOpen"
+        :selected="selected"
+    />
 </template>

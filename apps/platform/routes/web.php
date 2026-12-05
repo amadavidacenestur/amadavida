@@ -55,8 +55,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::prefix('consentimientos')->name('consents.')->group(function () {
         Route::get('/', [ConsentController::class, 'index'])->name('index');
         Route::post('/', [ConsentController::class, 'store'])->name('store');
+        Route::get('/{consent}', [ConsentController::class, 'show'])->name('show');
+        Route::post('/{consent}/solicitar-de-nuevo', [ConsentController::class, 'requestAgain'])->name('requestAgain');
         Route::get('/{consent}/formulario', [ConsentController::class, 'template'])->name('template');
         Route::post('/{consent}/entrega', [ConsentController::class, 'submit'])->middleware('throttle:12,1')->name('submit');
+        Route::get('/{consent}/vista-previa', [ConsentController::class, 'preview'])->name('preview');
         Route::get('/{consent}/firmado', [ConsentController::class, 'signed'])->name('signed');
     });
 

@@ -26,6 +26,6 @@ class ConsentAssignmentMail extends Notification implements ShouldQueue
             ->subject('Tienes un consentimiento por entregar · Amada Vida')
             ->line('Tu profesional te ha asignado un formulario de consentimiento informado.')
             ->line('Ingresa a la plataforma para descargarlo y entregar el PDF firmado.')
-            ->action('Ver consentimiento', route('consents.index', ['consent' => $this->consentId]));
+            ->action('Ver consentimiento', route('consents.show', ['consent' => $this->consentId]));
     }
 }

@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Notifications\AppointmentActivity;
 use App\Notifications\AppointmentConfirmed;
 use App\Notifications\ConsentAssigned;
+use App\Notifications\ConsentSubmitted;
 use App\Notifications\FirstContactReceived;
 use App\Notifications\IntakeReferred;
 use App\Notifications\PlatformPush;
@@ -34,6 +35,7 @@ class PlatformNotificationController extends Controller
                 fn (DatabaseNotification $notification): array => [
                     'id' => $notification->id,
                     'title' => match ($notification->type) {
+                        ConsentSubmitted::TYPE => 'Consentimiento firmado recibido',
                         ConsentAssigned::TYPE => 'Nuevo consentimiento por entregar',
                         AppointmentActivity::CANCELLED => $user->role === UserRole::Assistant ? 'Cita cancelada · revisar pago' : 'Cita cancelada',
                         AppointmentActivity::RESCHEDULED => 'Cita reprogramada',
@@ -58,10 +60,16 @@ class PlatformNotificationController extends Controller
         $entry = $user->notifications()->findOrFail($notification);
         $entry->markAsRead();
 
-        if ($user->role === UserRole::Applicant && $entry->type === ConsentAssigned::TYPE) {
+        if (($user->role === UserRole::Applicant && $entry->type === ConsentAssigned::TYPE)
+            || ($user->role === UserRole::Professional && $entry->type === ConsentSubmitted::TYPE)) {
             $id = $entry->data['consent_id'] ?? null;
-            if (is_int($id) && Consent::query()->whereKey($id)->where('client_id', $user->id)->exists()) {
-                return to_route('consents.index', ['consent' => $id]);
+            if (is_int($id) && Consent::query()->whereKey($id)
+                ->whereIn('client_id', User::query()->select('id')
+                    ->when($user->role === UserRole::Applicant,
+                        fn ($clients) => $clients->whereKey($user->id),
+                        fn ($clients) => $clients->where('assigned_professional_id', $user->id)))
+                ->exists()) {
+                return to_route('consents.show', ['consent' => $id]);
             }
         }
 
