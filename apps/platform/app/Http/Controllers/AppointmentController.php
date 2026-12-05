@@ -6,6 +6,7 @@ use App\Enums\InterviewOutcome;
 use App\Enums\UserRole;
 use App\Models\Appointment;
 use App\Models\AppointmentPayPalPayment;
+use App\Models\Consent;
 use App\Models\IntakeRequest;
 use App\Models\User;
 use App\Notifications\AppointmentActivity;
@@ -46,6 +47,7 @@ class AppointmentController extends Controller
             $clientDashboard = [
                 'professional' => User::query()->where('role', UserRole::Professional->value)
                     ->whereKey($user->assigned_professional_id)->value('name'),
+                'pendingConsents' => Consent::query()->where('client_id', $user->id)->whereNull('submitted_at')->count(),
                 'upcoming' => $this->present(array_values($upcoming->all()), true),
                 'pending' => $this->present(array_values($pending->all()), true),
             ];

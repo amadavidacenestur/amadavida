@@ -8,6 +8,7 @@ use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\AppointmentTransferController;
 use App\Http\Controllers\AvailabilityController;
 use App\Http\Controllers\CalendarBlockController;
+use App\Http\Controllers\ConsentController;
 use App\Http\Controllers\IntakeRequestController;
 use App\Http\Controllers\PayPalAppointmentController;
 use App\Http\Controllers\PlatformNotificationController;
@@ -50,6 +51,18 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('citas/{appointment}/horarios-de-cambio', [AppointmentChangeController::class, 'slots'])->name('agenda.changeSlots');
     Route::patch('citas/{appointment}/cambio', [AppointmentChangeController::class, 'update'])->name('agenda.changeAppointment');
     Route::get('dashboard', [AppointmentController::class, 'dashboard'])->name('dashboard');
+
+    Route::prefix('consentimientos')->name('consents.')->group(function () {
+        Route::get('/', [ConsentController::class, 'index'])->name('index');
+        Route::post('/', [ConsentController::class, 'store'])->name('store');
+        Route::get('/{consent}', [ConsentController::class, 'show'])->name('show');
+        Route::patch('/{consent}/revision', [ConsentController::class, 'review'])->name('review');
+        Route::post('/{consent}/solicitar-de-nuevo', [ConsentController::class, 'requestAgain'])->name('requestAgain');
+        Route::get('/{consent}/formulario', [ConsentController::class, 'template'])->name('template');
+        Route::post('/{consent}/entrega', [ConsentController::class, 'submit'])->middleware('throttle:12,1')->name('submit');
+        Route::get('/{consent}/vista-previa', [ConsentController::class, 'preview'])->name('preview');
+        Route::get('/{consent}/firmado', [ConsentController::class, 'signed'])->name('signed');
+    });
 
     Route::middleware(RequireUserRole::class.':'.UserRole::Administrator->value)
         ->prefix('administracion/usuarios')->name('admin.users.')->group(function () {

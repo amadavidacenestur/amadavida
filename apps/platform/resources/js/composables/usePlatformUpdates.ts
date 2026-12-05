@@ -10,6 +10,8 @@ const liveProps: Record<string, string[]> = {
         'professionalDashboard',
         'clientDashboard',
     ],
+    Consents: ['consents'],
+    ConsentDetails: ['consent', 'current', 'history'],
     IntakeRequests: ['requests'],
     IntakeRequestDetails: [
         'intake',

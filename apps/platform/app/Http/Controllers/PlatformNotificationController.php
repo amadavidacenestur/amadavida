@@ -4,10 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Enums\UserRole;
 use App\Models\Appointment;
+use App\Models\Consent;
 use App\Models\IntakeRequest;
 use App\Models\User;
 use App\Notifications\AppointmentActivity;
 use App\Notifications\AppointmentConfirmed;
+use App\Notifications\ConsentAssigned;
+use App\Notifications\ConsentSubmitted;
 use App\Notifications\FirstContactReceived;
 use App\Notifications\IntakeReferred;
 use App\Notifications\PlatformPush;
@@ -32,6 +35,9 @@ class PlatformNotificationController extends Controller
                 fn (DatabaseNotification $notification): array => [
                     'id' => $notification->id,
                     'title' => match ($notification->type) {
+                        ConsentSubmitted::TYPE => 'Consentimiento firmado recibido',
+                        ConsentAssigned::REVIEWED => 'Consentimiento revisado',
+                        ConsentAssigned::TYPE => 'Nuevo consentimiento por entregar',
                         AppointmentActivity::CANCELLED => $user->role === UserRole::Assistant ? 'Cita cancelada · revisar pago' : 'Cita cancelada',
                         AppointmentActivity::RESCHEDULED => 'Cita reprogramada',
                         AppointmentActivity::CREATED => 'Nueva cita en la agenda',
@@ -54,6 +60,19 @@ class PlatformNotificationController extends Controller
         $user = $this->user($request);
         $entry = $user->notifications()->findOrFail($notification);
         $entry->markAsRead();
+
+        if (($user->role === UserRole::Applicant && in_array($entry->type, [ConsentAssigned::TYPE, ConsentAssigned::REVIEWED], true))
+            || ($user->role === UserRole::Professional && $entry->type === ConsentSubmitted::TYPE)) {
+            $id = $entry->data['consent_id'] ?? null;
+            if (is_int($id) && Consent::query()->whereKey($id)
+                ->whereIn('client_id', User::query()->select('id')
+                    ->when($user->role === UserRole::Applicant,
+                        fn ($clients) => $clients->whereKey($user->id),
+                        fn ($clients) => $clients->where('assigned_professional_id', $user->id)))
+                ->exists()) {
+                return to_route('consents.show', ['consent' => $id]);
+            }
+        }
 
         if ($user->role === UserRole::Assistant && in_array($entry->type, [FirstContactReceived::TYPE, IntakeReferred::TYPE], true)) {
             $id = $entry->data['intake_request_id'] ?? null;

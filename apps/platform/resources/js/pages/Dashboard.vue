@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Empty, EmptyDescription } from '@/components/ui/empty';
 import { Head, Link } from '@inertiajs/vue3';
-import { Bell } from '@lucide/vue';
+import { Bell, CalendarDays, FileText } from '@lucide/vue';
 import { usePushDevice } from '@/composables/usePushDevice';
 import type { PushDeviceSettings } from '@/composables/usePushDevice';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
@@ -11,10 +11,11 @@ import type {
     AssistantDashboardData,
     ProfessionalDashboardData,
 } from '@/types/appointments';
+import MobileTableRow from '@/components/MobileTableRow.vue';
 import AppointmentStatusIcon from '@/components/AppointmentStatusIcon.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { describeDate, describeMoment } from '@/lib/localDate';
+import { describeDate, describeShortMoment } from '@/lib/localDate';
 import { dashboard } from '@/routes';
 import { index as adminUsers } from '@/routes/admin/users';
 import { create as createStaff } from '@/routes/staff';
@@ -23,6 +24,8 @@ import {
     internalAppointments,
     showAppointment,
 } from '@/routes/agenda';
+import { index as consents } from '@/routes/consents';
+import { appointmentStatusLabel } from '@/types/appointments';
 import type { AppointmentEntry } from '@/types/appointments';
 
 const props = defineProps<{
@@ -42,6 +45,7 @@ const props = defineProps<{
         professional: string | null;
         upcoming: AppointmentEntry[];
         pending: AppointmentEntry[];
+        pendingConsents: number;
     } | null;
 }>();
 
@@ -54,6 +58,7 @@ defineOptions({
     layout: (props: {
         professionalDashboard?: ProfessionalDashboardData | null;
         assistantDashboard?: AssistantDashboardData | null;
+        clientDashboard?: { professional: string | null } | null;
     }) => {
         const staffDashboard =
             props.professionalDashboard ?? props.assistantDashboard;
@@ -70,10 +75,16 @@ defineOptions({
                       href: internalAppointments({ query: { request: 1 } }),
                       showMobileLabel: true,
                   }
-                : null,
+                : props.clientDashboard?.professional
+                  ? {
+                        title: 'Solicitar cita',
+                        href: appointments({ query: { request: 1 } }),
+                        showMobileLabel: true,
+                    }
+                  : null,
             headerDescription: staffDashboard
                 ? `${describeDate(staffDashboard.date)} · Hora de Quito`
-                : undefined,
+                : (props.clientDashboard?.professional ?? undefined),
         };
     },
 });
@@ -85,7 +96,6 @@ defineOptions({
     <div
         v-if="ready && pushDevice.publicKey && !pushEnabled"
         class="px-4 pt-4 sm:px-8 sm:pt-6"
-        :class="{ 'mx-auto max-w-4xl': clientDashboard }"
     >
         <section
             aria-labelledby="push-widget-title"
@@ -142,113 +152,108 @@ defineOptions({
 
     <section
         v-if="clientDashboard"
-        class="mx-auto grid max-w-4xl gap-7 p-4 sm:p-8"
+        class="mx-auto grid w-full max-w-6xl gap-6 p-4 sm:p-8"
     >
-        <header class="grid gap-2">
-            <h1 class="text-2xl font-semibold">Mi atención</h1>
-            <p
-                v-if="clientDashboard.professional"
-                class="text-sm text-muted-foreground"
+        <h1 class="sr-only">Panel del cliente</h1>
+        <p
+            v-if="!clientDashboard.professional"
+            class="text-sm text-muted-foreground"
+        >
+            Amada Vida coordinará tu primera cita.
+        </p>
+        <ul v-if="clientDashboard.pendingConsents" class="grid gap-2">
+            <MobileTableRow
+                :href="consents.url()"
+                title="Consentimientos por entregar"
+                :status="String(clientDashboard.pendingConsents)"
+                subtitle="Consulta los formularios asignados por tu profesional."
             >
-                Profesional asignado ·
-                <strong>{{ clientDashboard.professional }}</strong>
-            </p>
-            <p v-else class="text-sm text-muted-foreground">
-                Amada Vida coordinará tu primera cita.
-            </p>
-            <Button
-                v-if="clientDashboard.professional"
-                as-child
-                class="mt-1 min-h-11 w-full sm:w-fit"
+                <template #icon>
+                    <span
+                        class="grid size-7 place-items-center rounded-full bg-accent text-primary"
+                        ><FileText class="size-3.5" aria-hidden="true"
+                    /></span>
+                </template>
+            </MobileTableRow>
+        </ul>
+        <div
+            class="grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start lg:gap-x-8"
+        >
+            <section
+                v-for="section in [
+                    {
+                        id: 'upcoming',
+                        title: 'Próximas citas',
+                        entries: clientDashboard.upcoming,
+                        empty: 'Todavía no tienes citas confirmadas próximas.',
+                    },
+                    {
+                        id: 'pending',
+                        title: 'Citas pendientes de pago',
+                        entries: clientDashboard.pending,
+                        empty: 'No tienes pagos pendientes.',
+                    },
+                ]"
+                :key="section.id"
+                :aria-labelledby="`client-${section.id}`"
+                class="grid min-w-0 content-start gap-3 border-t pt-4"
             >
-                <Link :href="appointments({ query: { request: 1 } })"
-                    >Solicitar cita</Link
-                >
-            </Button>
-        </header>
-
-        <section class="grid gap-3 border-t pt-5">
-            <h2 class="text-lg font-semibold">Próximas citas</h2>
-            <Empty
-                v-if="!clientDashboard.upcoming.length"
-                class="border p-4 md:p-5"
-            >
-                <EmptyDescription
-                    >Todavía no tienes citas confirmadas
-                    próximas.</EmptyDescription
-                >
-            </Empty>
-            <ul v-else class="divide-y">
-                <li
-                    v-for="appointment in clientDashboard.upcoming"
-                    :key="appointment.id"
-                >
-                    <Link
+                <div class="flex items-center gap-2">
+                    <CalendarDays
+                        class="size-5 shrink-0 text-primary"
+                        aria-hidden="true"
+                    />
+                    <h2
+                        :id="`client-${section.id}`"
+                        class="text-lg font-semibold"
+                    >
+                        {{ section.title }}
+                    </h2>
+                </div>
+                <Empty v-if="!section.entries.length" class="border p-4 md:p-5">
+                    <EmptyDescription>{{ section.empty }}</EmptyDescription>
+                </Empty>
+                <ul v-else class="grid gap-2">
+                    <MobileTableRow
+                        v-for="appointment in section.entries"
+                        :key="appointment.id"
                         :href="
-                            showAppointment(appointment.id, {
+                            showAppointment.url(appointment.id, {
                                 query: { from: 'dashboard' },
                             })
                         "
-                        class="flex min-h-12 items-center justify-between gap-2 py-2 text-sm hover:text-primary"
-                    >
-                        <span>
-                            <strong class="block">{{
-                                appointment.name
-                            }}</strong>
-                            <time :datetime="appointment.starts_at">{{
-                                describeMoment(appointment.starts_at)
-                            }}</time>
-                        </span>
-                        <span class="shrink-0 text-xs">Ver cita</span>
-                    </Link>
-                </li>
-            </ul>
-        </section>
-
-        <section class="grid gap-3 border-t pt-5">
-            <h2 class="text-lg font-semibold">Citas pendientes de pago</h2>
-            <Empty
-                v-if="!clientDashboard.pending.length"
-                class="border p-4 md:p-5"
-            >
-                <EmptyDescription>No tienes pagos pendientes.</EmptyDescription>
-            </Empty>
-            <ul v-else class="divide-y">
-                <li
-                    v-for="appointment in clientDashboard.pending"
-                    :key="appointment.id"
-                >
-                    <Link
-                        :href="
-                            showAppointment(appointment.id, {
-                                query: { from: 'dashboard' },
-                            })
+                        :title="appointment.name"
+                        :status="
+                            appointmentStatusLabel(
+                                appointment.status,
+                                appointment.has_transfer,
+                            )
                         "
-                        class="grid min-h-12 gap-1 py-2 text-sm hover:text-primary"
+                        :compact-status="
+                            appointment.has_transfer && section.id === 'pending'
+                                ? 'En revisión'
+                                : undefined
+                        "
+                        :metadata="describeShortMoment(appointment.starts_at)"
+                        :trailing="
+                            appointment.held_until
+                                ? `Vence ${describeShortMoment(appointment.held_until)}`
+                                : undefined
+                        "
                     >
-                        <strong>{{ appointment.name }}</strong>
-                        <time :datetime="appointment.starts_at">{{
-                            describeMoment(appointment.starts_at)
-                        }}</time>
-                        <small
-                            v-if="appointment.held_until"
-                            class="text-muted-foreground"
-                        >
-                            Vence el
-                            {{ describeMoment(appointment.held_until) }}
-                        </small>
-                        <AppointmentStatusIcon
-                            :status="appointment.status"
-                            :has-transfer="appointment.has_transfer"
-                            inline
-                        />
-                    </Link>
-                </li>
-            </ul>
-            <Button as-child variant="outline" class="min-h-11 w-full sm:w-fit">
-                <Link :href="appointments()">Ver todas mis citas</Link>
-            </Button>
-        </section>
+                        <template #icon>
+                            <AppointmentStatusIcon
+                                :status="appointment.status"
+                                icon-only
+                            />
+                        </template>
+                    </MobileTableRow>
+                </ul>
+            </section>
+        </div>
+        <Button as-child variant="outline" class="min-h-11 w-full sm:w-fit">
+            <Link :href="appointments()">Ver todas mis citas</Link>
+        </Button>
     </section>
 
     <ProfessionalDashboard
