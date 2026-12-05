@@ -7,7 +7,10 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
 
-/** @property CarbonImmutable|null $submitted_at */
+/**
+ * @property CarbonImmutable|null $submitted_at
+ * @property CarbonImmutable|null $reviewed_at
+ */
 #[Fillable(['client_id', 'assigned_by', 'template', 'version', 'patient_name', 'series_id', 'assigner_name', 'instructions'])]
 #[Hidden(['signed_path'])]
 class Consent extends Model
@@ -25,6 +28,7 @@ class Consent extends Model
             'instructions' => 'encrypted',
             'signers' => 'encrypted',
             'submitted_at' => 'immutable_datetime',
+            'reviewed_at' => 'immutable_datetime',
         ];
     }
 }

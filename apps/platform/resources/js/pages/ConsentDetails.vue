@@ -1,7 +1,14 @@
 <script setup lang="ts">
-import { Head, Link, setLayoutProps, useForm } from '@inertiajs/vue3';
+import { Head, Link, setLayoutProps } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
-import { ChevronDown } from '@lucide/vue';
+import {
+    ChevronDown,
+    ClipboardPlus,
+    FileCheck2,
+    FilePenLine,
+    FileSearch,
+    Upload,
+} from '@lucide/vue';
 import {
     AccordionContent,
     AccordionHeader,
@@ -9,16 +16,19 @@ import {
     AccordionRoot,
     AccordionTrigger,
 } from 'reka-ui';
-import ConsentPdfViewer from '@/components/ConsentPdfViewer.vue';
+import PdfDocumentViewer from '@/components/PdfDocumentViewer.vue';
 import ConsentDeliverySheet from '@/components/ConsentDeliverySheet.vue';
-import ConsentDocumentActions from '@/components/ConsentDocumentActions.vue';
-import InputError from '@/components/InputError.vue';
+import ConsentSignedSheet from '@/components/ConsentSignedSheet.vue';
 import PaymentSheetContent from '@/components/PaymentSheetContent.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
 import { Sheet } from '@/components/ui/sheet';
-import { index, preview, requestAgain, show, signed } from '@/routes/consents';
+import {
+    consentStatus,
+    consentStatusClass,
+    describeConsentTimestamp,
+} from '@/lib/consentPresentation';
+import { index, show, template } from '@/routes/consents';
 
 type Consent = {
     id: number;
@@ -28,11 +38,13 @@ type Consent = {
     signatureType: 'electronic' | 'handwritten' | null;
     signers: string | null;
     submittedAt: string | null;
+    reviewedAt: string | null;
 };
 type HistoryEntry = Consent & {
     assignedBy: string | null;
     assignedAt: string | null;
     submittedBy: string | null;
+    reviewedBy: string | null;
     instructions: string | null;
 };
 
@@ -49,19 +61,12 @@ setLayoutProps({
     ],
 });
 const labels = { adult: 'Adultos', 'child-adolescent': 'Infantojuvenil' };
-const dateFormat = new Intl.DateTimeFormat('es-EC', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: 'America/Guayaquil',
-});
-const formatDate = (date: string | null) =>
-    date ? dateFormat.format(new Date(date)) : '—';
 type HistoryEvent = {
     key: string;
     title: string;
     date: string | null;
     actor: string | null;
-    kind: 'assignment' | 'delivery';
+    kind: 'assignment' | 'delivery' | 'review';
     entry: HistoryEntry;
 };
 const events = computed(() =>
@@ -87,7 +92,17 @@ const events = computed(() =>
                 kind: 'delivery',
                 entry,
             };
-            return [delivery, change];
+            if (!entry.reviewedAt) return [delivery, change];
+
+            const reviewed: HistoryEvent = {
+                key: `review-${entry.id}`,
+                title: 'Profesional revisa el consentimiento',
+                date: entry.reviewedAt,
+                actor: entry.reviewedBy,
+                kind: 'review',
+                entry,
+            };
+            return [reviewed, delivery, change];
         })
         .sort(
             (a, b) =>
@@ -104,23 +119,13 @@ watch(
     { immediate: true },
 );
 const uploadOpen = ref(false);
-const requestOpen = ref(false);
 const previewOpen = ref(false);
+const templateOpen = ref(false);
 const previewId = ref<number | null>(null);
-const newRequest = useForm({ instructions: '' });
 
 function openPreview(id: number) {
     previewId.value = id;
     previewOpen.value = true;
-}
-
-function requestNewDelivery() {
-    newRequest.post(requestAgain.url(props.consent.id), {
-        onSuccess: () => {
-            requestOpen.value = false;
-            newRequest.resetAndClearErrors();
-        },
-    });
 }
 </script>
 
@@ -130,32 +135,27 @@ function requestNewDelivery() {
         <header class="grid gap-3">
             <div class="flex flex-wrap items-center gap-2">
                 <h1 class="text-xl font-semibold">{{ consent.patient }}</h1>
-                <Badge variant="outline">{{
-                    consent.submittedAt ? 'Entregado' : 'Pendiente de entrega'
+                <Badge variant="outline" :class="consentStatusClass(consent)">{{
+                    consentStatus(consent)
                 }}</Badge>
             </div>
             <p class="text-sm text-muted-foreground">
                 {{ labels[consent.template] }} · {{ consent.version }}
             </p>
             <div class="grid gap-2 sm:flex sm:flex-wrap">
-                <ConsentDocumentActions
-                    :id="consent.id"
-                    :delivered="Boolean(consent.submittedAt)"
-                    :professional="professional || !current"
-                    @upload="uploadOpen = true"
-                />
+                <Button
+                    v-if="!professional && current && !consent.submittedAt"
+                    class="min-h-11"
+                    @click="uploadOpen = true"
+                >
+                    <Upload aria-hidden="true" /> Entregar PDF firmado
+                </Button>
                 <Button
                     v-if="consent.submittedAt"
                     variant="outline"
                     class="min-h-11"
                     @click="openPreview(consent.id)"
                     >Ver documento firmado</Button
-                >
-                <Button
-                    v-if="professional && current && consent.submittedAt"
-                    class="min-h-11"
-                    @click="requestOpen = true"
-                    >Solicitar nueva entrega</Button
                 >
                 <Button
                     v-if="!current && history[0]"
@@ -168,6 +168,17 @@ function requestNewDelivery() {
                 >
             </div>
         </header>
+        <section class="grid gap-2 border-t pt-4">
+            <h2 class="font-semibold">Formulario oficial</h2>
+            <Button
+                type="button"
+                variant="outline"
+                class="min-h-11 w-full sm:w-fit"
+                @click="templateOpen = true"
+            >
+                <FileSearch aria-hidden="true" /> Ver formulario
+            </Button>
+        </section>
         <section
             class="grid gap-3 border-t pt-4"
             aria-labelledby="consent-history-heading"
@@ -190,7 +201,24 @@ function requestNewDelivery() {
                         <AccordionTrigger
                             class="group flex w-full items-start justify-between gap-3 py-4 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                         >
-                            <span class="grid min-w-0 gap-1">
+                            <span
+                                class="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-primary"
+                            >
+                                <component
+                                    :is="
+                                        event.kind === 'delivery'
+                                            ? Upload
+                                            : event.kind === 'review'
+                                              ? FileCheck2
+                                              : event.entry.instructions
+                                                ? FilePenLine
+                                                : ClipboardPlus
+                                    "
+                                    class="size-4"
+                                    aria-hidden="true"
+                                />
+                            </span>
+                            <span class="grid min-w-0 flex-1 gap-1">
                                 <strong class="text-sm">{{
                                     event.title
                                 }}</strong>
@@ -198,10 +226,24 @@ function requestNewDelivery() {
                                     <time
                                         v-if="event.date"
                                         :datetime="event.date"
-                                        >{{ formatDate(event.date) }}</time
+                                        class="grid gap-0.5"
                                     >
+                                        <span>{{
+                                            describeConsentTimestamp(event.date)
+                                                .day
+                                        }}</span>
+                                        <span
+                                            >{{
+                                                describeConsentTimestamp(
+                                                    event.date,
+                                                ).time
+                                            }}<template v-if="event.actor">
+                                                · {{ event.actor }}</template
+                                            ></span
+                                        >
+                                    </time>
                                     <span v-else>Fecha sin registrar</span>
-                                    <span v-if="event.actor">
+                                    <span v-if="!event.date && event.actor">
                                         · {{ event.actor }}</span
                                     >
                                 </span>
@@ -212,7 +254,7 @@ function requestNewDelivery() {
                             />
                         </AccordionTrigger>
                     </AccordionHeader>
-                    <AccordionContent class="grid gap-3 pb-4 text-sm">
+                    <AccordionContent class="grid gap-3 pb-4 pl-11 text-sm">
                         <template v-if="event.kind === 'delivery'">
                             <dl
                                 class="grid gap-2 sm:grid-cols-[auto_1fr] sm:gap-x-4"
@@ -246,6 +288,12 @@ function requestNewDelivery() {
                                 >Ver PDF de esta entrega</Button
                             >
                         </template>
+                        <p
+                            v-else-if="event.kind === 'review'"
+                            class="text-muted-foreground"
+                        >
+                            Revisión manual del documento registrado.
+                        </p>
                         <template v-else-if="event.entry.instructions">
                             <p class="text-muted-foreground">
                                 Indicaciones para el cliente
@@ -269,60 +317,24 @@ function requestNewDelivery() {
         :selected="consent"
         detail
     />
-    <Sheet v-model:open="requestOpen">
+    <ConsentSignedSheet
+        v-if="previewOpen && previewId !== null"
+        v-model:open="previewOpen"
+        :consent-id="previewId"
+        :can-manage="professional && current && previewId === consent.id"
+        :reviewed="Boolean(consent.reviewedAt)"
+    />
+    <Sheet v-model:open="templateOpen">
         <PaymentSheetContent
-            title="Solicitar nueva entrega"
-            description="La entrega anterior quedará en el historial. El cliente recibirá un aviso para consultar las indicaciones."
-        >
-            <form
-                novalidate
-                class="grid content-start gap-4"
-                @submit.prevent="requestNewDelivery"
-            >
-                <div class="grid gap-2">
-                    <Label for="consent-instructions"
-                        >Observación o indicaciones para el cliente</Label
-                    >
-                    <textarea
-                        id="consent-instructions"
-                        v-model="newRequest.instructions"
-                        rows="5"
-                        maxlength="1000"
-                        class="rounded-md border border-input bg-background p-3 text-sm"
-                    />
-                    <InputError :message="newRequest.errors.instructions" />
-                </div>
-                <Button
-                    type="submit"
-                    class="min-h-11"
-                    :disabled="
-                        newRequest.processing || !newRequest.instructions.trim()
-                    "
-                    >Confirmar nueva solicitud</Button
-                >
-            </form>
-        </PaymentSheetContent>
-    </Sheet>
-    <Sheet v-model:open="previewOpen">
-        <PaymentSheetContent
-            title="Consentimiento firmado"
+            title="Formulario oficial"
+            :description="`${labels[consent.template]} · ${consent.version}`"
             class="md:max-w-3xl"
-            description="Vista previa de la entrega seleccionada."
         >
-            <template v-if="previewId !== null && previewOpen">
-                <ConsentPdfViewer
-                    :key="previewId"
-                    :url="preview.url(previewId)"
-                />
-                <Button
-                    as-child
-                    variant="outline"
-                    class="min-h-11 w-full sm:w-fit"
-                    ><a :href="signed.url(previewId)"
-                        >Descargar PDF firmado</a
-                    ></Button
-                >
-            </template>
+            <PdfDocumentViewer
+                label="Formulario oficial de consentimiento"
+                v-if="templateOpen"
+                :url="template.url(consent.id)"
+            />
         </PaymentSheetContent>
     </Sheet>
 </template>

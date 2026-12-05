@@ -39,8 +39,12 @@ Para llegar a la entrega, el primer corte demostrable comprende la asignación d
 
 En **Consentimientos**, el profesional ve las cuentas que tiene asignadas y puede asignar el formulario oficial de adultos o infantojuvenil. En el segundo caso registra el nombre del menor y confirma que la cuenta destinataria está autorizada para representarlo.
 
-La cuenta destinataria descarga la plantilla de la versión asignada y entrega un PDF de hasta 5 MB. Registra el tipo de firma y las personas firmantes. El estado cambia de **Pendiente de entrega** a **Entregado**. La cuenta destinataria y el profesional actualmente asignado pueden descargar el archivo firmado desde el módulo. El detalle conserva quién asignó cada solicitud, las fechas de asignación y entrega, las indicaciones y el PDF asociado. El profesional puede solicitar otra entrega con una observación obligatoria. La solicitud nueva aparece como pendiente, avisa al cliente y conserva las entregas anteriores. La verificación formal de firmas sigue siendo manual.
+La cuenta destinataria consulta la plantilla de la versión asignada en el visor y entrega un PDF de hasta 5 MB. Registra el tipo de firma y las personas firmantes. El estado cambia de **Pendiente de entrega** a **Entregado**. La cuenta destinataria y el profesional actualmente asignado pueden descargar el archivo firmado desde el módulo. El detalle conserva quién asignó cada solicitud, las fechas de asignación y entrega, las indicaciones y el PDF asociado. El profesional puede solicitar otra entrega con una observación obligatoria. La solicitud nueva aparece como pendiente, avisa al cliente y conserva las entregas anteriores. La verificación formal de firmas sigue siendo manual.
 
 Al asignar un formulario, la cuenta destinataria recibe un correo y un aviso en la bandeja. Si tiene un dispositivo suscrito, también recibe un aviso push. El panel del cliente muestra el número de consentimientos pendientes con acceso al módulo.
 
 Al entregar el PDF se avisa al profesional actualmente asignado por correo, bandeja y push si tiene un dispositivo suscrito. El aviso abre el detalle del consentimiento. El panel muestra el PDF firmado mediante una vista previa con acceso privado y conserva la opción de descarga.
+
+El profesional asignado puede marcar la entrega vigente como **Revisada** después de consultar el PDF. El historial registra la revisión como un evento separado y el cliente recibe un aviso. Este estado refleja una revisión manual y no condiciona las citas, los pagos ni las actividades.
+
+El formulario oficial se consulta en una sección propia del detalle. En el panel del PDF firmado, el profesional asignado puede registrar la revisión o pedir una nueva entrega. La descarga está disponible en ese panel para el PDF firmado.

@@ -36,6 +36,7 @@ class PlatformNotificationController extends Controller
                     'id' => $notification->id,
                     'title' => match ($notification->type) {
                         ConsentSubmitted::TYPE => 'Consentimiento firmado recibido',
+                        ConsentAssigned::REVIEWED => 'Consentimiento revisado',
                         ConsentAssigned::TYPE => 'Nuevo consentimiento por entregar',
                         AppointmentActivity::CANCELLED => $user->role === UserRole::Assistant ? 'Cita cancelada · revisar pago' : 'Cita cancelada',
                         AppointmentActivity::RESCHEDULED => 'Cita reprogramada',
@@ -60,7 +61,7 @@ class PlatformNotificationController extends Controller
         $entry = $user->notifications()->findOrFail($notification);
         $entry->markAsRead();
 
-        if (($user->role === UserRole::Applicant && $entry->type === ConsentAssigned::TYPE)
+        if (($user->role === UserRole::Applicant && in_array($entry->type, [ConsentAssigned::TYPE, ConsentAssigned::REVIEWED], true))
             || ($user->role === UserRole::Professional && $entry->type === ConsentSubmitted::TYPE)) {
             $id = $entry->data['consent_id'] ?? null;
             if (is_int($id) && Consent::query()->whereKey($id)

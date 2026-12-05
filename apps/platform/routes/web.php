@@ -56,6 +56,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/', [ConsentController::class, 'index'])->name('index');
         Route::post('/', [ConsentController::class, 'store'])->name('store');
         Route::get('/{consent}', [ConsentController::class, 'show'])->name('show');
+        Route::patch('/{consent}/revision', [ConsentController::class, 'review'])->name('review');
         Route::post('/{consent}/solicitar-de-nuevo', [ConsentController::class, 'requestAgain'])->name('requestAgain');
         Route::get('/{consent}/formulario', [ConsentController::class, 'template'])->name('template');
         Route::post('/{consent}/entrega', [ConsentController::class, 'submit'])->middleware('throttle:12,1')->name('submit');

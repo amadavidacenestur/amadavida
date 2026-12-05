@@ -6,7 +6,11 @@ import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { ref, shallowRef, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 
-const props = defineProps<{ url: string }>();
+const props = defineProps<{
+    url: string;
+    label: string;
+    downloadable?: boolean;
+}>();
 const frame = ref<HTMLElement | null>(null);
 const canvas = ref<HTMLCanvasElement | null>(null);
 const { width } = useElementSize(frame);
@@ -43,8 +47,9 @@ watch(
             if (!disposed) pdf.value = document;
         } catch {
             if (!disposed)
-                error.value =
-                    'No fue posible mostrar el PDF. Puedes descargarlo para abrirlo en otro visor.';
+                error.value = props.downloadable
+                    ? 'No fue posible mostrar el PDF. Puedes descargarlo para abrirlo en otro visor.'
+                    : 'No fue posible mostrar el PDF.';
         } finally {
             if (!disposed) loading.value = false;
         }
@@ -68,7 +73,14 @@ watch(
             const viewport = sheet.getViewport({
                 scale: (availableWidth / natural.width) * scale,
             });
-            const density = Math.min(window.devicePixelRatio || 1, 2);
+            // Keep the render buffer within typical mobile canvas limits.
+            const density = Math.min(
+                window.devicePixelRatio || 1,
+                2,
+                4096 / viewport.width,
+                4096 / viewport.height,
+                Math.sqrt(16_000_000 / (viewport.width * viewport.height)),
+            );
             target.width = Math.ceil(viewport.width * density);
             target.height = Math.ceil(viewport.height * density);
             target.style.width = `${viewport.width}px`;
@@ -78,15 +90,16 @@ watch(
                 canvas: target,
                 viewport,
                 transform:
-                    density > 1 ? [density, 0, 0, density, 0, 0] : undefined,
+                    density !== 1 ? [density, 0, 0, density, 0, 0] : undefined,
             });
             onCleanup(() => draw.cancel());
             await draw.promise;
             if (!disposed) error.value = '';
         } catch {
             if (!disposed)
-                error.value =
-                    'No se pudo mostrar esta página. Puedes descargar el PDF.';
+                error.value = props.downloadable
+                    ? 'No se pudo mostrar esta página. Puedes descargar el PDF.'
+                    : 'No se pudo mostrar esta página del PDF.';
         }
     },
     { flush: 'post' },
@@ -95,8 +108,8 @@ watch(
 
 <template>
     <section
-        aria-label="Visor del consentimiento firmado"
-        class="grid min-w-0 shrink-0 gap-2"
+        :aria-label="label"
+        class="grid w-full max-w-full min-w-0 shrink-0 grid-cols-[minmax(0,1fr)] gap-2"
     >
         <div
             v-if="pdf"
@@ -155,17 +168,21 @@ watch(
         <p v-if="error" role="alert" class="text-sm text-destructive">
             {{ error }}
         </p>
-        <div v-if="pdf" class="rounded-md border bg-muted p-1">
+        <div
+            v-if="pdf"
+            class="w-full min-w-0 overflow-hidden rounded-md border bg-muted p-1"
+        >
             <div
                 ref="frame"
                 tabindex="0"
                 aria-label="Página del PDF, área desplazable"
-                class="h-[min(55dvh,36rem)] overflow-auto focus-visible:outline-ring"
+                class="h-[min(55dvh,36rem)] w-full min-w-0 overflow-auto overscroll-contain [contain:inline-size] focus-visible:outline-ring"
             >
                 <canvas
                     ref="canvas"
+                    class="block max-w-none"
                     role="img"
-                    :aria-label="`Página ${page} del consentimiento firmado`"
+                    :aria-label="`Página ${page} · ${label}`"
                 ></canvas>
             </div>
         </div>

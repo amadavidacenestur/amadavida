@@ -9,7 +9,9 @@ class ConsentAssigned extends Notification
 {
     public const string TYPE = 'consent-assigned';
 
-    public function __construct(private readonly int $consentId) {}
+    public const string REVIEWED = 'consent-reviewed';
+
+    public function __construct(private readonly int $consentId, private readonly bool $reviewed = false) {}
 
     /** @return list<string> */
     public function via(User $notifiable): array
@@ -19,7 +21,7 @@ class ConsentAssigned extends Notification
 
     public function databaseType(User $notifiable): string
     {
-        return self::TYPE;
+        return $this->reviewed ? self::REVIEWED : self::TYPE;
     }
 
     /** @return array{consent_id: int} */

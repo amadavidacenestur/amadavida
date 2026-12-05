@@ -41,7 +41,7 @@ test('the assigned professional and authorized client can exchange the official 
 
     $this->actingAs($other)->get(route('consents.template', $consent))->assertNotFound();
     $this->actingAs($assistant)->get(route('consents.index'))->assertForbidden();
-    $this->actingAs($client)->get(route('consents.template', $consent))->assertDownload('consentimiento-child-adolescent.pdf');
+    $this->actingAs($client)->get(route('consents.template', $consent))->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertHeaderMissing('Content-Disposition');
     $this->get(route('consents.signed', $consent))->assertNotFound();
 
     $delivery = ['signature_type' => 'handwritten', 'signers' => 'Representante de prueba'];
@@ -148,4 +148,27 @@ test('the assigned professional can request a correction without overwriting the
         ->where('history.1.id', $original->id)
         ->where('history.1.submittedBy', $client->name));
     $this->get(route('consents.signed', $original))->assertDownload('consentimiento-firmado.pdf');
+});
+
+test('only the assigned professional can mark the current delivered consent as reviewed once', function () {
+    $professional = User::factory()->create(['role' => UserRole::Professional]);
+    $other = User::factory()->create(['role' => UserRole::Professional]);
+    $client = User::factory()->create(['assigned_professional_id' => $professional->id]);
+    $consent = Consent::query()->create([
+        'client_id' => $client->id, 'assigned_by' => $professional->id,
+        'template' => Consent::ADULT, 'version' => Consent::TEMPLATE_VERSION, 'patient_name' => $client->name,
+    ]);
+    $url = route('consents.review', $consent);
+    $this->actingAs($client)->patchJson($url)->assertForbidden();
+    $this->actingAs($other)->patchJson($url)->assertNotFound();
+    $this->actingAs($professional)->patchJson($url)->assertUnprocessable()->assertJsonValidationErrors('review');
+
+    $consent->forceFill(['submitted_by' => $client->id, 'submitted_at' => now()])->save();
+    $this->patch($url)->assertRedirect(route('consents.show', $consent));
+    $this->patch($url)->assertRedirect(route('consents.show', $consent));
+    $notice = $client->notifications()->where('type', ConsentAssigned::REVIEWED)->sole();
+    $this->actingAs($client)->patch(route('notifications.open', $notice->id))->assertRedirect(route('consents.show', $consent));
+    $this->get(route('consents.show', $consent))->assertInertia(fn (Assert $page) => $page
+        ->where('history.0.reviewedBy', $professional->name)
+        ->where('history.0.reviewedAt', $consent->refresh()->reviewed_at?->toISOString()));
 });

@@ -6,6 +6,7 @@ import { createColumnHelper } from '@tanstack/vue-table';
 import DataTable from '@/components/DataTable.vue';
 import MobileTableRow from '@/components/MobileTableRow.vue';
 import ConsentDeliverySheet from '@/components/ConsentDeliverySheet.vue';
+import ConsentSignedSheet from '@/components/ConsentSignedSheet.vue';
 import ConsentDocumentActions from '@/components/ConsentDocumentActions.vue';
 import type { DataTableFeatures } from '@/components/dataTableFeatures';
 import InputError from '@/components/InputError.vue';
@@ -15,6 +16,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Sheet } from '@/components/ui/sheet';
+import {
+    consentStatus,
+    consentStatusClass,
+    describeConsentTimestamp,
+} from '@/lib/consentPresentation';
 import { index, show, store } from '@/routes/consents';
 
 type Consent = {
@@ -25,6 +31,7 @@ type Consent = {
     signatureType: 'electronic' | 'handwritten' | null;
     signers: string | null;
     submittedAt: string | null;
+    reviewedAt: string | null;
 };
 
 const props = defineProps<{
@@ -49,26 +56,28 @@ defineOptions({
 });
 
 const labels = { adult: 'Adultos', 'child-adolescent': 'Infantojuvenil' };
-const dateFormat = new Intl.DateTimeFormat('es-EC', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: 'America/Guayaquil',
-});
 const column = createColumnHelper<DataTableFeatures, Consent>();
-const status = (consent: Consent) =>
-    consent.submittedAt ? 'Entregado' : 'Pendiente de entrega';
+const status = consentStatus;
 const columns = column.columns([
     column.accessor('patient', {
         header: 'Paciente',
         sortFn: 'text',
         enableHiding: false,
     }),
-    column.accessor((row) => labels[row.template], {
+    column.accessor((row) => `${labels[row.template]} ${row.version}`, {
         id: 'template',
         header: 'Formulario',
         sortFn: 'text',
+        cell: ({ row }) =>
+            h('div', { class: 'grid gap-0.5' }, [
+                h('span', labels[row.original.template]),
+                h(
+                    'span',
+                    { class: 'text-xs text-muted-foreground' },
+                    row.original.version,
+                ),
+            ]),
     }),
-    column.accessor('version', { header: 'Versión' }),
     column.accessor(status, {
         id: 'status',
         header: 'Estado',
@@ -76,37 +85,54 @@ const columns = column.columns([
         cell: ({ row }) =>
             h(
                 Badge,
-                { variant: 'outline', class: 'align-top whitespace-normal' },
+                {
+                    variant: 'outline',
+                    class: [
+                        'align-top whitespace-normal',
+                        consentStatusClass(row.original),
+                    ],
+                },
                 () => status(row.original),
             ),
     }),
     column.accessor('submittedAt', {
         header: 'Fecha de entrega',
         sortFn: 'text',
-        cell: ({ row }) =>
-            row.original.submittedAt
-                ? dateFormat.format(new Date(row.original.submittedAt))
-                : '—',
+        cell: ({ row }) => {
+            const timestamp = row.original.submittedAt;
+            if (!timestamp) return '—';
+
+            const { day, time } = describeConsentTimestamp(timestamp);
+            return h('time', { datetime: timestamp, class: 'grid gap-0.5' }, [
+                h('span', day),
+                h(
+                    'span',
+                    { class: 'text-xs text-muted-foreground tabular-nums' },
+                    time,
+                ),
+            ]);
+        },
     }),
     column.display({ id: 'actions', header: 'Acciones', enableHiding: false }),
 ]);
 const columnWidths = {
-    patient: '19%',
-    template: '14%',
-    version: '8%',
-    status: '18%',
-    submittedAt: '17%',
-    actions: '24%',
+    patient: '28%',
+    template: '20%',
+    status: '20%',
+    submittedAt: '22%',
+    actions: '10%',
 };
 const filters = [
     {
         id: 'status',
         label: 'Estado',
         mobileChips: true,
-        options: ['Pendiente de entrega', 'Entregado'].map((label) => ({
-            label,
-            value: label,
-        })),
+        options: ['Pendiente de entrega', 'Entregado', 'Revisado'].map(
+            (label) => ({
+                label,
+                value: label,
+            }),
+        ),
     },
 ];
 const assignmentOpen = ref(props.openAssignment);
@@ -129,6 +155,7 @@ function changeAssignmentOpen(open: boolean) {
     }
 }
 const uploadOpen = ref(false);
+const signedOpen = ref(false);
 const selected = ref<Consent | null>(null);
 const assignment = useForm({
     client_id: '',
@@ -149,6 +176,10 @@ function openUpload(consent: Consent) {
     selected.value = consent;
     uploadOpen.value = true;
 }
+function openSigned(consent: Consent) {
+    selected.value = consent;
+    signedOpen.value = true;
+}
 </script>
 
 <template>
@@ -166,11 +197,10 @@ function openUpload(consent: Consent) {
         >
             <template #actions="{ row }">
                 <ConsentDocumentActions
-                    :id="row.id"
                     :delivered="Boolean(row.submittedAt)"
                     :professional="professional"
-                    icons-only
                     @upload="openUpload(row)"
+                    @preview="openSigned(row)"
                 />
             </template>
             <template #mobile="{ rows }">
@@ -181,13 +211,16 @@ function openUpload(consent: Consent) {
                         :href="show.url(row.id)"
                         :title="row.patient"
                         :status="status(row)"
+                        :status-class="consentStatusClass(row)"
                         :compact-status="
                             row.submittedAt ? undefined : 'Pendiente'
                         "
                         :subtitle="`${labels[row.template]} · ${row.version}`"
                         :metadata="
                             row.submittedAt
-                                ? dateFormat.format(new Date(row.submittedAt))
+                                ? Object.values(
+                                      describeConsentTimestamp(row.submittedAt),
+                                  ).join(' · ')
                                 : undefined
                         "
                     >
@@ -280,5 +313,12 @@ function openUpload(consent: Consent) {
         v-if="uploadOpen && selected"
         v-model:open="uploadOpen"
         :selected="selected"
+    />
+    <ConsentSignedSheet
+        v-if="signedOpen && selected"
+        v-model:open="signedOpen"
+        :consent-id="selected.id"
+        :can-manage="professional"
+        :reviewed="Boolean(selected.reviewedAt)"
     />
 </template>

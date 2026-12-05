@@ -69,11 +69,44 @@ class ConsentController extends Controller
                 'submittedBy' => $entry->submitted_by === null ? null : $actors->get($entry->submitted_by),
                 'assignedAt' => $entry->created_at?->toISOString(),
                 'instructions' => $entry->instructions,
+                'reviewedBy' => $entry->reviewer_name,
             ]),
         ])->toResponse($request);
         $response->headers->set('Cache-Control', 'private, no-store');
 
         return $response;
+    }
+
+    public function review(Request $request, Consent $consent): RedirectResponse
+    {
+        $actor = $this->actor($request);
+        abort_unless($actor->role === UserRole::Professional, 403);
+        $this->authorizeConsent($actor, $consent);
+        DB::transaction(function () use ($actor, $consent): void {
+            $client = $this->clients($actor)->lockForUpdate()->findOrFail($consent->client_id);
+            $root = $consent->series_id ?? $consent->id;
+            Consent::query()->lockForUpdate()->findOrFail($root);
+            $latest = Consent::query()->where('client_id', $client->id)
+                ->where(fn ($query) => $query->whereKey($root)->orWhere('series_id', $root))->latest('id')->firstOrFail();
+
+            if ($latest->id !== $consent->id || $latest->submitted_at === null) {
+                throw ValidationException::withMessages(['review' => 'Solo se puede revisar la entrega vigente.']);
+            }
+            if ($latest->reviewed_at !== null) {
+                return;
+            }
+            $latest->forceFill([
+                'reviewed_by' => $actor->id,
+                'reviewer_name' => $actor->name,
+                'reviewed_at' => now(),
+            ])->save();
+            PlatformNotices::send($client, new ConsentAssigned($latest->id, reviewed: true));
+            $client->notify((new ConsentAssignmentMail($latest->id, reviewed: true))->afterCommit());
+        });
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Consentimiento revisado.']);
+
+        return to_route('consents.show', $consent);
     }
 
     public function requestAgain(Request $request, Consent $consent): RedirectResponse
@@ -116,7 +149,7 @@ class ConsentController extends Controller
         return to_route('consents.show', $next);
     }
 
-    /** @return array{id: int, patient: string, template: string, version: string, signatureType: ?string, signers: ?string, submittedAt: ?string} */
+    /** @return array{id: int, patient: string, template: string, version: string, signatureType: ?string, signers: ?string, submittedAt: ?string, reviewedAt: ?string} */
     private function present(Consent $consent): array
     {
         return [
@@ -127,6 +160,7 @@ class ConsentController extends Controller
             'signatureType' => $consent->signature_type,
             'signers' => $consent->signers,
             'submittedAt' => $consent->submitted_at?->toISOString(),
+            'reviewedAt' => $consent->reviewed_at?->toISOString(),
         ];
     }
 
@@ -175,7 +209,11 @@ class ConsentController extends Controller
         $file = resource_path("consents/{$consent->version}/{$consent->template}.pdf");
         abort_unless(is_file($file), 404);
 
-        return response()->download($file, 'consentimiento-'.$consent->template.'.pdf', ['Cache-Control' => 'private, no-store']);
+        return response()->file($file, [
+            'Content-Type' => 'application/pdf',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     public function submit(Request $request, Consent $consent): RedirectResponse
