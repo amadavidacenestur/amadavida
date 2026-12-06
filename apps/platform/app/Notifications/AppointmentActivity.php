@@ -7,6 +7,10 @@ use Illuminate\Notifications\Notification;
 
 class AppointmentActivity extends Notification
 {
+    public const string CANCELLED = 'appointment-cancelled';
+
+    public const string RESCHEDULED = 'appointment-rescheduled';
+
     public const string CREATED = 'appointment-created';
 
     public const string TRANSFER_RECEIVED = 'appointment-transfer-received';

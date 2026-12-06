@@ -17,8 +17,9 @@ import {
 } from 'reka-ui';
 import ManagementConfirmation from '@/components/ManagementConfirmation.vue';
 import { useManagementConfirmation } from '@/composables/useManagementConfirmation';
+import AppointmentChangeActions from '@/components/AppointmentChangeActions.vue';
 import AppointmentIntakeContext from '@/components/AppointmentIntakeContext.vue';
-import AppointmentReceiptPreview from '@/components/AppointmentReceiptPreview.vue';
+import AppointmentReceiptSheet from '@/components/AppointmentReceiptSheet.vue';
 import AppointmentStatusIcon from '@/components/AppointmentStatusIcon.vue';
 import AppointmentPaymentSheet from '@/components/AppointmentPaymentSheet.vue';
 import InputError from '@/components/InputError.vue';
@@ -33,18 +34,13 @@ import {
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-    Collapsible,
-    CollapsibleContent,
-    CollapsibleTrigger,
-} from '@/components/ui/collapsible';
 import { SheetTrigger } from '@/components/ui/sheet';
 import { interviewOutcomes, type InterviewOutcome } from '@/types/intake';
+import { accountRoles } from '@/lib/adminUsers';
 import { describeCompactDate, describeCompactMoment } from '@/lib/localDate';
 import {
     paypalCapture,
     paypalStart,
-    previewReceipt,
     concludeInterview,
     referClient,
     showAppointment,
@@ -82,6 +78,21 @@ const props = defineProps<{
     openPaymentForm: boolean;
     referralOptions: { id: number; name: string }[];
     canConcludeInterview: boolean;
+    reschedulingHistory: {
+        id: number;
+        actor: string | null;
+        role: keyof typeof accountRoles | null;
+        reason: string | null;
+        changedAt: string;
+        previousStart: string;
+        previousEnd: string;
+        newStart: string;
+        newEnd: string;
+    }[];
+    canChangeAppointment: boolean;
+    canCancelAppointment: boolean;
+    paymentStatusForChange: 'verified' | 'waived' | 'unverified';
+    outsideChangeWindow: boolean;
     interviewConclusion: {
         outcome: InterviewOutcome;
         concluded_at: string | null;
@@ -128,8 +139,20 @@ const showIntakeContextAbove = computed(
         !props.interviewConclusion,
 );
 
+function describeSchedule(start: string, end: string) {
+    return start.slice(0, 10) === end.slice(0, 10)
+        ? `${describeCompactDate(start.slice(0, 10))} · ${describeSessionTime(start, end)}`
+        : `${describeCompactMoment(start)} – ${describeCompactMoment(end)}`;
+}
+
 const sections = computed(() =>
     [
+        {
+            id: 'rescheduling',
+            title: 'Historial de reprogramaciones',
+            date: props.reschedulingHistory[0]?.changedAt,
+            visible: props.reschedulingHistory.length > 0,
+        },
         {
             id: 'payment',
             title: 'Pago',
@@ -184,6 +207,13 @@ watch(latestSection, (section) => {
     expandedSection.value = section;
 });
 
+const changeOpen = ref(false);
+const receiptOpen = ref(false);
+const changeOperation = ref<'cancel' | 'reschedule'>('reschedule');
+function openChange(operation: 'cancel' | 'reschedule') {
+    changeOperation.value = operation;
+    changeOpen.value = true;
+}
 const transferOpen = ref(props.openPaymentForm && !props.paypal.enabled);
 const paypalForm = useForm<{ paypal?: string }>({});
 const awaitingPayPal = computed(
@@ -370,6 +400,43 @@ function submitReferral() {
                 </div>
             </dl>
         </header>
+        <div
+            v-if="canChangeAppointment || canCancelAppointment"
+            class="grid gap-2 sm:flex"
+        >
+            <p
+                v-if="mode === 'applicant' && outsideChangeWindow"
+                class="text-sm text-muted-foreground"
+            >
+                El plazo de 24 horas terminó. Contacta a Amada Vida si necesitas
+                cambiar tu cita.
+            </p>
+            <template v-else>
+                <Button
+                    v-if="canChangeAppointment"
+                    variant="outline"
+                    class="min-h-11"
+                    @click="openChange('reschedule')"
+                    >Reprogramar cita</Button
+                >
+                <Button
+                    v-if="canCancelAppointment"
+                    variant="outline"
+                    class="min-h-11"
+                    @click="openChange('cancel')"
+                    >Cancelar cita</Button
+                >
+            </template>
+        </div>
+        <AppointmentChangeActions
+            v-if="changeOpen"
+            v-model:open="changeOpen"
+            :appointment-id="appointment.id"
+            :current-start="appointment.starts_at"
+            :payment-status="paymentStatusForChange"
+            :operation="changeOperation"
+            :payment-pending="isPaymentPending(appointment.status)"
+        />
         <section
             v-if="showIntakeContextAbove && appointment.intake_contact"
             aria-labelledby="initial-interview-heading"
@@ -419,6 +486,67 @@ function submitReferral() {
                         />
                     </AccordionTrigger>
                 </AccordionHeader>
+                <AccordionContent
+                    v-if="section.id === 'rescheduling'"
+                    class="pb-4"
+                >
+                    <ol class="divide-y">
+                        <li
+                            v-for="change in reschedulingHistory"
+                            :key="change.id"
+                            class="grid gap-2 py-3 text-sm"
+                        >
+                            <p class="font-semibold">
+                                {{ change.actor ?? 'Cuenta sin identificar'
+                                }}<span
+                                    v-if="change.role"
+                                    class="font-normal text-muted-foreground"
+                                >
+                                    · {{ accountRoles[change.role] }}</span
+                                >
+                            </p>
+                            <time
+                                :datetime="change.changedAt"
+                                class="text-xs text-muted-foreground"
+                                >{{
+                                    describeCompactMoment(change.changedAt)
+                                }}</time
+                            >
+                            <dl
+                                class="grid gap-1 sm:grid-cols-[auto_1fr] sm:gap-x-3"
+                            >
+                                <dt class="text-muted-foreground">
+                                    Horario anterior
+                                </dt>
+                                <dd>
+                                    {{
+                                        describeSchedule(
+                                            change.previousStart,
+                                            change.previousEnd,
+                                        )
+                                    }}
+                                </dd>
+                                <dt class="text-muted-foreground">
+                                    Nuevo horario
+                                </dt>
+                                <dd>
+                                    {{
+                                        describeSchedule(
+                                            change.newStart,
+                                            change.newEnd,
+                                        )
+                                    }}
+                                </dd>
+                                <dt class="text-muted-foreground">Motivo</dt>
+                                <dd class="wrap-anywhere whitespace-pre-wrap">
+                                    {{
+                                        change.reason ?? 'Sin motivo registrado'
+                                    }}
+                                </dd>
+                            </dl>
+                        </li>
+                    </ol>
+                </AccordionContent>
                 <AccordionContent
                     v-if="section.id === 'payment'"
                     class="grid gap-4 pt-2 pb-4"
@@ -527,30 +655,21 @@ function submitReferral() {
                         >
                             Sin comprobante adjunto.
                         </p>
-                        <Collapsible
-                            v-if="
-                                appointment.transfer.has_receipt &&
-                                (mode !== 'assistant' ||
-                                    !isPaymentPending(appointment.status))
-                            "
-                            class="grid gap-3"
+                        <Button
+                            v-if="appointment.transfer.has_receipt"
+                            type="button"
+                            variant="outline"
+                            class="min-h-11 w-full sm:w-fit"
+                            @click="receiptOpen = true"
                         >
-                            <CollapsibleTrigger as-child>
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    class="min-h-11 w-full sm:w-fit"
-                                >
-                                    Ver comprobante
-                                </Button>
-                            </CollapsibleTrigger>
-                            <CollapsibleContent>
-                                <AppointmentReceiptPreview
-                                    :url="previewReceipt.url(appointment.id)"
-                                    :is-pdf="appointment.transfer.is_pdf"
-                                />
-                            </CollapsibleContent>
-                        </Collapsible>
+                            Ver comprobante
+                        </Button>
+                        <AppointmentReceiptSheet
+                            v-if="receiptOpen"
+                            v-model:open="receiptOpen"
+                            :appointment-id="appointment.id"
+                            :is-pdf="appointment.transfer.is_pdf"
+                        />
                     </div>
                     <dl
                         v-if="appointment.payment_verified_at"

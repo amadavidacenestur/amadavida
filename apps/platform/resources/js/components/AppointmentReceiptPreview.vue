@@ -1,14 +1,15 @@
 <script setup lang="ts">
+import PdfDocumentViewer from '@/components/PdfDocumentViewer.vue';
+
 defineProps<{ url: string; isPdf: boolean }>();
 </script>
 
 <template>
     <figure class="grid gap-2">
-        <iframe
+        <PdfDocumentViewer
             v-if="isPdf"
-            :src="url"
-            title="Vista previa del comprobante PDF"
-            class="h-[min(55svh,32rem)] w-full rounded-md border bg-background"
+            :url="url"
+            label="Comprobante de la transferencia"
         />
         <img
             v-else

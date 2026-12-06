@@ -28,7 +28,7 @@ const appearance = computed(() => {
     if (props.status === 'confirmed') {
         return { icon: Check, color: 'text-emerald-700' };
     }
-    if (props.status === 'expired') {
+    if (props.status === 'expired' || props.status === 'cancelled') {
         return { icon: X, color: 'text-destructive' };
     }
     return { icon: Dot, color: 'text-muted-foreground' };

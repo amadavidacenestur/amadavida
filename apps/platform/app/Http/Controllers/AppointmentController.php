@@ -6,6 +6,7 @@ use App\Enums\InterviewOutcome;
 use App\Enums\UserRole;
 use App\Models\Appointment;
 use App\Models\AppointmentPayPalPayment;
+use App\Models\Consent;
 use App\Models\IntakeRequest;
 use App\Models\User;
 use App\Notifications\AppointmentActivity;
@@ -18,6 +19,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -45,6 +47,7 @@ class AppointmentController extends Controller
             $clientDashboard = [
                 'professional' => User::query()->where('role', UserRole::Professional->value)
                     ->whereKey($user->assigned_professional_id)->value('name'),
+                'pendingConsents' => Consent::query()->where('client_id', $user->id)->whereNull('submitted_at')->count(),
                 'upcoming' => $this->present(array_values($upcoming->all()), true),
                 'pending' => $this->present(array_values($pending->all()), true),
             ];
@@ -263,7 +266,14 @@ class AppointmentController extends Controller
                 'start' => $slot['start']->setTimezone(AppointmentAvailability::TIMEZONE)->format(AppointmentAvailability::LOCAL_FORMAT),
                 'end' => $slot['end']->setTimezone(AppointmentAvailability::TIMEZONE)->format(AppointmentAvailability::LOCAL_FORMAT),
             ], $availability->slots($professional, $date, publicBooking: $customer)) : [],
-            'appointments' => $this->present(array_values($appointments->all()), $customer, $user->role === UserRole::Assistant),
+            'appointments' => array_map(
+                fn (array $entry, Appointment $appointment): array => [
+                    ...$entry,
+                    ...$this->changeActions($appointment, $user->role),
+                ],
+                $this->present(array_values($appointments->all()), $customer, $user->role === UserRole::Assistant),
+                array_values($appointments->all()),
+            ),
             'requesting' => $requesting,
         ]);
     }
@@ -337,6 +347,7 @@ class AppointmentController extends Controller
                 'payment_reference' => $assistant && $paypal?->applied_at === null ? $appointment->payment_reference : null,
                 'payment_verified_at' => $appointment->payment_verified_at === null ? null : $this->displayDate($appointment->payment_verified_at),
             ],
+            'reschedulingHistory' => fn () => $this->reschedulingHistory($appointment),
             'mode' => $user->role->value,
             'backUrl' => $backUrl,
             'paypal' => [
@@ -356,6 +367,7 @@ class AppointmentController extends Controller
             'canConcludeInterview' => $canConclude,
             'referralOptions' => $canRefer || $canConclude
                 ? array_values(array_filter($this->accounts(UserRole::Professional), fn (array $account): bool => $account['id'] !== $user->id)) : [],
+            ...$this->changeActions($appointment, $user->role),
             'openPaymentForm' => ($customer || ($assistant && $appointment->intake_request_id !== null))
                 && $transfer === null && $request->boolean('register_payment'),
             'backLabel' => $backLabel,
@@ -468,7 +480,7 @@ class AppointmentController extends Controller
                     $customer || $intake !== null => Appointment::HELD,
                     default => Appointment::REGISTERED,
                 },
-                'held_until' => ($customer || ($intake !== null && $interviewPrice !== '0.00'))
+                'held_until' => $transfer === null && $interviewPrice !== '0.00'
                     ? CarbonImmutable::now('UTC')->addHours(AppointmentAvailability::HOLD_HOURS) : null,
             ]);
 
@@ -686,10 +698,53 @@ class AppointmentController extends Controller
                 : $intakeNames->get($appointment->intake_request_id, ''),
             'starts_at' => $this->displayDate($appointment->starts_at),
             'ends_at' => $this->displayDate($appointment->ends_at),
-            'held_until' => $appointment->held_until === null ? null : $this->displayDate($appointment->held_until),
-            'status' => $appointment->status === Appointment::HELD && $appointment->held_until !== null && CarbonImmutable::parse($appointment->held_until, 'UTC')->lte(CarbonImmutable::now('UTC'))
+            'held_until' => $appointment->paymentDeadline()?->setTimezone(AppointmentAvailability::TIMEZONE)->format(AppointmentAvailability::LOCAL_FORMAT),
+            'status' => $appointment->paymentDeadline()?->lte(now()) === true
                 ? 'expired' : $appointment->status,
         ], $appointments);
+    }
+
+    /** @return array{canChangeAppointment: bool, canCancelAppointment: bool, outsideChangeWindow: bool, paymentStatusForChange: string} */
+    private function changeActions(Appointment $appointment, UserRole $role): array
+    {
+        $start = CarbonImmutable::parse($appointment->starts_at, 'UTC');
+        $confirmedFuture = $appointment->status === Appointment::CONFIRMED && $start->gt(now());
+
+        return [
+            'canCancelAppointment' => $confirmedFuture,
+            'paymentStatusForChange' => match (true) {
+                $appointment->payment_verified_at !== null => 'verified',
+                $appointment->interview_price_usd !== null && $appointment->interview_price_usd == 0 => 'waived',
+                default => 'unverified',
+            },
+            'canChangeAppointment' => $role === UserRole::Assistant
+                ? $appointment->hasActivePaymentWindow() || ($appointment->status === Appointment::CONFIRMED && $appointment->interview_outcome === null)
+                : $confirmedFuture,
+            'outsideChangeWindow' => $start->lt(now()->addHours(AppointmentChangeController::CHANGE_NOTICE_HOURS)),
+        ];
+    }
+
+    /** @return list<array{id: int, actor: ?string, role: ?string, reason: ?string, changedAt: string, previousStart: string, previousEnd: string, newStart: string, newEnd: string}> */
+    private function reschedulingHistory(Appointment $appointment): array
+    {
+        return array_values(DB::table('appointment_changes as changes')
+            ->leftJoin('users as actors', 'actors.id', '=', 'changes.actor_id')
+            ->where('changes.appointment_id', $appointment->id)
+            ->where('changes.action', 'reschedule')
+            ->whereNotNull('changes.new_start')->whereNotNull('changes.new_end')
+            ->orderByDesc('changes.created_at')->orderByDesc('changes.id')
+            ->get(['changes.*', 'actors.name as current_actor_name', 'actors.role as current_actor_role'])
+            ->map(fn ($change): array => [
+                'id' => (int) $change->id,
+                'actor' => $change->actor_name ?? $change->current_actor_name,
+                'role' => $change->actor_role ?? $change->current_actor_role,
+                'reason' => $change->reason === null ? null : Crypt::decryptString($change->reason),
+                'changedAt' => $this->displayDate($change->created_at),
+                'previousStart' => $this->displayDate($change->previous_start),
+                'previousEnd' => $this->displayDate($change->previous_end),
+                'newStart' => $this->displayDate($change->new_start),
+                'newEnd' => $this->displayDate($change->new_end),
+            ])->all());
     }
 
     private function displayDate(string $date): string

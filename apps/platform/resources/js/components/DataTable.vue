@@ -78,13 +78,26 @@ const props = defineProps<{
     }[];
 }>();
 
+function openRowWithKeyboard(event: KeyboardEvent, row: TData) {
+    if (!props.rowHref || !['Enter', ' '].includes(event.key)) return;
+    event.preventDefault();
+    router.visit(props.rowHref(row));
+}
+
 function openRow(event: MouseEvent, row: TData) {
     if (!props.rowHref || event.defaultPrevented || event.button !== 0) return;
+    const interactive =
+        event.target instanceof Element
+            ? event.target.closest(
+                  'a, button, input, select, textarea, label, [role="button"], [role="link"], [contenteditable], [tabindex]',
+              )
+            : null;
+    const rowElement = event.currentTarget;
     if (
-        event.target instanceof Element &&
-        event.target.closest(
-            'a, button, input, select, textarea, label, [role="button"], [role="link"], [contenteditable], [tabindex]',
-        )
+        rowElement instanceof Element &&
+        interactive &&
+        interactive !== rowElement &&
+        rowElement.contains(interactive)
     )
         return;
     if (window.getSelection()?.toString()) return;
@@ -548,7 +561,11 @@ function reset() {
                             v-for="row in table.getRowModel().rows"
                             :key="row.id"
                             :class="{ 'cursor-pointer': rowHref }"
+                            :tabindex="rowHref ? 0 : undefined"
                             @click="openRow($event, row.original)"
+                            @keydown.self="
+                                openRowWithKeyboard($event, row.original)
+                            "
                         >
                             <TableCell
                                 v-for="cell in row.getVisibleCells()"

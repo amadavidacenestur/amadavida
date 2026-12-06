@@ -5,6 +5,7 @@ defineProps<{
     href?: string | null;
     title: string;
     status?: string;
+    statusClass?: string;
     compactStatus?: string;
     subtitle?: string;
     metadata?: string;
@@ -36,6 +37,7 @@ defineProps<{
                     <span
                         v-if="status"
                         class="max-w-28 truncate rounded-full border px-1.5 text-xs leading-4"
+                        :class="statusClass"
                         :title="status"
                     >
                         <span v-if="compactStatus" class="sr-only">{{
