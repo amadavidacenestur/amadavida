@@ -178,10 +178,19 @@ class IntakeRequestController extends Controller
         return to_route('intake.show', $intakeRequest);
     }
 
-    public function createClient(Request $request, IntakeRequest $intakeRequest, StaffAccounts $accounts): RedirectResponse
+    public function createClientFromInterview(Request $request, Appointment $appointment, StaffAccounts $accounts): RedirectResponse
+    {
+        abort_unless($request->user()?->role === UserRole::Professional
+            && $appointment->professional_id === $request->user()->id
+            && $appointment->intake_request_id !== null, 404);
+
+        return $this->createClient($request, $appointment->intakeRequest()->firstOrFail(), $accounts, $appointment);
+    }
+
+    public function createClient(Request $request, IntakeRequest $intakeRequest, StaffAccounts $accounts, ?Appointment $sourceInterview = null): RedirectResponse
     {
         try {
-            $created = DB::transaction(function () use ($intakeRequest, $accounts): bool {
+            $created = DB::transaction(function () use ($intakeRequest, $accounts, $sourceInterview): bool {
                 $intake = IntakeRequest::query()->whereKey($intakeRequest->id)->lockForUpdate()->firstOrFail();
                 if ($intake->discarded_at !== null) {
                     throw ValidationException::withMessages(['profile' => 'La solicitud fue descartada.']);
@@ -192,6 +201,8 @@ class IntakeRequestController extends Controller
                 if ($interview === null) {
                     throw ValidationException::withMessages(['profile' => 'Confirma la entrevista antes de crear el perfil.']);
                 }
+
+                abort_if($sourceInterview !== null && $sourceInterview->id !== $interview->id, 404);
 
                 if ($interview->client_id !== null) {
                     return false;
@@ -208,9 +219,9 @@ class IntakeRequestController extends Controller
                 }
 
                 $client = $accounts->create($intake->name, $intake->email, UserRole::Applicant);
-                if ($destination !== null) {
-                    $client->forceFill(['assigned_professional_id' => $destination->id])->save();
-                }
+                $client->forceFill([
+                    'assigned_professional_id' => $destination->id ?? $interview->professional_id,
+                ])->save();
                 ClinicalRecord::query()->where('interview_id', $interview->id)->update(['patient_id' => $client->id]);
                 $interview->update(['client_id' => $client->id]);
 
@@ -223,6 +234,10 @@ class IntakeRequestController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => $created
             ? 'Perfil creado. Se envió una invitación para activar la cuenta.'
             : 'La entrevista ya tiene un perfil de cliente vinculado.']);
+
+        if ($sourceInterview !== null) {
+            return to_route('agenda.showInternalAppointment', $sourceInterview);
+        }
 
         return $request->query('from') === 'intake-list'
             ? to_route('intake.index')
