@@ -8,6 +8,7 @@ use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\AppointmentTransferController;
 use App\Http\Controllers\AvailabilityController;
 use App\Http\Controllers\CalendarBlockController;
+use App\Http\Controllers\ClinicalRecordController;
 use App\Http\Controllers\ConsentController;
 use App\Http\Controllers\IntakeRequestController;
 use App\Http\Controllers\PayPalAppointmentController;
@@ -51,6 +52,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('citas/{appointment}/horarios-de-cambio', [AppointmentChangeController::class, 'slots'])->name('agenda.changeSlots');
     Route::patch('citas/{appointment}/cambio', [AppointmentChangeController::class, 'update'])->name('agenda.changeAppointment');
     Route::get('dashboard', [AppointmentController::class, 'dashboard'])->name('dashboard');
+
+    Route::middleware(RequireUserRole::class.':'.UserRole::Professional->value)
+        ->prefix('pacientes')->name('clinicalRecords.')->group(function () {
+            Route::get('/', [ClinicalRecordController::class, 'index'])->name('index');
+            Route::get('/{patient}', [ClinicalRecordController::class, 'show'])->name('show');
+            Route::put('/{patient}/secciones/{section}', [ClinicalRecordController::class, 'update'])->name('update');
+            Route::patch('/{patient}/derivacion', [AppointmentController::class, 'referPatient'])->name('refer');
+            Route::post('/{patient}/notas', [ClinicalRecordController::class, 'storeNote'])->name('storeNote');
+        });
 
     Route::prefix('consentimientos')->name('consents.')->group(function () {
         Route::get('/', [ConsentController::class, 'index'])->name('index');
@@ -101,6 +111,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware(RequireUserRole::class.':'.UserRole::Professional->value)
         ->group(function () {
             Route::get('/', [AvailabilityController::class, 'calendar'])->name('agenda.calendar');
+            Route::put('citas/{appointment}/ficha/{section}', [ClinicalRecordController::class, 'updateFromAppointment'])->name('agenda.updateClinicalSection');
+            Route::post('citas/{appointment}/evolucion', [ClinicalRecordController::class, 'storeAppointmentNote'])->name('agenda.storeClinicalNote');
             Route::post('citas/{appointment}/conclusion-entrevista', [AppointmentController::class, 'concludeInterview'])->name('agenda.concludeInterview');
             Route::patch('citas/{appointment}/derivacion', [AppointmentController::class, 'refer'])->name('agenda.referClient');
             Route::get('bloqueos', [CalendarBlockController::class, 'index'])->name('agenda.calendarBlocks');
@@ -130,6 +142,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('solicitudes/{intakeRequest}', [IntakeRequestController::class, 'show'])->name('intake.show');
         Route::get('solicitudes', [IntakeRequestController::class, 'index'])->name('intake.index');
         Route::get('clientes', [StaffAccountController::class, 'clients'])->name('staff.clients');
+        Route::put('clientes/{user}/identificacion', [StaffAccountController::class, 'updateClientIdentification'])->name('staff.updateClientIdentification');
         Route::get('clientes/{user}', [StaffAccountController::class, 'showClient'])->name('staff.showClient');
         Route::get('profesionales/{user}', [StaffAccountController::class, 'showProfessional'])->name('staff.showProfessional');
         Route::get('profesionales', [StaffAccountController::class, 'professionals'])->name('staff.professionals');

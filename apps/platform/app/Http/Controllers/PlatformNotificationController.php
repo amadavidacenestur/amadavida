@@ -42,7 +42,7 @@ class PlatformNotificationController extends Controller
                         AppointmentActivity::RESCHEDULED => 'Cita reprogramada',
                         AppointmentActivity::CREATED => 'Nueva cita en la agenda',
                         AppointmentActivity::TRANSFER_RECEIVED => 'Comprobante recibido para confirmar',
-                        AppointmentActivity::CLIENT_REFERRED => 'Cliente derivado a otro profesional',
+                        AppointmentActivity::CLIENT_REFERRED => 'Paciente derivado a otro profesional',
                         AppointmentConfirmed::TYPE => $user->role === UserRole::Professional ? 'Cita confirmada en tu agenda' : 'Cita confirmada',
                         IntakeReferred::TYPE => 'Entrevista inicial derivada a otro profesional',
                         FirstContactReceived::TYPE => 'Nueva solicitud de primer contacto',

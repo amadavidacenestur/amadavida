@@ -5,6 +5,7 @@ import {
     LayoutGrid,
     Inbox,
     FileText,
+    ClipboardList,
     Contact,
     Users,
 } from '@lucide/vue';
@@ -12,6 +13,7 @@ import { computed } from 'vue';
 import { dashboard } from '@/routes';
 import { index as adminUsers } from '@/routes/admin/users';
 import { appointments, calendar, internalAppointments } from '@/routes/agenda';
+import { index as clinicalRecords } from '@/routes/clinicalRecords';
 import { index as consents } from '@/routes/consents';
 import { index as intakeRequests } from '@/routes/intake';
 import { clients, professionals } from '@/routes/staff';
@@ -42,6 +44,11 @@ export function usePlatformNavigation() {
                           href: internalAppointments(),
                           icon: Calendar,
                       },
+                      {
+                          title: 'Pacientes',
+                          href: clinicalRecords(),
+                          icon: ClipboardList,
+                      },
                   ]
                 : []),
             ...(role === 'applicant' || role === 'professional'
@@ -65,7 +72,7 @@ export function usePlatformNavigation() {
                           href: intakeRequests(),
                           icon: Inbox,
                       },
-                      { title: 'Clientes', href: clients(), icon: Users },
+                      { title: 'Pacientes', href: clients(), icon: Users },
                       {
                           title: 'Profesionales',
                           href: professionals(),

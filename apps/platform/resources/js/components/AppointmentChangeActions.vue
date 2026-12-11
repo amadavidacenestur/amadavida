@@ -18,11 +18,13 @@ const props = defineProps<{
     paymentStatus?: 'verified' | 'waived' | 'unverified';
     operation: 'cancel' | 'reschedule';
     paymentPending: boolean;
+    outstandingBalance?: boolean;
+    allowSameDay?: boolean;
 }>();
 const open = defineModel<boolean>('open', { required: true });
 const today = todayInQuito();
 const firstDate = new Date(today + 'T00:00:00Z');
-firstDate.setUTCDate(firstDate.getUTCDate() + 2);
+if (!props.allowSameDay) firstDate.setUTCDate(firstDate.getUTCDate() + 2);
 const date = ref(firstDate.toISOString().slice(0, 10));
 const month = ref(date.value.slice(0, 7));
 const slots = ref<string[]>([]);
@@ -123,7 +125,7 @@ function reviewChange() {
     void review(
         {
             title: 'Confirmar reprogramación',
-            description: `La cita se moverá al ${describeCompactMoment(form.starts_at)}. ${props.paymentPending ? 'Se conserva el plazo original de pago.' : 'Se conserva el pago.'}`,
+            description: `La cita se moverá al ${describeCompactMoment(form.starts_at)}. ${props.paymentPending ? 'Se conserva el plazo original de pago.' : props.outstandingBalance ? 'El saldo pendiente se mantiene.' : 'Se mantienen los datos de pago.'}`,
             apply: applyChange,
         },
         {

@@ -20,7 +20,7 @@ class AppointmentAvailability
     public const int HOLD_HOURS = 12;
 
     /** @return array<string, int> */
-    public function monthDays(User $professional, CarbonImmutable $month, bool $publicBooking = true, ?Appointment $rescheduling = null): array
+    public function monthDays(User $professional, CarbonImmutable $month, bool $publicBooking = true, ?Appointment $rescheduling = null, ?CarbonImmutable $notBefore = null): array
     {
         $start = $month->startOfMonth();
         $end = $start->addMonth();
@@ -31,12 +31,12 @@ class AppointmentAvailability
             ->where('client_id', $rescheduling->client_id)->whereKeyNot($rescheduling->id)
             ->where('starts_at', '<', $end->utc())->where('ends_at', '>', $start->utc())
             ->get(['starts_at', 'ends_at']);
-        $earliest = now()->addHours(self::BOOKING_NOTICE_HOURS);
+        $earliest = $notBefore ?? now()->addHours(self::BOOKING_NOTICE_HOURS);
         $previousStart = $rescheduling === null ? null : CarbonImmutable::parse($rescheduling->starts_at, 'UTC');
         $days = [];
 
         for ($date = $start; $date->lt($end); $date = $date->addDay()) {
-            $slots = $this->slots($professional, $date, $existing, $publicBooking, $blocks);
+            $slots = $this->slots($professional, $date, $existing, $publicBooking, $blocks, notBefore: $notBefore);
             if ($previousStart !== null) {
                 $slots = array_filter($slots, fn (array $slot): bool => $slot['start']->gte($earliest)
                     && $slot['start']->ne($previousStart)
@@ -57,7 +57,7 @@ class AppointmentAvailability
      * @param  Collection<int, CalendarBlock>|null  $blocks
      * @return list<array{start: CarbonImmutable, end: CarbonImmutable}>
      */
-    public function slots(User $professional, CarbonImmutable $date, ?Collection $existing = null, bool $publicBooking = true, ?Collection $blocks = null, ?int $exceptAppointment = null): array
+    public function slots(User $professional, CarbonImmutable $date, ?Collection $existing = null, bool $publicBooking = true, ?Collection $blocks = null, ?int $exceptAppointment = null, ?CarbonImmutable $notBefore = null): array
     {
         $schedule = $professional->availability_schedule;
         if ($schedule === null) {
@@ -83,8 +83,8 @@ class AppointmentAvailability
 
         $dayStart = $date->utc();
         $dayEnd = $date->addDay()->utc();
-        $earliest = CarbonImmutable::now('UTC')->addHours(self::BOOKING_NOTICE_HOURS);
-        if ($ranges === [] || ($publicBooking && $dayEnd->lte($earliest))) {
+        $earliest = $publicBooking ? CarbonImmutable::now('UTC')->addHours(self::BOOKING_NOTICE_HOURS) : $notBefore;
+        if ($ranges === [] || ($earliest !== null && $dayEnd->lte($earliest))) {
             return [];
         }
 
@@ -106,7 +106,7 @@ class AppointmentAvailability
             $start = $rangeStart->max($nextStart);
             while (($end = $start->addMinutes($duration))->lte($rangeEnd)) {
                 $nextStart = $end->addMinutes($buffer);
-                if ((! $publicBooking || $start->gte($earliest))
+                if (($earliest === null || $start->gte($earliest))
                     && ! $existing->contains(fn (Appointment $appointment): bool => CarbonImmutable::parse($appointment->starts_at, 'UTC')->lt($end->addMinutes($buffer))
                         && CarbonImmutable::parse($appointment->ends_at, 'UTC')->gt($start->subMinutes($buffer)))
                     && ! $blocks->contains(fn (CalendarBlock $block): bool => CarbonImmutable::parse($block->starts_at, 'UTC')->lt($end)

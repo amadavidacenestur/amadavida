@@ -5,13 +5,19 @@ namespace App\Http\Controllers;
 use App\Concerns\ProfileValidationRules;
 use App\Enums\UserRole;
 use App\Models\User;
+use App\Services\PatientAccountBalance;
+use App\Services\PatientIdentification;
+use App\Services\PatientNextAppointment;
 use App\Services\StaffAccounts;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class StaffAccountController extends Controller
 {
@@ -27,9 +33,43 @@ class StaffAccountController extends Controller
         return $this->directory($request, UserRole::Professional);
     }
 
-    public function showClient(User $user): Response
+    public function showClient(Request $request, User $user): HttpResponse
     {
-        return $this->show($user, UserRole::Applicant);
+        abort_unless($user->role === UserRole::Applicant, 404);
+        Inertia::encryptHistory();
+
+        $response = Inertia::render('AccountDetails', [
+            'nextAppointment' => PatientNextAppointment::find($user->id),
+            'account' => $this->present($user),
+            'accountRole' => UserRole::Applicant->value,
+            'identificationFields' => PatientIdentification::FIELDS,
+            'identificationOptions' => PatientIdentification::OPTIONS,
+            'identification' => PatientIdentification::values($user),
+            'accountBalance' => PatientAccountBalance::forPatient($user->id),
+        ])->toResponse($request);
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
+    }
+
+    public function updateClientIdentification(Request $request, User $user): RedirectResponse
+    {
+        abort_unless($user->role === UserRole::Applicant, 404);
+        $data = $request->validate([
+            ...PatientIdentification::rules($user),
+            'name' => ['required', 'string', 'max:255'],
+        ], [...PatientIdentification::MESSAGES, 'name.required' => 'Ingresa los nombres y apellidos.']);
+
+        try {
+            $identification = array_replace(PatientIdentification::values($user), $data['identification']);
+            $user->forceFill(['name' => $data['name'], ...PatientIdentification::attributes($identification)])->save();
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['identification.identity_number' => 'Esta cédula ya está registrada.']);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Identificación actualizada.']);
+
+        return to_route('staff.showClient', $user);
     }
 
     public function showProfessional(User $user): Response

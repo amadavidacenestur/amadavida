@@ -8,7 +8,7 @@ import {
     TooltipProvider,
     TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { isPaymentPending } from '@/types/appointments';
+import { canPayAppointment } from '@/types/appointments';
 import type { AppointmentEntry } from '@/types/appointments';
 
 const props = defineProps<{
@@ -45,7 +45,7 @@ const actions = computed(() => {
         {
             visible:
                 props.mode !== 'professional' &&
-                isPaymentPending(row.status) &&
+                canPayAppointment(row) &&
                 !row.paypal_in_progress &&
                 (props.mode === 'assistant' || !row.has_transfer),
             label: row.has_transfer

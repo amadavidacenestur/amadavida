@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { CalendarDays } from '@lucide/vue';
+import { parseDate, type DateValue } from '@internationalized/date';
 import { useMobileViewport } from '@/composables/useMobileViewport';
 import { computed, ref, type HTMLAttributes } from 'vue';
+import { Calendar } from '@/components/ui/calendar';
 import ScheduleCalendar from '@/components/ScheduleCalendar.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -23,6 +25,7 @@ const props = withDefaults(
         disableFuture?: boolean;
         triggerId?: string;
         showLabel?: boolean;
+        jumpToMonth?: boolean;
     }>(),
     {
         placeholder: 'Todas',
@@ -36,6 +39,16 @@ const isMobile = useMobileViewport();
 const today = ref('');
 const selected = ref('');
 const month = ref('');
+const calendarValue = computed(() =>
+    selected.value ? parseDate(selected.value) : undefined,
+);
+const calendarMax = computed(() =>
+    props.disableFuture && today.value ? parseDate(today.value) : undefined,
+);
+function selectCalendarDate(date: DateValue | DateValue[] | undefined) {
+    if (date && !Array.isArray(date)) apply(date.toString());
+}
+
 const dateLabel = new Intl.DateTimeFormat('es-EC', {
     dateStyle: 'long',
     timeZone: 'UTC',
@@ -91,8 +104,21 @@ function apply(date: string) {
             <DialogDescription
                 >Selecciona un día en el calendario.</DialogDescription
             >
+            <Calendar
+                v-if="jumpToMonth && month"
+                :model-value="calendarValue"
+                :default-placeholder="parseDate(selected || today)"
+                layout="month-and-year"
+                disable-days-outside-current-view
+                :max-value="calendarMax"
+                :week-starts-on="1"
+                locale="es-EC"
+                :calendar-label="label"
+                class="w-full p-0"
+                @update:model-value="selectCalendarDate"
+            />
             <ScheduleCalendar
-                v-if="month"
+                v-else-if="month"
                 v-model="selected"
                 v-model:month="month"
                 :today="today"

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PatientAccountBalance from '@/components/PatientAccountBalance.vue';
+import type { PatientAccountBalance as Balance } from '@/types/appointments';
 import { Empty, EmptyDescription } from '@/components/ui/empty';
 import { Head, Link } from '@inertiajs/vue3';
 import { Bell, CalendarDays, FileText } from '@lucide/vue';
@@ -46,6 +48,7 @@ const props = defineProps<{
         upcoming: AppointmentEntry[];
         pending: AppointmentEntry[];
         pendingConsents: number;
+        accountBalance: Balance;
     } | null;
 }>();
 
@@ -161,6 +164,7 @@ defineOptions({
         >
             Amada Vida coordinará tu primera cita.
         </p>
+        <PatientAccountBalance :balance="clientDashboard.accountBalance" />
         <ul v-if="clientDashboard.pendingConsents" class="grid gap-2">
             <MobileTableRow
                 :href="consents.url()"

@@ -20,25 +20,25 @@ defineProps<{
                 {{ reason || 'Sin motivo registrado' }}
             </p>
         </div>
-        <div class="grid gap-2 sm:flex">
+        <div class="grid auto-rows-[4.5rem] grid-cols-2 gap-2">
             <Button
                 v-if="/^\+[1-9]\d+$/.test(contact.whatsapp)"
                 as-child
                 variant="outline"
-                class="min-h-11 w-full justify-between sm:w-auto sm:min-w-40"
+                class="h-full w-full flex-col gap-1 whitespace-normal"
             >
                 <a :href="`https://wa.me/${contact.whatsapp.slice(1)}`">
-                    WhatsApp <MessageCircle aria-hidden="true" />
+                    <MessageCircle aria-hidden="true" /> WhatsApp
                 </a>
             </Button>
             <Button
                 as-child
                 variant="outline"
-                class="min-h-11 w-full justify-between sm:w-auto sm:min-w-40"
+                class="h-full w-full flex-col gap-1 whitespace-normal"
             >
                 <a :href="`mailto:${contact.email}`"
-                    >Enviar correo <Mail aria-hidden="true"
-                /></a>
+                    ><Mail aria-hidden="true" /> Enviar correo</a
+                >
             </Button>
         </div>
     </div>

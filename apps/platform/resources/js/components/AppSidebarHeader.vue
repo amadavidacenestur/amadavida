@@ -3,7 +3,6 @@ import { Link, usePage } from '@inertiajs/vue3';
 import { ArrowLeft, Bell, Settings } from '@lucide/vue';
 import { computed } from 'vue';
 import { usePlatformUpdates } from '@/composables/usePlatformUpdates';
-import { toUrl } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import Breadcrumbs from '@/components/Breadcrumbs.vue';
 import { SidebarTrigger } from '@/components/ui/sidebar';
@@ -64,16 +63,7 @@ function returnToParent(event: MouseEvent) {
     const previous = navigation.entries()[index - 1]?.url;
     if (!previous) return;
 
-    const destination = new URL(
-        toUrl(parent.value.href),
-        window.location.origin,
-    );
-    const origin = new URL(previous);
-    if (
-        origin.origin !== destination.origin ||
-        origin.pathname !== destination.pathname
-    )
-        return;
+    if (new URL(previous).origin !== window.location.origin) return;
 
     event.preventDefault();
     window.history.back();
@@ -95,7 +85,7 @@ function returnToParent(event: MouseEvent) {
             >
                 <Link
                     :href="parent.href"
-                    :aria-label="`Volver a ${parent.title}`"
+                    aria-label="Volver"
                     @click="returnToParent"
                 >
                     <ArrowLeft aria-hidden="true" />
@@ -161,7 +151,12 @@ function returnToParent(event: MouseEvent) {
         <Button
             v-if="actionLink"
             as-child
-            class="hidden min-h-11 shrink-0 md:inline-flex"
+            class="min-h-11 shrink-0"
+            :class="
+                actionLink.showInMobileHeader
+                    ? 'inline-flex'
+                    : 'hidden md:inline-flex'
+            "
         >
             <Link :href="actionLink.href">{{ actionLink.title }}</Link>
         </Button>

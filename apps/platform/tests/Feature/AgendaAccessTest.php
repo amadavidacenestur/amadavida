@@ -180,3 +180,22 @@ test('administrators can invite only assistants and professionals', function () 
 
     $this->assertDatabaseMissing('users', ['email' => 'denied@example.test']);
 });
+
+test('only an assistant can update another patient identification from the directory', function () {
+    $client = User::factory()->create(['role' => UserRole::Applicant]);
+    $assistant = User::factory()->create(['role' => UserRole::Assistant]);
+    $professional = User::factory()->create(['role' => UserRole::Professional]);
+    $payload = ['name' => 'Paciente ficticio', 'identification' => [
+        'identity_number' => '0123456789', 'birth_date' => '1993-01-03', 'sex' => 'Masculino',
+    ]];
+    $url = route('staff.updateClientIdentification', $client);
+
+    $this->actingAs($professional)->putJson($url, $payload)->assertForbidden();
+    $this->actingAs($assistant)->putJson(route('staff.updateClientIdentification', $professional), $payload)->assertNotFound();
+    $this->put($url, $payload)->assertRedirect(route('staff.showClient', $client));
+    $this->get(route('staff.showClient', $client))->assertHeader('Cache-Control', 'no-store, private')
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('account.name', $payload['name'])
+            ->where('identification.identity_number', '0123456789')
+            ->where('identification.birth_date', '1993-01-03'));
+});

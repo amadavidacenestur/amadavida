@@ -19,7 +19,7 @@ class PayPalCheckout
             $this->fail('PayPal no está disponible en este momento.');
         }
 
-        $amount = PayPalApi::amount(config('appointments.session_price_usd'));
+        $amount = PayPalApi::amount($appointment->session_price_usd ?? config('appointments.session_price_usd'));
         $payment = DB::transaction(function () use ($appointment, $amount): AppointmentPayPalPayment {
             $pending = $this->lockAppointment($appointment);
             $this->ensurePayable($pending);
@@ -159,7 +159,7 @@ class PayPalCheckout
             }
 
             $current->forceFill(['capture_id' => $captureId, 'status' => $status]);
-            if ($status === AppointmentPayPalPayment::COMPLETED && $this->activeHold($pending) && ! $pending->transfer()->exists()) {
+            if ($status === AppointmentPayPalPayment::COMPLETED && $this->hasPayableSession($pending) && ! $pending->transfer()->exists()) {
                 $pending->markPaymentConfirmed(null, $captureId);
                 $pending->save();
                 $current->applied_at = now();
@@ -177,14 +177,15 @@ class PayPalCheckout
 
     private function ensurePayable(Appointment $appointment): void
     {
-        if (! $this->activeHold($appointment) || $appointment->transfer()->exists()) {
+        if (! $this->hasPayableSession($appointment) || $appointment->transfer()->exists()) {
             $this->fail('El apartado venció o la cita ya tiene otro pago registrado.');
         }
     }
 
-    private function activeHold(Appointment $appointment): bool
+    private function hasPayableSession(Appointment $appointment): bool
     {
-        return $appointment->status === Appointment::HELD && $appointment->hasActivePaymentWindow();
+        return ($appointment->status === Appointment::HELD && $appointment->hasActivePaymentWindow())
+            || $appointment->hasOutstandingSessionBalance();
     }
 
     private function matchesAmount(mixed $amount, AppointmentPayPalPayment $payment): bool

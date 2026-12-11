@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /** @property InterviewOutcome|null $interview_outcome */
-#[Fillable(['professional_id', 'client_id', 'created_by', 'starts_at', 'ends_at', 'held_until', 'status', 'reason', 'intake_request_id', 'interview_price_usd'])]
+#[Fillable(['professional_id', 'client_id', 'created_by', 'starts_at', 'ends_at', 'held_until', 'status', 'reason', 'intake_request_id', 'interview_price_usd', 'session_price_usd'])]
 #[Hidden(['interview_note'])]
 #[ObservedBy([AppointmentObserver::class])]
 class Appointment extends Model
@@ -33,6 +33,7 @@ class Appointment extends Model
         return [
             'reason' => 'encrypted',
             'interview_price_usd' => 'decimal:2',
+            'session_price_usd' => 'decimal:2',
             'interview_outcome' => InterviewOutcome::class,
             'interview_note' => 'encrypted',
         ];
@@ -73,6 +74,29 @@ class Appointment extends Model
             AppointmentPayPalPayment::PENDING,
             AppointmentPayPalPayment::COMPLETED,
         ])->exists();
+    }
+
+    public function hasOutstandingSessionBalance(): bool
+    {
+        return $this->status === self::CONFIRMED
+            && $this->session_price_usd !== null
+            && $this->session_price_usd > 0
+            && $this->payment_verified_at === null;
+    }
+
+    /** @param Builder<Appointment> $query */
+    public function scopeOutstandingSessionBalance(Builder $query): void
+    {
+        $query->where('status', self::CONFIRMED)
+            ->where('session_price_usd', '>', 0)->whereNull('payment_verified_at');
+    }
+
+    /** @param Builder<Appointment> $query */
+    public function scopeAwaitingPayment(Builder $query): void
+    {
+        $query->blocking()->where(fn (Builder $payment) => $payment
+            ->whereIn('status', [self::HELD, self::REGISTERED])
+            ->orWhere(fn (Builder $balance) => $balance->outstandingSessionBalance()));
     }
 
     public function paymentDeadline(): ?CarbonImmutable

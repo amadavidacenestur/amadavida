@@ -38,14 +38,14 @@ class AppointmentChangeController extends Controller
         if (isset($data['month'])) {
             $month = CarbonImmutable::parse($data['month'].'-01', AppointmentAvailability::TIMEZONE)->startOfDay();
 
-            return response()->json((object) $availability->monthDays($professional, $month, $user->role === UserRole::Applicant, $appointment))
+            return response()->json((object) $availability->monthDays($professional, $month, $user->role === UserRole::Applicant, $appointment, $this->sameDayMinimum($user)))
                 ->header('Cache-Control', 'private, no-store');
         }
         $date = CarbonImmutable::parse($data['date'], AppointmentAvailability::TIMEZONE)->startOfDay();
         $slots = [];
 
         foreach ($availability->slots($professional, $date, publicBooking: $user->role === UserRole::Applicant, exceptAppointment: $appointment->id) as $slot) {
-            if ($this->isAvailable($availability, $appointment, $slot['start'], $slot['end'])) {
+            if ($this->isAvailable($availability, $appointment, $slot['start'], $slot['end'], $user)) {
                 $slots[] = $slot['start']->setTimezone(AppointmentAvailability::TIMEZONE)->format(AppointmentAvailability::LOCAL_FORMAT);
             }
         }
@@ -88,7 +88,7 @@ class AppointmentChangeController extends Controller
                 $professional = $accounts->get($current->professional_id);
                 abort_unless($professional instanceof User, 404);
                 foreach ($availability->slots($professional, $requested->startOfDay(), publicBooking: $user->role === UserRole::Applicant, exceptAppointment: $current->id) as $slot) {
-                    if ($slot['start']->eq($requested) && $this->isAvailable($availability, $current, $slot['start'], $slot['end'])) {
+                    if ($slot['start']->eq($requested) && $this->isAvailable($availability, $current, $slot['start'], $slot['end'], $user)) {
                         ['start' => $start, 'end' => $end] = $slot;
                         break;
                     }
@@ -165,9 +165,14 @@ class AppointmentChangeController extends Controller
         }
     }
 
-    private function isAvailable(AppointmentAvailability $availability, Appointment $appointment, CarbonImmutable $start, CarbonImmutable $end): bool
+    private function sameDayMinimum(User $user): ?CarbonImmutable
     {
-        return $start->gte(now()->addHours(AppointmentAvailability::BOOKING_NOTICE_HOURS))
+        return $user->role === UserRole::Assistant ? CarbonImmutable::now('UTC') : null;
+    }
+
+    private function isAvailable(AppointmentAvailability $availability, Appointment $appointment, CarbonImmutable $start, CarbonImmutable $end, User $user): bool
+    {
+        return $start->gte($this->sameDayMinimum($user) ?? now()->addHours(AppointmentAvailability::BOOKING_NOTICE_HOURS))
             && $start->ne(CarbonImmutable::parse($appointment->starts_at, 'UTC'))
             && ! $availability->overlaps($appointment->professional_id, $appointment->client_id, $start, $end, $appointment->id);
     }

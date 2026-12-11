@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { Head, Link, setLayoutProps } from '@inertiajs/vue3';
+import { Head, Link, setLayoutProps, useForm } from '@inertiajs/vue3';
+import PatientNextAppointment from '@/components/PatientNextAppointment.vue';
+import PatientAccountBalance from '@/components/PatientAccountBalance.vue';
+import type { PatientAccountBalance as Balance } from '@/types/appointments';
+import InputError from '@/components/InputError.vue';
+import PatientIdentificationFields from '@/components/PatientIdentificationFields.vue';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import StatusIcon from '@/components/StatusIcon.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -7,6 +14,7 @@ import {
     professionals,
     showClient,
     showProfessional,
+    updateClientIdentification,
 } from '@/routes/staff';
 import { internalAppointments } from '@/routes/agenda';
 import { accountStatus, appointmentLink } from '@/lib/accountDirectory';
@@ -14,17 +22,50 @@ import { accountStatus, appointmentLink } from '@/lib/accountDirectory';
 const props = defineProps<{
     account: { id: number; name: string; email: string; active: boolean };
     accountRole: 'applicant' | 'professional';
+    identificationFields?: Record<string, string>;
+    identificationOptions?: Record<string, string[]>;
+    identification?: Record<string, string | null>;
+    accountBalance?: Balance;
+    nextAppointment?: {
+        id: number;
+        startsAt: string;
+        professional: string | null;
+    } | null;
 }>();
+
+const identificationForm = useForm({
+    name: props.account.name,
+    identification: Object.fromEntries(
+        Object.keys(props.identificationFields ?? {}).map((field) => [
+            field,
+            props.identification?.[field] ?? '',
+        ]),
+    ),
+});
+
+function saveIdentification() {
+    identificationForm.put(updateClientIdentification.url(props.account.id), {
+        preserveScroll: true,
+    });
+}
 
 const isProfessional = props.accountRole === 'professional';
 const title = isProfessional
     ? 'Detalle del profesional'
-    : 'Detalle del cliente';
+    : 'Detalle del paciente';
 setLayoutProps({
+    actionLink: {
+        title: 'Registrar cita',
+        href: appointmentLink(props.account.id, isProfessional, {
+            from: isProfessional ? 'professional' : 'client',
+        }),
+        showMobileLabel: true,
+        showInMobileHeader: !isProfessional,
+    },
     breadcrumbs: [
         isProfessional
             ? { title: 'Profesionales', href: professionals() }
-            : { title: 'Clientes', href: clients() },
+            : { title: 'Pacientes', href: clients() },
         {
             title,
             href: (isProfessional ? showProfessional : showClient)(
@@ -54,16 +95,46 @@ setLayoutProps({
                 </dd>
             </div>
         </dl>
-        <div class="grid gap-3 border-t pt-5">
+        <PatientNextAppointment
+            v-if="!isProfessional"
+            :next-appointment="nextAppointment ?? null"
+        />
+        <form
+            v-if="identificationFields && identificationOptions"
+            novalidate
+            class="grid gap-4 border-t pt-5"
+            @submit.prevent="saveIdentification"
+        >
+            <h2 class="text-lg font-semibold">Identificación del paciente</h2>
+            <div class="grid gap-2">
+                <Label for="client-name">Nombres y apellidos</Label>
+                <Input id="client-name" v-model="identificationForm.name" />
+                <InputError :message="identificationForm.errors.name" />
+            </div>
+            <PatientIdentificationFields
+                v-model="identificationForm.identification"
+                :fields="identificationFields"
+                :options="identificationOptions"
+                :errors="identificationForm.errors"
+            />
+            <Button
+                type="submit"
+                class="min-h-11 w-full sm:w-fit"
+                :disabled="identificationForm.processing"
+            >
+                Guardar identificación
+            </Button>
+        </form>
+        <PatientAccountBalance
+            v-if="accountBalance"
+            :balance="accountBalance"
+            internal
+        />
+        <div v-if="isProfessional" class="grid gap-3 border-t pt-5">
             <h2 v-if="isProfessional" class="text-lg font-semibold">
                 Gestión del profesional
             </h2>
             <div class="grid gap-2 sm:flex">
-                <Button as-child class="min-h-11 w-full sm:w-auto">
-                    <Link :href="appointmentLink(account.id, isProfessional)"
-                        >Registrar cita</Link
-                    >
-                </Button>
                 <Button
                     v-if="isProfessional"
                     as-child

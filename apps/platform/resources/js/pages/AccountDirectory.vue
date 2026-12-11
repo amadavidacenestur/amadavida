@@ -25,12 +25,12 @@ const props = defineProps<{
 }>();
 
 const isProfessional = props.accountRole === 'professional';
-const title = isProfessional ? 'Profesionales' : 'Clientes';
+const title = isProfessional ? 'Profesionales' : 'Pacientes';
 const directory = isProfessional ? professionals() : clients();
 setLayoutProps({
     breadcrumbs: [{ title, href: directory }],
     actionLink: {
-        title: isProfessional ? 'Nuevo profesional' : 'Nuevo cliente',
+        title: isProfessional ? 'Nuevo profesional' : 'Nuevo paciente',
         href: create({ query: { directory: props.accountRole } }),
     },
 });
@@ -99,7 +99,7 @@ const filters = [
             :empty-message="
                 isProfessional
                     ? 'Todavía no hay profesionales registrados.'
-                    : 'Todavía no hay clientes registrados.'
+                    : 'Todavía no hay pacientes registrados.'
             "
         >
             <template #actions="{ row }">

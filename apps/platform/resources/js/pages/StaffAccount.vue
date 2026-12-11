@@ -16,7 +16,7 @@ const props = defineProps<{
 }>();
 
 const roleLabels: Record<AccountRole, string> = {
-    applicant: 'Solicitante / cliente',
+    applicant: 'Paciente',
     professional: 'Profesional',
     assistant: 'Asistente',
 };
@@ -30,7 +30,7 @@ const title =
     directory === 'professional'
         ? 'Nuevo profesional'
         : directory === 'applicant'
-          ? 'Nuevo cliente'
+          ? 'Nuevo paciente'
           : hasRoleOptions.value
             ? 'Crear cuenta'
             : 'Crear cuenta de asistente';
@@ -40,7 +40,9 @@ if (directory) {
         breadcrumbs: [
             {
                 title:
-                    directory === 'professional' ? 'Profesionales' : 'Clientes',
+                    directory === 'professional'
+                        ? 'Profesionales'
+                        : 'Pacientes',
                 href: directoryRoute,
             },
             { title, href: create({ query: { directory } }) },

@@ -229,6 +229,18 @@ test('a referral requires a destination and assigns it when the client account i
     $this->travelTo(CarbonImmutable::parse('2026-12-04 15:00:00', 'UTC'));
     $appointment = Appointment::query()->sole();
     $conclude = route('agenda.concludeInterview', $appointment);
+    $history = route('agenda.updateClinicalSection', ['appointment' => $appointment, 'section' => 'history']);
+    $notes = route('agenda.storeClinicalNote', $appointment);
+    $details = route('agenda.showInternalAppointment', $appointment);
+    $this->actingAs($assistant)->get($details)->assertInertia(fn (Assert $page) => $page->where('clinical', null));
+    $this->putJson($history, ['fields' => ['current_problem' => 'Historia ficticia']])->assertForbidden();
+    $this->actingAs($professional)->get($details)->assertInertia(fn (Assert $page) => $page
+        ->where('clinical.intakeReason', $intake->reason)->missing('clinical.sections.0.fields.reason'));
+    $this->put($history, ['fields' => ['current_problem' => 'Historia ficticia']])->assertRedirect($details);
+    $this->put(route('agenda.updateClinicalSection', ['appointment' => $appointment, 'section' => 'treatment']), [
+        'fields' => ['treatment_plan' => 'Plan ficticio'],
+    ])->assertRedirect($details);
+    $this->post($notes, ['content' => 'Evolución ficticia'])->assertRedirect($details);
     $this->actingAs($professional)->postJson($conclude, ['outcome' => 'refer', 'referral_id' => $professional->id])
         ->assertUnprocessable()->assertJsonValidationErrors('referral_id');
     $this->post($conclude, ['outcome' => 'refer', 'referral_id' => $target->id])->assertRedirect();
@@ -244,6 +256,15 @@ test('a referral requires a destination and assigns it when the client account i
     expect($client->assigned_professional_id)->toBe($target->id)
         ->and($appointment->refresh()->professional_id)->toBe($professional->id);
     Notification::assertSentToTimes($client, AccountInvitation::class, 1);
+    $this->actingAs($target)->get(route('clinicalRecords.show', $client))->assertInertia(fn (Assert $page) => $page
+        ->where('intakeReason', $intake->reason)
+        ->where('fields.current_problem', 'Historia ficticia')
+        ->where('fields.treatment_plan', 'Plan ficticio')
+        ->where('interviews.0.outcome', 'refer')->where('interviews.0.canOpenAppointment', false)
+        ->where('notes.0.content', 'Evolución ficticia')
+        ->where('notes.0.appointmentId', $appointment->id));
+    $this->actingAs($professional)->get(route('clinicalRecords.show', $client))->assertNotFound();
+    $this->putJson($history, ['fields' => ['current_problem' => 'Cambio ficticio']])->assertNotFound();
 });
 
 test('an assistant can discard a request without cancelling its existing interview', function () {
