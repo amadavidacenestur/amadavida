@@ -10,3 +10,5 @@ Aplica estas reglas a las vistas nuevas y a las vistas que modifiques en la plat
 - Los formularios y las vistas previas de subacciones se abren en paneles inferiores en móvil y laterales derechos en escritorio. Las acciones de los formularios ocupan el ancho disponible en móvil. Usa los componentes compartidos para selectores de fecha y confirmaciones.
 - Usa `Empty` para estados vacíos, `Alert` para información que requiere atención y avisos descartables para el resultado de las acciones. Evita tarjetas decorativas fuera de los listados y paneles que ya siguen ese patrón.
 - Escribe código y archivos en inglés y el texto de la interfaz en español. Después de modificar la plataforma ejecuta `composer ci:check` en `apps/platform`.
+
+- La flecha Volver respeta la entrada anterior del historial dentro de la aplicación. Cuando no se pueda consultar ese historial, conserva un origen explícito al abrir una subpágina desde otro módulo y usa el breadcrumb del módulo de destino como último recurso. Al actualizar filtros o calendarios, conserva ese origen.
