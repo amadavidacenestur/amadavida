@@ -69,3 +69,27 @@ test('the assigned professional can save a private record and append a note to a
     $this->get($record)->assertNotFound();
     $this->actingAs($other)->get($record)->assertOk();
 });
+
+test('the assigned professional can link a package to the plan of an assigned patient', function () {
+    $professional = User::factory()->create(['role' => UserRole::Professional]);
+    $other = User::factory()->create(['role' => UserRole::Professional]);
+    $patient = User::factory()->create(['assigned_professional_id' => $professional->id]);
+    $route = route('clinicalRecords.storeCarePackage', $patient);
+    $details = route('clinicalRecords.show', $patient);
+    $data = ['sessions' => 4, 'price' => '65.10'];
+
+    $this->actingAs($patient)->postJson($route, $data)->assertForbidden();
+    $this->actingAs($other)->postJson($route, $data)->assertNotFound();
+    $this->actingAs($professional)->postJson($route, ['sessions' => 0, 'price' => '1.002'])
+        ->assertUnprocessable()->assertJsonValidationErrors(['sessions', 'price']);
+    $this->post($route, $data)->assertRedirect($details);
+
+    $this->assertDatabaseHas('care_packages', [
+        'clinical_record_id' => ClinicalRecord::query()->where('patient_id', $patient->id)->sole()->id,
+        'assigned_by' => $professional->id,
+        'session_count' => 4,
+        'price_cents' => 6510,
+    ]);
+    $this->get($details)->assertInertia(fn (Assert $page) => $page
+        ->where('carePackages.0.sessions', 4)->where('carePackages.0.price', '65.10'));
+});

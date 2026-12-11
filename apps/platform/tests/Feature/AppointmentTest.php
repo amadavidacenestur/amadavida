@@ -199,11 +199,11 @@ test('an assistant can open the internal booking form with either account presel
         'starts_at' => '2026-12-01T09:00',
         'ends_at' => '2026-12-01T10:00',
         'reason' => 'Motivo ficticio',
-    ])->assertRedirect()->assertInertiaFlash('toast.message', 'Cita agendada. El saldo queda pendiente de pago.');
+    ])->assertRedirect()->assertInertiaFlash('toast.message', 'Cita agendada. El cargo se registra cuando se confirme que la sesión se realizó.');
 
     $this->actingAs($client)->get(route('agenda.appointments'))->assertInertia(fn (Assert $page) => $page
         ->where('appointments.0.status', Appointment::CONFIRMED)
-        ->where('appointments.0.has_outstanding_balance', true)
+        ->where('appointments.0.has_outstanding_balance', false)
         ->where('appointments.0.held_until', null));
 });
 
@@ -254,13 +254,19 @@ test('an assistant can book and move a session today and verify payment after it
         ->where('nextAppointment.professional', $professional->name));
 
     $this->travel(2)->days();
+    expect($appointment->refresh()->hasOutstandingSessionBalance())->toBeFalse();
+    $attendance = route('agenda.recordAttendance', $appointment);
+    $this->actingAs($professional)->patch($attendance, ['attendance' => 'attended', 'content' => 'Evolución ficticia de la sesión.'])->assertRedirect();
+    $this->actingAs($assistant);
     expect($appointment->refresh()->status)->toBe(Appointment::CONFIRMED)
         ->and($appointment->hasOutstandingSessionBalance())->toBeTrue();
     $this->get(route('staff.showClient', $client))->assertInertia(fn (Assert $page) => $page
-        ->where('nextAppointment', null)
-        ->where('accountBalance.total', '20.00')->where('accountBalance.sessions.0.id', $appointment->id));
-    $this->actingAs($client)->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
-        ->where('clientDashboard.accountBalance.total', '20.00'));
+        ->where('nextAppointment', null));
+    $this->get(route('patientBilling.forPatient', $client))->assertInertia(fn (Assert $page) => $page
+        ->where('balance.total', '20.00')->where('balance.sessions.0.id', $appointment->id));
+    $this->actingAs($client)->get(route('patientBilling.forPatient', $client))->assertForbidden();
+    $this->get(route('patientBilling.own'))->assertInertia(fn (Assert $page) => $page
+        ->where('balance.total', '20.00'));
 
     $this->actingAs($assistant)->post(route('agenda.storeTransfer', $appointment), [
         'bank' => 'Banco de pruebas', 'paid_on' => '2026-12-02', 'voucher' => 'PRUEBA-01',
@@ -268,8 +274,8 @@ test('an assistant can book and move a session today and verify payment after it
     ])->assertRedirect();
     $this->patch(route('agenda.verifyPayment', $appointment))->assertRedirect();
     expect($appointment->refresh()->hasOutstandingSessionBalance())->toBeFalse();
-    $this->get(route('staff.showClient', $client))->assertInertia(fn (Assert $page) => $page
-        ->where('accountBalance.total', '0.00')->where('accountBalance.sessions', []));
+    $this->get(route('patientBilling.forPatient', $client))->assertInertia(fn (Assert $page) => $page
+        ->where('balance.total', '0.00')->where('balance.sessions', []));
 });
 
 test('the assistant sees appointments across professionals and can verify an externally checked payment', function () {

@@ -2,6 +2,8 @@
 
 ## Sin publicar
 
+- Vincula paquetes al plan de atención, registra abonos por transferencia o PayPal Sandbox y permite agendar sesiones cubiertas por el paquete.
+
 - Se incorpora el directorio de pacientes asignados y su ficha clínica privada. El profesional puede guardar la historia de consulta, el plan de atención y las notas de evolución desde una cita o ficha. La identificación se completa en la activación y se puede actualizar desde el perfil del cliente.
 
 - El profesional puede registrar la revisión manual de un consentimiento entregado y avisar al cliente.

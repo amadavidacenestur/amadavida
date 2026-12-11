@@ -1,8 +1,8 @@
 <script setup lang="ts">
+import { Wallet } from '@lucide/vue';
+import { forPatient } from '@/routes/patientBilling';
 import { Head, Link, setLayoutProps, useForm } from '@inertiajs/vue3';
 import PatientNextAppointment from '@/components/PatientNextAppointment.vue';
-import PatientAccountBalance from '@/components/PatientAccountBalance.vue';
-import type { PatientAccountBalance as Balance } from '@/types/appointments';
 import InputError from '@/components/InputError.vue';
 import PatientIdentificationFields from '@/components/PatientIdentificationFields.vue';
 import { Input } from '@/components/ui/input';
@@ -11,6 +11,7 @@ import StatusIcon from '@/components/StatusIcon.vue';
 import { Button } from '@/components/ui/button';
 import {
     clients,
+    create,
     professionals,
     showClient,
     showProfessional,
@@ -25,7 +26,6 @@ const props = defineProps<{
     identificationFields?: Record<string, string>;
     identificationOptions?: Record<string, string[]>;
     identification?: Record<string, string | null>;
-    accountBalance?: Balance;
     nextAppointment?: {
         id: number;
         startsAt: string;
@@ -125,16 +125,38 @@ setLayoutProps({
                 Guardar identificación
             </Button>
         </form>
-        <PatientAccountBalance
-            v-if="accountBalance"
-            :balance="accountBalance"
-            internal
-        />
+        <Button
+            v-if="!isProfessional"
+            as-child
+            variant="outline"
+            class="min-h-18 w-full flex-col gap-1 whitespace-normal sm:w-48"
+        >
+            <Link :href="forPatient(account.id)"
+                ><Wallet aria-hidden="true" /> Pagos y saldos</Link
+            >
+        </Button>
         <div v-if="isProfessional" class="grid gap-3 border-t pt-5">
             <h2 v-if="isProfessional" class="text-lg font-semibold">
                 Gestión del profesional
             </h2>
             <div class="grid gap-2 sm:flex">
+                <Button
+                    as-child
+                    variant="outline"
+                    class="min-h-11 w-full sm:w-auto"
+                >
+                    <Link
+                        :href="
+                            create({
+                                query: {
+                                    directory: 'applicant',
+                                    professional_id: account.id,
+                                },
+                            })
+                        "
+                        >Crear perfil de paciente</Link
+                    >
+                </Button>
                 <Button
                     v-if="isProfessional"
                     as-child

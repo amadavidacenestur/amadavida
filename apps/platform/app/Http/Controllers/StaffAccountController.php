@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Concerns\ProfileValidationRules;
 use App\Enums\UserRole;
 use App\Models\User;
-use App\Services\PatientAccountBalance;
 use App\Services\PatientIdentification;
 use App\Services\PatientNextAppointment;
 use App\Services\StaffAccounts;
@@ -45,7 +44,6 @@ class StaffAccountController extends Controller
             'identificationFields' => PatientIdentification::FIELDS,
             'identificationOptions' => PatientIdentification::OPTIONS,
             'identification' => PatientIdentification::values($user),
-            'accountBalance' => PatientAccountBalance::forPatient($user->id),
         ])->toResponse($request);
         $response->headers->set('Cache-Control', 'private, no-store');
 
@@ -121,6 +119,7 @@ class StaffAccountController extends Controller
         return Inertia::render('StaffAccount', [
             'allowedRoles' => $directory === null ? $this->allowedRoles($request) : [$directory->value],
             'directoryRole' => $directory?->value,
+            'sourceProfessional' => $this->sourceProfessional($request, $directory)?->only(['id', 'name']),
             'status' => $request->session()->get('staff_status'),
         ]);
     }
@@ -143,8 +142,20 @@ class StaffAccountController extends Controller
         ]);
 
         $role = UserRole::from($details['role']);
+        $professional = $this->sourceProfessional($request, $directory);
 
-        DB::transaction(fn () => $accounts->create($details['name'], $details['email'], $role));
+        DB::transaction(function () use ($accounts, $details, $role, $professional): void {
+            $account = $accounts->create($details['name'], $details['email'], $role);
+            if ($professional !== null) {
+                $account->forceFill(['assigned_professional_id' => $professional->id])->save();
+            }
+        });
+
+        if ($professional !== null) {
+            Inertia::flash('toast', ['type' => 'success', 'message' => 'Perfil creado. Se envió una invitación para activarlo.']);
+
+            return to_route('staff.showProfessional', $professional);
+        }
 
         $destination = match ($directory) {
             UserRole::Applicant => 'staff.clients',
@@ -153,6 +164,19 @@ class StaffAccountController extends Controller
         };
 
         return to_route($destination)->with('staff_status', 'Cuenta creada. Se envió una invitación para activarla.');
+    }
+
+    private function sourceProfessional(Request $request, ?UserRole $directory): ?User
+    {
+        if (! $request->query->has('professional_id')) {
+            return null;
+        }
+
+        abort_unless($directory === UserRole::Applicant, 403);
+        $id = $request->query('professional_id');
+        abort_unless(is_string($id) && ctype_digit($id), 404);
+
+        return User::query()->where('role', UserRole::Professional->value)->findOrFail($id);
     }
 
     private function directoryRole(Request $request): ?UserRole

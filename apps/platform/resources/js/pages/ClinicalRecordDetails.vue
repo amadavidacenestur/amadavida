@@ -8,6 +8,9 @@ import PatientNextAppointment from '@/components/PatientNextAppointment.vue';
 import PatientReferralAction from '@/components/PatientReferralAction.vue';
 import PaymentSheetContent from '@/components/PaymentSheetContent.vue';
 import { Sheet } from '@/components/ui/sheet';
+import CarePackageSection, {
+    type CarePackageSummary,
+} from '@/components/CarePackageSection.vue';
 import ClinicalNoteForm from '@/components/ClinicalNoteForm.vue';
 import ClinicalSectionForm from '@/components/ClinicalSectionForm.vue';
 import { Button } from '@/components/ui/button';
@@ -28,6 +31,7 @@ const props = defineProps<{
         startsAt: string;
         professional: string | null;
     } | null;
+    carePackages: CarePackageSummary[];
     patient: { id: number; name: string };
     sections: { id: string; title: string; fields: Record<string, string> }[];
     intakeReason: string | null;
@@ -48,6 +52,7 @@ const props = defineProps<{
         outcome: InterviewOutcome | null;
         canOpenAppointment: boolean;
     }[];
+    latestSession: string | null;
     sessions: { id: number; date: string }[];
 }>();
 setLayoutProps({
@@ -114,8 +119,8 @@ function editSection(section: (typeof props.sections)[number]) {
                     <dt class="text-sm text-muted-foreground">Última sesión</dt>
                     <dd class="text-sm">
                         {{
-                            sessions[0]
-                                ? date(sessions[0].date)
+                            latestSession
+                                ? date(latestSession)
                                 : 'Sin registrar'
                         }}
                     </dd>
@@ -180,6 +185,8 @@ function editSection(section: (typeof props.sections)[number]) {
                 </Button>
             </div>
         </section>
+
+        <CarePackageSection :patient-id="patient.id" :packages="carePackages" />
 
         <section
             class="grid gap-3 border-t pt-5"

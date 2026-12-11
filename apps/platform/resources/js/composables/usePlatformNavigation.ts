@@ -8,6 +8,7 @@ import {
     ClipboardList,
     Contact,
     Users,
+    Wallet,
 } from '@lucide/vue';
 import { computed } from 'vue';
 import { dashboard } from '@/routes';
@@ -15,6 +16,7 @@ import { index as adminUsers } from '@/routes/admin/users';
 import { appointments, calendar, internalAppointments } from '@/routes/agenda';
 import { index as clinicalRecords } from '@/routes/clinicalRecords';
 import { index as consents } from '@/routes/consents';
+import { own as patientBilling } from '@/routes/patientBilling';
 import { index as intakeRequests } from '@/routes/intake';
 import { clients, professionals } from '@/routes/staff';
 import type { NavItem, User } from '@/types';
@@ -48,6 +50,15 @@ export function usePlatformNavigation() {
                           title: 'Pacientes',
                           href: clinicalRecords(),
                           icon: ClipboardList,
+                      },
+                  ]
+                : []),
+            ...(role === 'applicant'
+                ? [
+                      {
+                          title: 'Pagos y saldos',
+                          href: patientBilling(),
+                          icon: Wallet,
                       },
                   ]
                 : []),

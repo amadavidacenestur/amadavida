@@ -16,6 +16,12 @@ class ClinicalRecord extends Model
         return $this->hasMany(ClinicalNote::class);
     }
 
+    /** @return HasMany<CarePackage, $this> */
+    public function carePackages(): HasMany
+    {
+        return $this->hasMany(CarePackage::class);
+    }
+
     protected function casts(): array
     {
         return ['fields' => 'encrypted:array'];
