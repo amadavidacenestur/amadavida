@@ -168,6 +168,10 @@ test('a patient can book with their own package and retains the public booking n
         ->and($appointment->status)->toBe(Appointment::CONFIRMED)
         ->and($appointment->paymentDeadline())->toBeNull();
     $this->get(route('dashboard'))->assertInertia(fn (AssertableInertia $page) => $page
-        ->where('clientDashboard.carePackages.0.available', 0)
-        ->where('clientDashboard.carePackages.0.minimumAdvance', '30.25'));
+        ->where('clientDashboard.activeCarePackage.available', 0)
+        ->where('clientDashboard.activeCarePackage.minimumAdvance', '30.25'));
+
+    $appointment->forceFill(['attendance' => Appointment::ATTENDED])->save();
+    $this->get(route('dashboard'))->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('clientDashboard.activeCarePackage', null));
 });

@@ -16,6 +16,7 @@ import { index as adminUsers } from '@/routes/admin/users';
 import { appointments, calendar, internalAppointments } from '@/routes/agenda';
 import { index as clinicalRecords } from '@/routes/clinicalRecords';
 import { index as consents } from '@/routes/consents';
+import { own as therapeuticActivities } from '@/routes/therapeuticActivities';
 import { own as patientBilling } from '@/routes/patientBilling';
 import { index as intakeRequests } from '@/routes/intake';
 import { clients, professionals } from '@/routes/staff';
@@ -68,6 +69,15 @@ export function usePlatformNavigation() {
                           title: 'Consentimientos',
                           href: consents(),
                           icon: FileText,
+                      },
+                  ]
+                : []),
+            ...(role === 'applicant'
+                ? [
+                      {
+                          title: 'Mis actividades',
+                          href: therapeuticActivities(),
+                          icon: ClipboardList,
                       },
                   ]
                 : []),

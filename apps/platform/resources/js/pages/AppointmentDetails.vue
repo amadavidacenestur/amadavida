@@ -590,7 +590,7 @@ const expandedEvent = ref(timeline.value[0]?.id);
                     <form
                         v-else
                         novalidate
-                        class="grid max-w-xl gap-3"
+                        class="grid w-full gap-3"
                         @submit.prevent="reviewConclusion"
                     >
                         <div class="grid gap-1.5">
@@ -669,7 +669,7 @@ const expandedEvent = ref(timeline.value[0]?.id);
                         </div>
                         <Button
                             type="submit"
-                            class="min-h-18 w-full flex-col gap-1 whitespace-normal sm:w-1/2"
+                            class="min-h-18 w-full flex-col gap-1 whitespace-normal"
                             :disabled="
                                 conclusion.processing ||
                                 validating ||

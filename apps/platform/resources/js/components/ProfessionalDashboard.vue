@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { Empty, EmptyDescription } from '@/components/ui/empty';
 import { Link } from '@inertiajs/vue3';
-import { CalendarDays, ClipboardList, Clock3 } from '@lucide/vue';
+import {
+    CalendarDays,
+    ClipboardCheck,
+    ClipboardList,
+    Clock3,
+} from '@lucide/vue';
 import { computed } from 'vue';
 import MobileTableRow from '@/components/MobileTableRow.vue';
 import AppointmentStatusIcon from '@/components/AppointmentStatusIcon.vue';
@@ -18,6 +23,8 @@ import {
     professionalAppointmentStatus,
     type ProfessionalDashboardData,
 } from '@/types/appointments';
+
+import { patient as patientActivities } from '@/routes/therapeuticActivities';
 
 const props = defineProps<{ data: ProfessionalDashboardData }>();
 const sections = computed(() => [
@@ -146,6 +153,54 @@ const sections = computed(() => [
                                 operational
                                 icon-only
                             />
+                        </template>
+                    </MobileTableRow>
+                </ul>
+            </section>
+            <section
+                aria-labelledby="professional-completed-activities"
+                class="grid min-w-0 gap-3 border-t pt-4"
+            >
+                <h2
+                    id="professional-completed-activities"
+                    class="flex items-center gap-2 text-lg font-semibold"
+                >
+                    <ClipboardCheck
+                        class="size-5 text-primary"
+                        aria-hidden="true"
+                    />
+                    Pacientes con actividades completadas
+                </h2>
+                <Empty
+                    v-if="!data.completedActivities.length"
+                    class="border p-4 md:p-5"
+                >
+                    <EmptyDescription
+                        >Tus pacientes todavía no han completado
+                        actividades.</EmptyDescription
+                    >
+                </Empty>
+                <ul v-else class="grid gap-2">
+                    <MobileTableRow
+                        v-for="entry in data.completedActivities"
+                        :key="entry.patientId"
+                        :href="patientActivities.url(entry.patientId)"
+                        :title="entry.name"
+                        :status="entry.pending ? 'Por revisar' : 'Al día'"
+                        :status-class="
+                            entry.pending ? 'bg-accent text-primary' : undefined
+                        "
+                        :subtitle="`${entry.completed} ${entry.completed === 1 ? 'completada' : 'completadas'} · ${entry.pending} por revisar`"
+                    >
+                        <template #icon>
+                            <span
+                                class="grid size-7 place-items-center rounded-full bg-accent text-primary"
+                            >
+                                <ClipboardCheck
+                                    class="size-3.5"
+                                    aria-hidden="true"
+                                />
+                            </span>
                         </template>
                     </MobileTableRow>
                 </ul>
