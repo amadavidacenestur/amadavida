@@ -11,6 +11,7 @@ export type AppointmentEntry = {
     held_until: string | null;
     status: string;
     has_transfer: boolean;
+    has_outstanding_balance?: boolean;
     has_receipt: boolean;
     receipt_is_pdf: boolean;
     paypal_in_progress: boolean;
@@ -45,6 +46,18 @@ export type AssistantDashboardData = {
 export function isPaymentPending(status: string): boolean {
     return status === 'held' || status === 'registered';
 }
+
+export function canPayAppointment(appointment: AppointmentEntry): boolean {
+    return (
+        isPaymentPending(appointment.status) ||
+        appointment.has_outstanding_balance === true
+    );
+}
+
+export type PatientAccountBalance = {
+    total: string;
+    sessions: { id: number; date: string; amount: string }[];
+};
 
 export function appointmentStatus(status: string): string {
     switch (status) {

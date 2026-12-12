@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
 import InputError from '@/components/InputError.vue';
+import PatientIdentificationFields from '@/components/PatientIdentificationFields.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -13,8 +14,22 @@ defineOptions({
     },
 });
 
-const props = defineProps<{ activationUrl: string }>();
-const form = useForm({ password: '', password_confirmation: '' });
+const props = defineProps<{
+    activationUrl: string;
+    identificationFields: Record<string, string> | null;
+    identificationOptions: Record<string, string[]>;
+    identification: Record<string, string | null> | null;
+}>();
+const form = useForm({
+    password: '',
+    password_confirmation: '',
+    identification: Object.fromEntries(
+        Object.keys(props.identificationFields ?? {}).map((field) => [
+            field,
+            props.identification?.[field] ?? '',
+        ]),
+    ),
+});
 
 function submit() {
     form.post(props.activationUrl, {
@@ -47,6 +62,14 @@ function submit() {
                 required
             />
         </div>
+
+        <PatientIdentificationFields
+            v-if="identificationFields"
+            v-model="form.identification"
+            :fields="identificationFields"
+            :options="identificationOptions"
+            :errors="form.errors"
+        />
 
         <Button type="submit" class="w-full" :disabled="form.processing">
             Activar cuenta

@@ -55,3 +55,35 @@ test('activation rejects expired links and links with altered parameters', funct
 
     expect($user->refresh()->hasVerifiedEmail())->toBeFalse();
 });
+
+test('patients enter a unique ten-digit identification number during activation and can update their profile', function () {
+    $user = User::factory()->unverified()->create(['role' => UserRole::Applicant]);
+    $url = (new AccountInvitation)->toMail($user)->actionUrl;
+    $credentials = ['password' => 'new-password-123', 'password_confirmation' => 'new-password-123'];
+    $anotherPatient = User::factory()->create();
+    $anotherPatient->forceFill(['identity_number' => '0123456780'])->save();
+
+    foreach (['0123456780', '123456789', '012345678x'] as $invalid) {
+        $this->postJson($url, $credentials + ['identification' => ['identity_number' => $invalid]])
+            ->assertUnprocessable()->assertJsonValidationErrors('identification.identity_number');
+    }
+
+    $this->post($url, $credentials + ['identification' => [
+        'identity_number' => '0123456789',
+        'birth_date' => '1993-05-20',
+        'sex' => 'Femenino',
+        'gender' => 'No binario',
+        'education' => 'Superior universitaria',
+    ]])->assertRedirect(route('login'));
+
+    expect($user->refresh()->hasVerifiedEmail())->toBeTrue()
+        ->and($user->identity_number)->toBe('0123456789')
+        ->and($user->patient_identification['birth_date'])->toBe('1993-05-20')
+        ->and($user->toArray())->not->toHaveKey('identity_number')
+        ->and($user->toArray())->not->toHaveKey('patient_identification');
+
+    $this->actingAs($user)->put(route('profile.identification'), [
+        'identification' => ['identity_number' => '0123456789', 'residence' => 'Quito'],
+    ])->assertRedirect(route('profile.edit'));
+    expect($user->refresh()->patient_identification['residence'])->toBe('Quito');
+});

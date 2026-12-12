@@ -2,14 +2,17 @@
 
 namespace App\Http\Controllers\Settings;
 
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileDeleteRequest;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
+use App\Services\PatientIdentification;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
-use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class ProfileController extends Controller
@@ -17,12 +20,39 @@ class ProfileController extends Controller
     /**
      * Show the user's profile settings page.
      */
-    public function edit(Request $request): Response
+    public function edit(Request $request): HttpResponse
     {
-        return Inertia::render('settings/Profile', [
+        $user = $request->user();
+        $patient = $user->role === UserRole::Applicant;
+        Inertia::encryptHistory();
+        $response = Inertia::render('settings/Profile', [
+            'identificationFields' => $patient ? PatientIdentification::FIELDS : null,
+            'identificationOptions' => PatientIdentification::OPTIONS,
+            'identification' => $patient ? PatientIdentification::values($user) : null,
             'mustVerifyEmail' => $request->user() instanceof MustVerifyEmail,
             'status' => $request->session()->get('status'),
-        ]);
+        ])->toResponse($request);
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
+    }
+
+    public function updateIdentification(Request $request): HttpResponse
+    {
+        $user = $request->user();
+        abort_unless($user->role === UserRole::Applicant, 403);
+        $data = $request->validate(PatientIdentification::rules($user), PatientIdentification::MESSAGES);
+
+        try {
+            $identification = array_replace(PatientIdentification::values($user), $data['identification']);
+            $user->forceFill(PatientIdentification::attributes($identification))->save();
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['identification.identity_number' => 'Esta cédula ya está registrada.']);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Identificación actualizada.']);
+
+        return to_route('profile.edit');
     }
 
     /**

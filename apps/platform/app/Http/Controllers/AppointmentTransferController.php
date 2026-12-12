@@ -31,8 +31,7 @@ class AppointmentTransferController extends Controller
         $transfers->save($request, function (?string $path) use ($appointment, $user, $details, $confirmPayment): void {
             // Payment confirmation also locks the professional before updating the appointment.
             User::query()->whereKey($appointment->professional_id)->lockForUpdate()->firstOrFail();
-            $pending = Appointment::query()->whereKey($appointment->id)->blocking()
-                ->whereIn('status', [Appointment::HELD, Appointment::REGISTERED])->first();
+            $pending = Appointment::query()->whereKey($appointment->id)->awaitingPayment()->first();
 
             if ($pending === null) {
                 throw ValidationException::withMessages(['receipt' => 'La cita venció o ya no tiene un pago pendiente.']);
@@ -65,7 +64,7 @@ class AppointmentTransferController extends Controller
         Inertia::flash('toast', [
             'type' => 'success',
             'message' => $confirmPayment
-                ? 'Pago confirmado. La cita quedó agendada.'
+                ? 'Pago confirmado.'
                 : 'Comprobante registrado. El pago está pendiente de confirmación.',
         ]);
 

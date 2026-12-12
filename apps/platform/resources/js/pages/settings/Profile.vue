@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PatientIdentificationFields from '@/components/PatientIdentificationFields.vue';
+import { identification as saveIdentification } from '@/routes/profile';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
@@ -29,6 +31,21 @@ defineOptions({
 const page = usePage();
 const user = computed(() => page.props.auth.user);
 const isProfessional = computed(() => user.value.role === 'professional');
+const identificationProps = defineProps<{
+    identificationFields: Record<string, string> | null;
+    identificationOptions: Record<string, string[]>;
+    identification: Record<string, string | null> | null;
+}>();
+const identificationForm = useForm({
+    identification: Object.fromEntries(
+        Object.keys(identificationProps.identificationFields ?? {}).map(
+            (field) => [
+                field,
+                identificationProps.identification?.[field] ?? '',
+            ],
+        ),
+    ),
+});
 const form = useForm({ name: user.value.name, email: user.value.email });
 const {
     action,
@@ -172,6 +189,32 @@ function reviewVerificationEmail() {
                     >Guardar</Button
                 >
             </div>
+        </form>
+
+        <form
+            v-if="identificationFields"
+            novalidate
+            class="grid gap-4 border-t pt-6"
+            @submit.prevent="
+                identificationForm.put(saveIdentification.url(), {
+                    preserveScroll: true,
+                })
+            "
+        >
+            <h2 class="text-lg font-semibold">Identificación</h2>
+            <PatientIdentificationFields
+                v-model="identificationForm.identification"
+                :fields="identificationFields"
+                :options="identificationOptions"
+                :errors="identificationForm.errors"
+            />
+            <Button
+                type="submit"
+                class="w-full sm:w-fit"
+                :disabled="identificationForm.processing"
+            >
+                Guardar identificación
+            </Button>
         </form>
     </div>
 

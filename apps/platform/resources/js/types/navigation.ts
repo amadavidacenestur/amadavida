@@ -6,7 +6,10 @@ export type BreadcrumbItem = {
     href: NonNullable<InertiaLinkProps['href']>;
 };
 
-export type PageAction = BreadcrumbItem & { showMobileLabel?: boolean };
+export type PageAction = BreadcrumbItem & {
+    showMobileLabel?: boolean;
+    showInMobileHeader?: boolean;
+};
 
 export type NavItem = {
     title: string;

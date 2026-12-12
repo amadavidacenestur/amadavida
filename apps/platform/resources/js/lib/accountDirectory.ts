@@ -11,10 +11,19 @@ export function accountStatus(active: boolean) {
           };
 }
 
-export function appointmentLink(id: number, isProfessional: boolean) {
+export type BookingSource =
+    | { from: 'patient' | 'patients' | 'client' | 'professional' }
+    | { from: 'appointment'; previous_appointment_id: number };
+
+export function appointmentLink(
+    id: number,
+    isProfessional: boolean,
+    source?: BookingSource,
+) {
     return internalAppointments({
         query: {
             request: 1,
+            ...source,
             [isProfessional ? 'professional_id' : 'client_id']: id,
         },
     });

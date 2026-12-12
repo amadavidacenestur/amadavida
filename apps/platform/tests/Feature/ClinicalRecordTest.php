@@ -1,0 +1,71 @@
+<?php
+
+use App\Enums\UserRole;
+use App\Models\Appointment;
+use App\Models\ClinicalNote;
+use App\Models\ClinicalRecord;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Assert;
+
+test('the assigned professional can save a private record and append a note to a finished session', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-05 16:00:00 UTC'));
+    $professional = User::factory()->create(['role' => UserRole::Professional]);
+    $other = User::factory()->create(['role' => UserRole::Professional]);
+    $assistant = User::factory()->create(['role' => UserRole::Assistant]);
+    $patient = User::factory()->create(['assigned_professional_id' => $professional->id]);
+    $unrelatedPatient = User::factory()->create(['assigned_professional_id' => $professional->id]);
+    $completed = Appointment::withoutEvents(fn () => Appointment::query()->create([
+        'professional_id' => $professional->id,
+        'client_id' => $patient->id,
+        'created_by' => $professional->id,
+        'status' => Appointment::CONFIRMED,
+        'starts_at' => '2026-12-05 01:00:00',
+        'ends_at' => '2026-12-05 02:00:00',
+    ]));
+    $record = route('clinicalRecords.show', $patient);
+    $save = route('clinicalRecords.update', ['patient' => $patient, 'section' => 'history']);
+    $identification = route('clinicalRecords.update', ['patient' => $patient, 'section' => 'identification']);
+    $note = route('clinicalRecords.storeNote', $patient);
+
+    $this->actingAs($patient)->get($record)->assertForbidden();
+    $this->actingAs($assistant)->get($record)->assertForbidden();
+    $this->actingAs($other)->get($record)->assertNotFound();
+    $this->putJson($save, ['fields' => ['reason' => 'Ficticio']])->assertNotFound();
+
+    $this->actingAs($professional)->get(route('clinicalRecords.index'))->assertInertia(fn (Assert $page) => $page->has('patients', 2)
+        ->where('patients', fn ($rows) => collect($rows)->contains(fn ($row) => $row['id'] === $patient->id && $row['lastSession'] === '2026-12-04T20:00')));
+    $this->get(route('agenda.showInternalAppointment', $completed))->assertInertia(fn (Assert $page) => $page
+        ->has('clinical')->where('nextSessionClientId', $patient->id));
+    $this->get(route('agenda.internalAppointments', ['request' => 1, 'client_id' => $patient->id]))->assertInertia(fn (Assert $page) => $page
+        ->where('requesting', true)->where('clientId', $patient->id));
+    $this->putJson($identification, ['fields' => ['age' => '34']])
+        ->assertUnprocessable()->assertJsonValidationErrors('fields');
+    $this->putJson($save, ['fields' => ['reason' => 'Motivo ficticio', 'age' => '34']])
+        ->assertUnprocessable()->assertJsonValidationErrors('fields');
+    $this->put($save, ['fields' => ['reason' => 'Motivo ficticio']])->assertRedirect($record);
+    $this->put($identification, ['fields' => ['evaluation_date' => '2026-12-04']])->assertRedirect($record);
+    expect(DB::table('clinical_records')->sole()->fields)->not->toContain('Motivo ficticio');
+
+    $this->postJson(route('clinicalRecords.storeNote', $unrelatedPatient), [
+        'appointment_id' => $completed->id, 'content' => 'Nota ficticia',
+    ])->assertUnprocessable()->assertJsonValidationErrors('appointment_id');
+
+    $this->post($note, ['appointment_id' => $completed->id, 'content' => 'Primera nota ficticia'])->assertRedirect($record);
+    $this->post($note, ['session_date' => '2026-12-05', 'content' => 'Segunda nota ficticia'])->assertRedirect($record);
+
+    $this->get($record)->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertInertia(fn (Assert $page) => $page
+        ->where('fields.reason', 'Motivo ficticio')
+        ->where('fields.evaluation_date', '2026-12-04')
+        ->has('notes', 2)->where('notes.1.date', '2026-12-04')
+        ->where('notes.1.appointmentId', $completed->id)
+        ->where('notes.1.author', $professional->name));
+    expect(ClinicalRecord::query()->count())->toBe(1)
+        ->and(ClinicalNote::query()->count())->toBe(2)
+        ->and(DB::table('clinical_notes')->first()->content)->not->toContain('Primera nota ficticia');
+
+    $patient->forceFill(['assigned_professional_id' => $other->id])->save();
+    $this->get($record)->assertNotFound();
+    $this->actingAs($other)->get($record)->assertOk();
+});

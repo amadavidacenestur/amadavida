@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\InterviewOutcome;
 use App\Enums\UserRole;
 use App\Models\Appointment;
+use App\Models\ClinicalRecord;
 use App\Models\IntakeRequest;
 use App\Models\User;
 use App\Notifications\FirstContactReceived;
@@ -210,6 +211,7 @@ class IntakeRequestController extends Controller
                 if ($destination !== null) {
                     $client->forceFill(['assigned_professional_id' => $destination->id])->save();
                 }
+                ClinicalRecord::query()->where('interview_id', $interview->id)->update(['patient_id' => $client->id]);
                 $interview->update(['client_id' => $client->id]);
 
                 return true;

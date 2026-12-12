@@ -25,6 +25,8 @@ use NotificationChannels\WebPush\HasPushSubscriptions;
  * @property int|null $assigned_professional_id
  * @property UserRole $role
  * @property array{duration_minutes: int, days: list<list<array{start: string, end: string}>>, settings?: array{starts_on: string|null, ends_on: string|null, buffer_minutes: int|null, daily_limit: int|null, exceptions: list<array{date: string, ranges: list<array{start: string, end: string}>}>}}|null $availability_schedule
+ * @property string|null $identity_number
+ * @property array<string, string|null>|null $patient_identification
  * @property string $password
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
@@ -34,7 +36,7 @@ use NotificationChannels\WebPush\HasPushSubscriptions;
  * @property Carbon|null $updated_at
  */
 #[Fillable(['name', 'email', 'password'])]
-#[Hidden(['assigned_professional_id', 'availability_schedule', 'password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'last_login_at'])]
+#[Hidden(['identity_number', 'patient_identification', 'assigned_professional_id', 'availability_schedule', 'password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'last_login_at'])]
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
@@ -54,6 +56,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'email_verified_at' => 'datetime',
             'last_login_at' => 'datetime',
             'password' => 'hashed',
+            'patient_identification' => 'encrypted:array',
             'role' => UserRole::class,
             'two_factor_confirmed_at' => 'datetime',
         ];

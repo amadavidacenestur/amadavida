@@ -11,7 +11,9 @@ import {
     SheetTitle,
     SheetTrigger,
 } from '@/components/ui/sheet';
-import { logout } from '@/routes';
+import { internalAppointments } from '@/routes/agenda';
+import { index as patients } from '@/routes/clinicalRecords';
+import { dashboard, logout } from '@/routes';
 import { edit } from '@/routes/profile';
 import { install } from '@/routes/platform-app';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
@@ -22,9 +24,20 @@ defineProps<{ actionLink?: PageAction | null }>();
 const { mainNavItems } = usePlatformNavigation();
 const page = usePage();
 const open = ref(false);
-const primaryItems = computed(() => mainNavItems.value.slice(0, 3));
+const primaryItems = computed(() => {
+    if (page.props.auth.user.role !== 'professional')
+        return mainNavItems.value.slice(0, 3);
+
+    return [dashboard(), patients(), internalAppointments()].flatMap((route) =>
+        mainNavItems.value.filter(
+            (item) =>
+                (typeof item.href === 'string' ? item.href : item.href.url) ===
+                route.url,
+        ),
+    );
+});
 const secondaryItems = computed(() => [
-    ...mainNavItems.value.slice(3),
+    ...mainNavItems.value.filter((item) => !primaryItems.value.includes(item)),
     { title: 'Perfil y configuración', href: edit(), icon: Settings },
     { title: 'Instalar aplicación', href: install(), icon: Download },
 ]);
@@ -42,7 +55,7 @@ function isActive(item: NavItem) {
 
 <template>
     <Button
-        v-if="actionLink"
+        v-if="actionLink && !actionLink.showInMobileHeader"
         as-child
         :size="actionLink.showMobileLabel ? 'lg' : 'icon'"
         class="fixed right-4 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-30 rounded-full shadow-md md:hidden"

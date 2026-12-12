@@ -84,6 +84,10 @@ test('the client can register a 5 MB receipt without confirming the appointment'
         'voucher' => '0007',
     ])->assertHeader('Cache-Control', 'no-store, private');
     $this->get(route('agenda.showInternalAppointment', $appointment))->assertInertia(fn (Assert $page) => $page
+        ->where('creationSource', 'applicant')
+        ->where('paymentRegistration.actor', 'applicant')
+        ->where('paymentRegistration.method', 'transfer')
+        ->where('paymentConfirmation', null)
         ->where('appointment.transfer.bank', 'Banco ficticio')
         ->where('appointment.transfer.voucher', '0007')
         ->missing('appointment.transfer.receipt_path'));
@@ -165,6 +169,10 @@ test('only the assistant can register and confirm a transfer together without ac
         'payment_reference' => '0007',
         'payment_verified_by' => $assistant->id,
     ]);
+    $this->get(route('agenda.showInternalAppointment', $appointment))->assertInertia(fn (Assert $page) => $page
+        ->where('paymentRegistration.actor', 'assistant')
+        ->where('paymentConfirmation.actor', 'assistant')
+        ->where('paymentConfirmation.method', 'transfer'));
     $receipt = $appointment->transfer()->sole()->receipt_path;
     Storage::disk('local')->assertExists($receipt);
 });

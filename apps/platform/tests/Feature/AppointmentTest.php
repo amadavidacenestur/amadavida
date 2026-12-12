@@ -96,7 +96,7 @@ test('an assistant and professional can register appointments outside the custom
     ]))->assertRedirect();
 
     $month = route('agenda.calendarAppointments', ['month' => '2026-11']);
-    $this->getJson($month)->assertOk()->assertJsonCount(2)->assertJsonPath('0.status', 'registered');
+    $this->getJson($month)->assertOk()->assertJsonCount(2)->assertJsonPath('0.status', 'confirmed');
     $this->actingAs($otherProfessional)->getJson($month)->assertOk()->assertExactJson([]);
     $this->actingAs($client)->postJson(route('agenda.storeInternalAppointment'), $selection)->assertForbidden();
 });
@@ -199,11 +199,12 @@ test('an assistant can open the internal booking form with either account presel
         'starts_at' => '2026-12-01T09:00',
         'ends_at' => '2026-12-01T10:00',
         'reason' => 'Motivo ficticio',
-    ])->assertRedirect()->assertInertiaFlash('toast.message', 'Cita registrada. Queda pendiente de pago.');
+    ])->assertRedirect()->assertInertiaFlash('toast.message', 'Cita agendada. El saldo queda pendiente de pago.');
 
     $this->actingAs($client)->get(route('agenda.appointments'))->assertInertia(fn (Assert $page) => $page
-        ->where('appointments.0.status', Appointment::REGISTERED)
-        ->where('appointments.0.held_until', '2026-11-30T21:00'));
+        ->where('appointments.0.status', Appointment::CONFIRMED)
+        ->where('appointments.0.has_outstanding_balance', true)
+        ->where('appointments.0.held_until', null));
 });
 
 test('the internal calendar suggests same-day hours that public booking cannot offer', function () {
@@ -227,6 +228,48 @@ test('the internal calendar suggests same-day hours that public booking cannot o
         ->assertInertia(fn (Assert $page) => $page
             ->missing('availableDays.2026-11-30')
             ->where('slots', []));
+});
+
+test('an assistant can book and move a session today and verify payment after it takes place', function () {
+    $assistant = User::factory()->create(['role' => UserRole::Assistant]);
+    $professional = User::factory()->create(['role' => UserRole::Professional, 'availability_schedule' => [
+        'duration_minutes' => 60, 'days' => array_fill(0, 7, [['start' => '08:00', 'end' => '12:00']]),
+    ]]);
+    $client = User::factory()->create();
+    $booking = ['professional_id' => $professional->id, 'client_id' => $client->id, 'reason' => 'Sesión ficticia'];
+    $url = route('agenda.storeInternalAppointment');
+    $this->actingAs($assistant)->postJson($url, $booking + ['starts_at' => '2026-11-30T08:00'])
+        ->assertUnprocessable()->assertJsonValidationErrors('starts_at');
+    $this->post($url, $booking + ['starts_at' => '2026-11-30T10:00'])->assertRedirect();
+    $appointment = Appointment::query()->sole();
+    $this->getJson(route('agenda.changeSlots', ['appointment' => $appointment, 'date' => '2026-11-30']))
+        ->assertOk()->assertJsonFragment(['2026-11-30T11:00']);
+    $this->patch(route('agenda.changeAppointment', $appointment), [
+        'action' => 'reschedule', 'expected_start' => '2026-11-30T10:00', 'starts_at' => '2026-11-30T11:00', 'reason' => 'Cambio ficticio',
+    ])->assertRedirect();
+
+    $this->get(route('staff.showClient', $client))->assertInertia(fn (Assert $page) => $page
+        ->where('nextAppointment.id', $appointment->id)
+        ->where('nextAppointment.startsAt', '2026-11-30T11:00')
+        ->where('nextAppointment.professional', $professional->name));
+
+    $this->travel(2)->days();
+    expect($appointment->refresh()->status)->toBe(Appointment::CONFIRMED)
+        ->and($appointment->hasOutstandingSessionBalance())->toBeTrue();
+    $this->get(route('staff.showClient', $client))->assertInertia(fn (Assert $page) => $page
+        ->where('nextAppointment', null)
+        ->where('accountBalance.total', '20.00')->where('accountBalance.sessions.0.id', $appointment->id));
+    $this->actingAs($client)->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+        ->where('clientDashboard.accountBalance.total', '20.00'));
+
+    $this->actingAs($assistant)->post(route('agenda.storeTransfer', $appointment), [
+        'bank' => 'Banco de pruebas', 'paid_on' => '2026-12-02', 'voucher' => 'PRUEBA-01',
+        'receipt' => UploadedFile::fake()->create('comprobante.pdf', 8, 'application/pdf'),
+    ])->assertRedirect();
+    $this->patch(route('agenda.verifyPayment', $appointment))->assertRedirect();
+    expect($appointment->refresh()->hasOutstandingSessionBalance())->toBeFalse();
+    $this->get(route('staff.showClient', $client))->assertInertia(fn (Assert $page) => $page
+        ->where('accountBalance.total', '0.00')->where('accountBalance.sessions', []));
 });
 
 test('the assistant sees appointments across professionals and can verify an externally checked payment', function () {
@@ -348,14 +391,18 @@ test('the first regular appointment assigns the professional and only that profe
         ->assertUnprocessable()->assertJsonValidationErrors('professional_id');
 
     $referral = route('agenda.referClient', $appointment);
-    $target = ['target_professional_id' => $next->id];
+    $target = ['target_professional_id' => $next->id, 'description' => 'Motivo ficticio de derivación'];
     $this->patchJson($referral, $target)->assertForbidden();
     $this->actingAs($next)->patchJson($referral, $target)->assertNotFound();
     $this->actingAs($first)->patchJson(route('agenda.referClient', ['appointment' => $appointment, 'validate_only' => 1]), $target)
         ->assertNoContent();
     expect($client->refresh()->assigned_professional_id)->toBe($first->id);
     expect($assistant->notifications()->where('type', AppointmentActivity::CLIENT_REFERRED)->exists())->toBeFalse();
-    $this->patch($referral, $target)->assertRedirect();
+    $this->patchJson($referral, ['target_professional_id' => $next->id])
+        ->assertUnprocessable()->assertJsonValidationErrors('description');
+    $this->patch(route('clinicalRecords.refer', $client), $target)->assertRedirect(route('clinicalRecords.index'));
+    $stored = DB::table('patient_referrals')->sole();
+    expect($stored->description)->not->toContain($target['description']);
     foreach ([$assistant, $next] as $recipient) {
         $notice = $recipient->unreadNotifications()->where('type', AppointmentActivity::CLIENT_REFERRED)->sole();
         expect($notice->data)->toBe(['record_id' => $client->id]);

@@ -62,6 +62,11 @@ import {
     showInternalAppointment,
     payments,
 } from '@/routes/agenda';
+import {
+    index as patients,
+    show as showPatient,
+} from '@/routes/clinicalRecords';
+import { showClient, showProfessional } from '@/routes/staff';
 import { index as intakeRequests, show as showIntake } from '@/routes/intake';
 import {
     describeDate,
@@ -114,6 +119,48 @@ function appointmentDetail(id: number) {
 }
 
 const requesting = ref(props.requesting);
+const bookingSource = computed(() => {
+    const query = new URLSearchParams(page.url.split('?')[1]);
+    const from = query.get('from');
+    const appointmentId = Number(query.get('previous_appointment_id'));
+
+    if (professional && from === 'patients')
+        return { query: { from }, title: 'Pacientes', href: patients() };
+    if (professional && from === 'patient' && props.clientId) {
+        return {
+            query: { from },
+            title: 'Ficha clínica',
+            href: showPatient(props.clientId),
+        };
+    }
+    if (
+        professional &&
+        from === 'appointment' &&
+        Number.isSafeInteger(appointmentId) &&
+        appointmentId > 0
+    ) {
+        return {
+            query: { from, previous_appointment_id: appointmentId },
+            title: 'Detalle de cita',
+            href: showInternalAppointment(appointmentId),
+        };
+    }
+    if (assistant && from === 'client' && props.clientId) {
+        return {
+            query: { from },
+            title: 'Detalle del paciente',
+            href: showClient(props.clientId),
+        };
+    }
+    if (assistant && from === 'professional' && props.professionalId) {
+        return {
+            query: { from },
+            title: 'Detalle del profesional',
+            href: showProfessional(props.professionalId),
+        };
+    }
+    return null;
+});
 const requestLink = {
     title: props.intake
         ? 'Agendar entrevista'
@@ -147,6 +194,9 @@ watchEffect(() => {
             ]
           : [{ title, href: route() }];
 
+    if (requesting.value && bookingSource.value) {
+        breadcrumbs.splice(0, breadcrumbs.length, bookingSource.value);
+    }
     if (requesting.value) breadcrumbs.push(requestLink);
 
     setLayoutProps({
@@ -343,6 +393,22 @@ const appointmentColumns = column.columns([
             sortFn: 'text',
         },
     ),
+    ...(!professional
+        ? [
+              column.accessor(
+                  (row) =>
+                      row.has_outstanding_balance
+                          ? row.has_transfer
+                              ? 'Comprobante en revisión'
+                              : 'Saldo pendiente'
+                          : '',
+                  {
+                      id: 'balance',
+                      header: 'Saldo',
+                  },
+              ),
+          ]
+        : []),
     column.display({ id: 'actions', header: 'Acciones', enableHiding: false }),
 ]);
 const appointmentFilters = computed(() => [
@@ -434,8 +500,10 @@ if (!customer) {
                 internalAppointments.url(),
                 {
                     request: 1,
+                    ...bookingSource.value?.query,
                     date,
                     professional_id: professionalId,
+                    ...(form.client_id ? { client_id: form.client_id } : {}),
                     ...(props.intake
                         ? { intake_request_id: props.intake.id }
                         : {}),
@@ -1090,6 +1158,12 @@ function save(confirmPayment = false) {
                             :subtitle="
                                 [
                                     appointment.professional_name,
+                                    !professional &&
+                                    appointment.has_outstanding_balance
+                                        ? appointment.has_transfer
+                                            ? 'Comprobante en revisión'
+                                            : 'Saldo pendiente'
+                                        : null,
                                     appointment.is_initial_interview
                                         ? 'Primer contacto'
                                         : null,
@@ -1127,6 +1201,10 @@ function save(confirmPayment = false) {
                     selectedChange.appointment.paymentStatusForChange
                 "
                 :operation="selectedChange.operation"
+                :allow-same-day="assistant"
+                :outstanding-balance="
+                    selectedChange.appointment.has_outstanding_balance
+                "
                 :payment-pending="
                     isPaymentPending(selectedChange.appointment.status)
                 "
