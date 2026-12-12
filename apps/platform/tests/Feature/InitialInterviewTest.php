@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Notifications\AccountInvitation;
 use App\Notifications\AppointmentConfirmed;
 use App\Notifications\GuestAppointmentConfirmed;
+use App\Notifications\IntakeContinuing;
 use App\Notifications\IntakeReferred;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
@@ -128,7 +129,9 @@ test('an assistant can reserve an accountless paid interview, which expires and 
     $this->postJson(route('agenda.concludeInterview', ['appointment' => $active, 'validate_only' => 1]), $outcome)
         ->assertNoContent();
     expect($active->refresh()->interview_outcome)->toBeNull();
+    Notification::assertNotSentTo($assistant, IntakeContinuing::class);
     $this->post($conclude, $outcome)->assertRedirect($appointmentDetails);
+    Notification::assertSentToTimes($assistant, IntakeContinuing::class, 1);
     expect(DB::table('appointments')->where('id', $active->id)->value('interview_note'))->not->toContain($outcome['note']);
     $this->get($appointmentDetails)->assertInertia(fn (Assert $page) => $page
         ->where('appointment.reason', $intake->reason)
@@ -154,7 +157,7 @@ test('an assistant can reserve an accountless paid interview, which expires and 
     $this->get(route('intake.index'))->assertInertia(fn (Assert $page) => $page->where('requests.data', []));
     $client = User::query()->where('email', $intake->email)->sole();
     expect($client->role)->toBe(UserRole::Applicant)
-        ->and($client->assigned_professional_id)->toBeNull()
+        ->and($client->assigned_professional_id)->toBe($professional->id)
         ->and($active->fresh()?->client_id)->toBe($client->id);
     $this->post($profile)->assertRedirect($details);
     Notification::assertSentToTimes($client, AccountInvitation::class, 1);
@@ -231,16 +234,18 @@ test('a referral requires a destination and assigns it when the client account i
     $conclude = route('agenda.concludeInterview', $appointment);
     $history = route('agenda.updateClinicalSection', ['appointment' => $appointment, 'section' => 'history']);
     $notes = route('agenda.storeClinicalNote', $appointment);
+    $createProfile = route('agenda.createPatientFromInterview', $appointment);
     $details = route('agenda.showInternalAppointment', $appointment);
     $this->actingAs($assistant)->get($details)->assertInertia(fn (Assert $page) => $page->where('clinical', null));
     $this->putJson($history, ['fields' => ['current_problem' => 'Historia ficticia']])->assertForbidden();
     $this->actingAs($professional)->get($details)->assertInertia(fn (Assert $page) => $page
-        ->where('clinical.intakeReason', $intake->reason)->missing('clinical.sections.0.fields.reason'));
+        ->where('canRecordAttendance', false)->where('clinical.intakeReason', $intake->reason)->missing('clinical.sections.0.fields.reason'));
     $this->put($history, ['fields' => ['current_problem' => 'Historia ficticia']])->assertRedirect($details);
     $this->put(route('agenda.updateClinicalSection', ['appointment' => $appointment, 'section' => 'treatment']), [
         'fields' => ['treatment_plan' => 'Plan ficticio'],
     ])->assertRedirect($details);
-    $this->post($notes, ['content' => 'Evolución ficticia'])->assertRedirect($details);
+    $this->postJson($createProfile)->assertUnprocessable()->assertJsonValidationErrors('profile');
+    $this->postJson($notes, ['content' => 'Evolución ficticia'])->assertNotFound();
     $this->actingAs($professional)->postJson($conclude, ['outcome' => 'refer', 'referral_id' => $professional->id])
         ->assertUnprocessable()->assertJsonValidationErrors('referral_id');
     $this->post($conclude, ['outcome' => 'refer', 'referral_id' => $target->id])->assertRedirect();
@@ -251,7 +256,10 @@ test('a referral requires a destination and assigns it when the client account i
     expect($notice->data)->toBe(['intake_request_id' => $intake->id]);
     $this->patch(route('notifications.open', $notice->id))->assertRedirect(route('intake.show', $intake));
     Notification::fake();
-    $this->post(route('intake.createClient', $intake))->assertRedirect();
+    $this->actingAs($target)->postJson($createProfile)->assertNotFound();
+    $this->actingAs($professional)->get($details)->assertInertia(fn (Assert $page) => $page->where('canCreatePatient', true));
+    $this->post($createProfile)->assertRedirect($details);
+    $this->post($createProfile)->assertRedirect($details);
     $client = User::query()->where('email', $intake->email)->sole();
     expect($client->assigned_professional_id)->toBe($target->id)
         ->and($appointment->refresh()->professional_id)->toBe($professional->id);
@@ -261,8 +269,7 @@ test('a referral requires a destination and assigns it when the client account i
         ->where('fields.current_problem', 'Historia ficticia')
         ->where('fields.treatment_plan', 'Plan ficticio')
         ->where('interviews.0.outcome', 'refer')->where('interviews.0.canOpenAppointment', false)
-        ->where('notes.0.content', 'Evolución ficticia')
-        ->where('notes.0.appointmentId', $appointment->id));
+        ->has('notes', 0));
     $this->actingAs($professional)->get(route('clinicalRecords.show', $client))->assertNotFound();
     $this->putJson($history, ['fields' => ['current_problem' => 'Cambio ficticio']])->assertNotFound();
 });

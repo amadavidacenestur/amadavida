@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Appointment;
 use App\Models\AppointmentPayPalPayment;
+use App\Models\CarePackagePayment;
+use App\Services\CarePackagePayPal;
 use App\Services\PayPalApi;
 use App\Services\PayPalCheckout;
 use Illuminate\Http\RedirectResponse;
@@ -49,7 +51,7 @@ class PayPalAppointmentController extends Controller
         return to_route('agenda.showAppointment', $appointment);
     }
 
-    public function webhook(Request $request, PayPalApi $api, PayPalCheckout $checkout): Response
+    public function webhook(Request $request, PayPalApi $api, PayPalCheckout $checkout, CarePackagePayPal $packages): Response
     {
         $webhookId = config('services.paypal.webhook_id');
         abort_unless(PayPalApi::configured() && is_string($webhookId) && $webhookId !== '', 503);
@@ -97,6 +99,17 @@ class PayPalAppointmentController extends Controller
                 $checkout->applyCapture($appointment, $payment, $capture);
             } catch (ValidationException) {
                 abort(422, 'La captura no corresponde al pago registrado.');
+            }
+        }
+
+        if ($payment === null) {
+            $packagePayment = CarePackagePayment::query()->where('paypal_order', $orderId)->first();
+            if ($packagePayment !== null) {
+                try {
+                    $packages->applyCapture($packagePayment, $capture);
+                } catch (ValidationException) {
+                    abort(422, 'La captura no corresponde al abono registrado.');
+                }
             }
         }
 

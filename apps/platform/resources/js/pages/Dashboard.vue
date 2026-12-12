@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import PatientAccountBalance from '@/components/PatientAccountBalance.vue';
-import type { PatientAccountBalance as Balance } from '@/types/appointments';
 import { Empty, EmptyDescription } from '@/components/ui/empty';
 import { Head, Link } from '@inertiajs/vue3';
-import { Bell, CalendarDays, FileText } from '@lucide/vue';
+import {
+    Bell,
+    CalendarDays,
+    FileText,
+    PackageCheck,
+    Wallet,
+} from '@lucide/vue';
 import { usePushDevice } from '@/composables/usePushDevice';
 import type { PushDeviceSettings } from '@/composables/usePushDevice';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
@@ -26,6 +30,7 @@ import {
     internalAppointments,
     showAppointment,
 } from '@/routes/agenda';
+import { own as patientBilling } from '@/routes/patientBilling';
 import { index as consents } from '@/routes/consents';
 import { appointmentStatusLabel } from '@/types/appointments';
 import type { AppointmentEntry } from '@/types/appointments';
@@ -48,7 +53,14 @@ const props = defineProps<{
         upcoming: AppointmentEntry[];
         pending: AppointmentEntry[];
         pendingConsents: number;
-        accountBalance: Balance;
+        carePackages: {
+            id: number;
+            sessions: number;
+            completed: number;
+            available: number;
+            discountConfirmed: boolean | null;
+            minimumAdvance: string;
+        }[];
     } | null;
 }>();
 
@@ -164,7 +176,70 @@ defineOptions({
         >
             Amada Vida coordinará tu primera cita.
         </p>
-        <PatientAccountBalance :balance="clientDashboard.accountBalance" />
+
+        <section
+            v-if="clientDashboard.carePackages.length"
+            class="grid gap-3 border-t pt-4"
+            aria-labelledby="dashboard-care-packages"
+        >
+            <h2
+                id="dashboard-care-packages"
+                class="flex items-center gap-2 text-lg font-semibold"
+            >
+                <PackageCheck class="size-5 text-primary" aria-hidden="true" />
+                Mis paquetes
+            </h2>
+            <ul class="divide-y border-y">
+                <li
+                    v-for="entry in clientDashboard.carePackages"
+                    :key="entry.id"
+                    class="grid gap-1 py-3 text-sm"
+                >
+                    <strong
+                        >Paquete de {{ entry.sessions }}
+                        {{
+                            entry.sessions === 1 ? 'sesión' : 'sesiones'
+                        }}</strong
+                    >
+                    <p>
+                        {{ entry.completed }} realizadas ·
+                        {{ entry.available }} disponibles para reservar
+                    </p>
+                    <p
+                        v-if="entry.discountConfirmed === null"
+                        class="text-muted-foreground"
+                    >
+                        Para conservar el descuento, confirma un abono de al
+                        menos USD {{ entry.minimumAdvance }} (50 %) antes de que
+                        se registre la primera sesión realizada.
+                    </p>
+                    <p
+                        v-else-if="entry.discountConfirmed"
+                        class="text-muted-foreground"
+                    >
+                        El descuento se aplica a las sesiones realizadas.
+                    </p>
+                    <p v-else class="text-muted-foreground">
+                        Las sesiones realizadas se cobran a tarifa individual.
+                    </p>
+                </li>
+            </ul>
+            <p class="text-sm text-muted-foreground">
+                Reservar con paquete ocupa una sesión. El cargo se genera cuando
+                se registra que la sesión se realizó. El pago individual
+                requiere confirmación en un plazo de 12 horas.
+            </p>
+            <Button
+                as-child
+                variant="outline"
+                class="min-h-18 w-full flex-col gap-1 sm:w-fit"
+            >
+                <Link :href="patientBilling()"
+                    ><Wallet aria-hidden="true" /> Ver pagos y saldos</Link
+                >
+            </Button>
+        </section>
+
         <ul v-if="clientDashboard.pendingConsents" class="grid gap-2">
             <MobileTableRow
                 :href="consents.url()"

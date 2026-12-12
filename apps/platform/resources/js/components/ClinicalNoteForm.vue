@@ -21,6 +21,9 @@ const props = withDefaults(
         patientName: string;
         saveUrl: string;
         appointmentId?: number;
+        sessionOutcome?: boolean;
+        existingEvolution?: boolean;
+        attendanceAlreadyRecorded?: boolean;
         iconOnly?: boolean;
         fill?: boolean;
         sessions?: { id: number; date: string }[];
@@ -33,6 +36,7 @@ const note = useForm({
     appointment_id: props.appointmentId ? String(props.appointmentId) : '',
     session_date: todayInQuito(),
     content: '',
+    attendance: 'attended' as 'attended' | 'not_attended',
 });
 const noteFields = {
     appointment_id: 'Cita',
@@ -47,7 +51,7 @@ function openNote() {
 }
 
 function saveNote() {
-    note.post(props.saveUrl, {
+    note.submit(props.sessionOutcome ? 'patch' : 'post', props.saveUrl, {
         preserveScroll: true,
         onSuccess: () => {
             addingNote.value = false;
@@ -83,14 +87,72 @@ function saveNote() {
         "
         @click="openNote"
     >
-        <PenLine aria-hidden="true" /> Registrar evolución
+        <PenLine aria-hidden="true" />
+        {{ sessionOutcome ? 'Cerrar sesión' : 'Registrar evolución' }}
     </Button>
     <Sheet v-model:open="addingNote">
         <PaymentSheetContent
-            title="Registrar nota de evolución"
+            :title="
+                sessionOutcome ? 'Cerrar sesión' : 'Registrar nota de evolución'
+            "
             :description="patientName"
         >
             <form novalidate class="grid gap-4" @submit.prevent="saveNote">
+                <fieldset
+                    v-if="
+                        sessionOutcome &&
+                        !existingEvolution &&
+                        !attendanceAlreadyRecorded
+                    "
+                    class="grid grid-cols-2 gap-2"
+                >
+                    <legend class="mb-2 text-sm font-medium">
+                        ¿Se realizó la sesión?
+                    </legend>
+                    <label class="cursor-pointer">
+                        <input
+                            v-model="note.attendance"
+                            class="peer sr-only"
+                            type="radio"
+                            name="session-attendance"
+                            value="attended"
+                        />
+                        <span
+                            class="grid min-h-11 place-items-center rounded-md border px-2 text-sm peer-checked:border-primary peer-checked:bg-accent peer-focus-visible:ring-2"
+                            >Realizada</span
+                        >
+                    </label>
+                    <label class="cursor-pointer">
+                        <input
+                            v-model="note.attendance"
+                            class="peer sr-only"
+                            type="radio"
+                            name="session-attendance"
+                            value="not_attended"
+                        />
+                        <span
+                            class="grid min-h-11 place-items-center rounded-md border px-2 text-sm peer-checked:border-primary peer-checked:bg-accent peer-focus-visible:ring-2"
+                            >No realizada</span
+                        >
+                    </label>
+                </fieldset>
+                <p
+                    v-if="sessionOutcome && existingEvolution"
+                    class="text-sm text-muted-foreground"
+                >
+                    La cita ya tiene una nota de evolución. Se conservará al
+                    registrar la asistencia.
+                </p>
+                <p
+                    v-else-if="
+                        sessionOutcome && note.attendance === 'not_attended'
+                    "
+                    class="text-sm text-muted-foreground"
+                >
+                    La cita no generará un cargo. Si estaba cubierta por un
+                    paquete, se liberará esa sesión.
+                </p>
+                <InputError :message="note.errors.attendance" />
                 <div
                     v-if="!appointmentId && sessions.length"
                     class="grid gap-2"
@@ -128,7 +190,13 @@ function saveNote() {
                     />
                     <InputError :message="note.errors.session_date" />
                 </div>
-                <div class="grid gap-2">
+                <div
+                    v-if="
+                        !sessionOutcome ||
+                        (note.attendance === 'attended' && !existingEvolution)
+                    "
+                    class="grid gap-2"
+                >
                     <Label for="clinical-note">{{ noteFields.content }}</Label>
                     <textarea
                         id="clinical-note"
@@ -142,7 +210,10 @@ function saveNote() {
                     type="submit"
                     class="min-h-11"
                     :disabled="note.processing"
-                    >Guardar nota</Button
+                >
+                    {{
+                        sessionOutcome ? 'Guardar cierre' : 'Guardar nota'
+                    }}</Button
                 >
             </form>
         </PaymentSheetContent>

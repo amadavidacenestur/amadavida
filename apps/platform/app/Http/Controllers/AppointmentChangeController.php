@@ -147,6 +147,10 @@ class AppointmentChangeController extends Controller
 
     private function checkWindow(Appointment $appointment, User $user, bool $reschedule): void
     {
+        if ($appointment->attendance !== null) {
+            throw ValidationException::withMessages(['action' => 'La sesión del paquete ya terminó.']);
+        }
+
         $start = CarbonImmutable::parse($appointment->starts_at, 'UTC');
         if ($user->role === UserRole::Assistant && $reschedule) {
             if ($appointment->hasActivePaymentWindow()

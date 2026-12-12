@@ -2,6 +2,7 @@
 import { Head, Link, setLayoutProps, useForm } from '@inertiajs/vue3';
 import {
     CalendarDays,
+    UserPlus,
     CalendarPlus,
     CalendarClock,
     CalendarX,
@@ -42,7 +43,8 @@ import {
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { SheetTrigger } from '@/components/ui/sheet';
+import PaymentSheetContent from '@/components/PaymentSheetContent.vue';
+import { Sheet, SheetTrigger } from '@/components/ui/sheet';
 import { interviewOutcomes, type InterviewOutcome } from '@/types/intake';
 import { accountRoles } from '@/lib/adminUsers';
 import { describeConsentTimestamp } from '@/lib/consentPresentation';
@@ -51,6 +53,8 @@ import {
     paypalCapture,
     paypalStart,
     concludeInterview,
+    recordAttendance,
+    createPatientFromInterview,
     referClient,
     showAppointment,
     showInternalAppointment,
@@ -66,7 +70,7 @@ import ClinicalSectionForm from '@/components/ClinicalSectionForm.vue';
 import { appointmentLink } from '@/lib/accountDirectory';
 import PatientReferralAction from '@/components/PatientReferralAction.vue';
 import ClinicalNoteForm from '@/components/ClinicalNoteForm.vue';
-import { storeClinicalNote, updateClinicalSection } from '@/routes/agenda';
+import { updateClinicalSection } from '@/routes/agenda';
 
 type AppointmentChange = {
     id: number;
@@ -121,9 +125,13 @@ const props = defineProps<{
     openPaymentForm: boolean;
     referralOptions: { id: number; name: string }[];
     canConcludeInterview: boolean;
+    canCreatePatient: boolean;
+    canRecordAttendance: boolean;
+    hasSessionEvolution: boolean;
     createdAt: string;
     creationSource: AccountRole | 'intake' | null;
     creationActor: AccountRole | null;
+    creationActorName: string | null;
     paymentRegistration: PaymentEvent | null;
     paymentConfirmation: PaymentEvent | null;
     canReferClient: boolean;
@@ -186,8 +194,9 @@ const showInterviewConclusion = computed(() =>
     ),
 );
 const expandedSection = ref(
-    props.interviewConclusion ? 'conclusion' : undefined,
+    showInterviewConclusion.value ? 'conclusion' : undefined,
 );
+const editingClinicalSection = ref<string | null>(null);
 
 const changeOpen = ref(false);
 const receiptOpen = ref(false);
@@ -237,6 +246,44 @@ const {
     confirm,
     cancel,
 } = useManagementConfirmation();
+
+const patientProfile = useForm<{ profile?: string }>({});
+
+function reviewPatientProfile() {
+    void review({
+        title: 'Crear perfil de paciente',
+        description:
+            'La invitación de activación se enviará al correo indicado. El WhatsApp queda como contacto en la solicitud vinculada.',
+        confirmLabel: 'Crear perfil',
+        details: [
+            { label: 'Nombre completo', value: props.appointment.name },
+            {
+                label: 'Correo electrónico',
+                value:
+                    props.appointment.intake_contact?.email || 'Sin registrar',
+            },
+            {
+                label: 'Teléfono / WhatsApp',
+                value:
+                    props.appointment.intake_contact?.whatsapp ||
+                    'Sin registrar',
+            },
+            ...(props.interviewConclusion?.referral
+                ? [
+                      {
+                          label: 'Profesional de destino',
+                          value: props.interviewConclusion.referral,
+                      },
+                  ]
+                : []),
+        ],
+        apply: () =>
+            patientProfile.post(
+                createPatientFromInterview.url(props.appointment.id),
+                { preserveScroll: true },
+            ),
+    });
+}
 
 function reviewConclusion() {
     void review(
@@ -462,248 +509,6 @@ const expandedEvent = ref(timeline.value[0]?.id);
             </p>
         </section>
 
-        <section v-if="clinical" class="grid gap-3 border-t pt-5">
-            <h2 class="text-lg font-semibold">Atención clínica</h2>
-            <AccordionRoot type="single" collapsible>
-                <AccordionItem
-                    v-for="section in clinical.sections"
-                    :key="section.id"
-                    :value="section.id"
-                >
-                    <AccordionTrigger>{{ section.title }}</AccordionTrigger>
-                    <AccordionContent class="pb-4">
-                        <ClinicalSectionForm
-                            :section="section"
-                            :saved-fields="clinical.fields"
-                            :intake-reason="clinical.intakeReason"
-                            :save-url="
-                                updateClinicalSection.url({
-                                    appointment: appointment.id,
-                                    section: section.id,
-                                })
-                            "
-                            hide-heading
-                        />
-                    </AccordionContent>
-                </AccordionItem>
-            </AccordionRoot>
-        </section>
-        <div
-            v-if="clinical || nextSessionClientId || canReferClient"
-            class="grid auto-rows-[4.5rem] grid-cols-2 gap-2"
-        >
-            <ClinicalNoteForm
-                v-if="clinical"
-                :patient-name="appointment.name"
-                :appointment-id="appointment.id"
-                :save-url="storeClinicalNote.url(appointment.id)"
-                fill
-            />
-            <Button
-                v-if="nextSessionClientId"
-                as-child
-                variant="outline"
-                class="h-full w-full flex-col gap-1 whitespace-normal"
-            >
-                <Link
-                    :href="
-                        appointmentLink(nextSessionClientId, false, {
-                            from: 'appointment',
-                            previous_appointment_id: appointment.id,
-                        })
-                    "
-                >
-                    <CalendarPlus aria-hidden="true" /> Agendar próxima sesión
-                </Link>
-            </Button>
-            <PatientReferralAction
-                v-if="canReferClient"
-                :url="referClient.url(appointment.id)"
-                :options="referralOptions"
-            />
-        </div>
-
-        <div
-            v-if="canChangeAppointment || canCancelAppointment"
-            class="grid auto-rows-[4.5rem] grid-cols-2 gap-2"
-        >
-            <p
-                v-if="mode === 'applicant' && outsideChangeWindow"
-                class="col-span-full text-sm text-muted-foreground"
-            >
-                El plazo de 24 horas terminó. Contacta a Amada Vida si necesitas
-                cambiar tu cita.
-            </p>
-            <template v-else>
-                <Button
-                    v-if="canChangeAppointment"
-                    variant="outline"
-                    class="h-full w-full flex-col gap-1 whitespace-normal"
-                    @click="openChange('reschedule')"
-                    ><CalendarClock aria-hidden="true" /> Reprogramar
-                    cita</Button
-                >
-                <Button
-                    v-if="canCancelAppointment"
-                    variant="outline"
-                    class="h-full w-full flex-col gap-1 whitespace-normal"
-                    @click="openChange('cancel')"
-                    ><CalendarX aria-hidden="true" /> Cancelar cita</Button
-                >
-            </template>
-        </div>
-        <AppointmentChangeActions
-            v-if="changeOpen"
-            v-model:open="changeOpen"
-            :appointment-id="appointment.id"
-            :current-start="appointment.starts_at"
-            :payment-status="paymentStatusForChange"
-            :operation="changeOperation"
-            :payment-pending="isPaymentPending(appointment.status)"
-            :outstanding-balance="appointment.has_outstanding_balance"
-            :allow-same-day="mode === 'assistant'"
-        />
-        <section
-            v-if="
-                (mode !== 'professional' &&
-                    !paymentConfirmation &&
-                    (canPayAppointment(appointment) ||
-                        appointment.transfer ||
-                        paypal.status)) ||
-                appointment.interview_price === '0.00'
-            "
-            aria-label="Gestión del pago"
-            class="grid gap-3"
-        >
-            <p v-if="appointment.has_outstanding_balance" class="text-sm">
-                La cita está agendada. El saldo pendiente se puede pagar
-                después.
-            </p>
-            <p v-if="appointment.interview_price" class="text-sm">
-                {{
-                    appointment.interview_price === '0.00'
-                        ? 'Entrevista sin costo'
-                        : `Tarifa de la entrevista · USD ${appointment.interview_price}`
-                }}
-            </p>
-            <Alert
-                v-if="appointment.status === 'expired' && appointment.transfer"
-            >
-                <CircleAlert aria-hidden="true" />
-                <AlertTitle>El apartado venció</AlertTitle>
-                <AlertDescription
-                    >El equipo de Amada Vida debe revisar la
-                    transferencia.</AlertDescription
-                >
-            </Alert>
-            <Alert v-if="paypalNeedsReview">
-                <CircleAlert aria-hidden="true" />
-                <AlertTitle>Pago de PayPal en revisión</AlertTitle>
-                <AlertDescription
-                    >PayPal confirmó el cobro. Amada Vida debe revisar el pago
-                    antes de asignar una cita.</AlertDescription
-                >
-            </Alert>
-            <Alert v-else-if="awaitingPayPal">
-                <Info aria-hidden="true" />
-                <AlertTitle>Pago de PayPal en proceso</AlertTitle>
-                <AlertDescription
-                    >La cita se confirmará cuando PayPal complete el pago y el
-                    apartado siga vigente.</AlertDescription
-                >
-            </Alert>
-            <Alert v-else-if="paypal.status === 'denied'">
-                <CircleAlert aria-hidden="true" />
-                <AlertTitle>PayPal no completó el pago</AlertTitle>
-                <AlertDescription
-                    >Si el apartado sigue vigente, puedes registrar una
-                    transferencia.</AlertDescription
-                >
-            </Alert>
-            <Button
-                v-if="paypal.enabled && awaitingPayPal"
-                type="button"
-                variant="outline"
-                class="min-h-18 w-full flex-col gap-1 whitespace-normal"
-                :disabled="paypalForm.processing"
-                @click="checkPayPal"
-            >
-                <FileSearch aria-hidden="true" /> Consultar pago de PayPal
-            </Button>
-            <InputError :message="paypalForm.errors.paypal" />
-            <p
-                v-if="appointment.status === 'held' && appointment.held_until"
-                class="flex items-center gap-2 text-sm text-muted-foreground"
-            >
-                <Clock3 class="size-4 shrink-0" aria-hidden="true" />
-                El apartado vence el
-                {{ describeCompactMoment(appointment.held_until) }}.
-            </p>
-            <div
-                v-if="
-                    mode !== 'professional' &&
-                    canPayAppointment(appointment) &&
-                    !awaitingPayPal &&
-                    !paypalNeedsReview &&
-                    (!appointment.transfer || mode === 'assistant')
-                "
-                class="grid auto-rows-[4.5rem] grid-cols-2 gap-2"
-            >
-                <AppointmentPaymentSheet
-                    v-if="!appointment.transfer"
-                    v-model:open="transferOpen"
-                    :appointment-id="appointment.id"
-                    :can-confirm="mode === 'assistant'"
-                    :from="backLabel === 'Pagos' ? 'payments' : undefined"
-                >
-                    <SheetTrigger as-child>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            class="min-h-18 w-full flex-col gap-1 whitespace-normal"
-                        >
-                            <Receipt aria-hidden="true" /> Registrar
-                            transferencia
-                        </Button>
-                    </SheetTrigger>
-                </AppointmentPaymentSheet>
-                <Button
-                    v-if="
-                        paypal.enabled &&
-                        (appointment.status === 'held' ||
-                            appointment.has_outstanding_balance) &&
-                        paypal.status !== 'denied'
-                    "
-                    type="button"
-                    variant="outline"
-                    class="min-h-18 w-full flex-col gap-1 whitespace-normal"
-                    :disabled="paypalForm.processing"
-                    @click="startPayPal"
-                >
-                    <CreditCard aria-hidden="true" /> Pagar USD
-                    {{ paypal.amount }} con PayPal
-                </Button>
-                <AppointmentPaymentSheet
-                    v-if="mode === 'assistant'"
-                    v-model:open="confirmationOpen"
-                    :appointment-id="appointment.id"
-                    :receipt="appointment.transfer"
-                    verifying
-                >
-                    <SheetTrigger as-child>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            :disabled="!appointment.transfer"
-                            class="min-h-18 w-full flex-col gap-1 whitespace-normal"
-                        >
-                            <CircleCheck aria-hidden="true" /> Confirmar pago
-                        </Button>
-                    </SheetTrigger>
-                </AppointmentPaymentSheet>
-            </div>
-        </section>
-
         <AccordionRoot
             v-if="showInterviewConclusion"
             v-model="expandedSection"
@@ -877,9 +682,310 @@ const expandedEvent = ref(timeline.value[0]?.id);
                             conclusión
                         </Button>
                     </form>
+                    <div
+                        v-if="canCreatePatient"
+                        class="grid auto-rows-[4.5rem] grid-cols-2 gap-2"
+                    >
+                        <Button
+                            type="button"
+                            variant="outline"
+                            class="h-full w-full flex-col gap-1 whitespace-normal"
+                            :disabled="patientProfile.processing"
+                            @click="reviewPatientProfile"
+                        >
+                            <UserPlus aria-hidden="true" /> Crear perfil de
+                            paciente
+                        </Button>
+                    </div>
+                    <InputError :message="patientProfile.errors.profile" />
                 </AccordionContent>
             </AccordionItem>
         </AccordionRoot>
+
+        <section
+            v-if="canRecordAttendance || appointment.attendance"
+            class="grid gap-3 border-t pt-4"
+            aria-labelledby="session-attendance"
+        >
+            <h2 id="session-attendance" class="text-lg font-semibold">
+                Asistencia a la sesión
+            </h2>
+            <p v-if="appointment.attendance" class="text-sm font-medium">
+                {{
+                    appointment.attendance === 'attended'
+                        ? 'Sesión realizada'
+                        : 'Sesión no realizada'
+                }}
+            </p>
+            <div
+                v-if="canRecordAttendance"
+                class="grid auto-rows-[4.5rem] grid-cols-2 gap-2"
+            >
+                <ClinicalNoteForm
+                    :patient-name="appointment.name"
+                    :appointment-id="appointment.id"
+                    :save-url="recordAttendance.url(appointment.id)"
+                    :existing-evolution="hasSessionEvolution"
+                    :attendance-already-recorded="
+                        Boolean(appointment.attendance)
+                    "
+                    session-outcome
+                    fill
+                />
+            </div>
+        </section>
+
+        <section v-if="clinical" class="grid gap-3 border-t pt-5">
+            <h2 class="text-lg font-semibold">Atención clínica</h2>
+            <div class="grid auto-rows-[4.5rem] grid-cols-2 gap-2">
+                <Sheet
+                    v-for="section in clinical.sections"
+                    :key="section.id"
+                    :open="editingClinicalSection === section.id"
+                    @update:open="
+                        editingClinicalSection = $event ? section.id : null
+                    "
+                >
+                    <SheetTrigger as-child>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            class="h-full w-full flex-col gap-1 whitespace-normal"
+                        >
+                            <FileCheck2 aria-hidden="true" />
+                            {{ section.title }}
+                        </Button>
+                    </SheetTrigger>
+                    <PaymentSheetContent
+                        :title="section.title"
+                        :description="appointment.name"
+                    >
+                        <ClinicalSectionForm
+                            :section="section"
+                            :saved-fields="clinical.fields"
+                            :intake-reason="clinical.intakeReason"
+                            :save-url="
+                                updateClinicalSection.url({
+                                    appointment: appointment.id,
+                                    section: section.id,
+                                })
+                            "
+                            hide-heading
+                            @saved="editingClinicalSection = null"
+                        />
+                    </PaymentSheetContent>
+                </Sheet>
+            </div>
+        </section>
+        <div
+            v-if="nextSessionClientId || canReferClient"
+            class="grid auto-rows-[4.5rem] grid-cols-2 gap-2"
+        >
+            <Button
+                v-if="nextSessionClientId"
+                as-child
+                variant="outline"
+                class="h-full w-full flex-col gap-1 whitespace-normal"
+            >
+                <Link
+                    :href="
+                        appointmentLink(nextSessionClientId, false, {
+                            from: 'appointment',
+                            previous_appointment_id: appointment.id,
+                        })
+                    "
+                >
+                    <CalendarPlus aria-hidden="true" /> Agendar próxima sesión
+                </Link>
+            </Button>
+            <PatientReferralAction
+                v-if="canReferClient"
+                :url="referClient.url(appointment.id)"
+                :options="referralOptions"
+            />
+        </div>
+
+        <div
+            v-if="canChangeAppointment || canCancelAppointment"
+            class="grid auto-rows-[4.5rem] grid-cols-2 gap-2"
+        >
+            <p
+                v-if="mode === 'applicant' && outsideChangeWindow"
+                class="col-span-full text-sm text-muted-foreground"
+            >
+                El plazo de 24 horas terminó. Contacta a Amada Vida si necesitas
+                cambiar tu cita.
+            </p>
+            <template v-else>
+                <Button
+                    v-if="canChangeAppointment"
+                    variant="outline"
+                    class="h-full w-full flex-col gap-1 whitespace-normal"
+                    @click="openChange('reschedule')"
+                    ><CalendarClock aria-hidden="true" /> Reprogramar
+                    cita</Button
+                >
+                <Button
+                    v-if="canCancelAppointment"
+                    variant="outline"
+                    class="h-full w-full flex-col gap-1 whitespace-normal"
+                    @click="openChange('cancel')"
+                    ><CalendarX aria-hidden="true" /> Cancelar cita</Button
+                >
+            </template>
+        </div>
+        <AppointmentChangeActions
+            v-if="changeOpen"
+            v-model:open="changeOpen"
+            :appointment-id="appointment.id"
+            :current-start="appointment.starts_at"
+            :payment-status="paymentStatusForChange"
+            :operation="changeOperation"
+            :payment-pending="isPaymentPending(appointment.status)"
+            :outstanding-balance="appointment.has_outstanding_balance"
+            :allow-same-day="mode === 'assistant'"
+        />
+        <section
+            v-if="
+                (mode !== 'professional' &&
+                    !paymentConfirmation &&
+                    (canPayAppointment(appointment) ||
+                        appointment.transfer ||
+                        paypal.status)) ||
+                appointment.interview_price === '0.00'
+            "
+            aria-label="Gestión del pago"
+            class="grid gap-3"
+        >
+            <p v-if="appointment.has_outstanding_balance" class="text-sm">
+                La cita está agendada. El saldo pendiente se puede pagar
+                después.
+            </p>
+            <p v-if="appointment.interview_price" class="text-sm">
+                {{
+                    appointment.interview_price === '0.00'
+                        ? 'Entrevista sin costo'
+                        : `Tarifa de la entrevista · USD ${appointment.interview_price}`
+                }}
+            </p>
+            <Alert
+                v-if="appointment.status === 'expired' && appointment.transfer"
+            >
+                <CircleAlert aria-hidden="true" />
+                <AlertTitle>El apartado venció</AlertTitle>
+                <AlertDescription
+                    >El equipo de Amada Vida debe revisar la
+                    transferencia.</AlertDescription
+                >
+            </Alert>
+            <Alert v-if="paypalNeedsReview">
+                <CircleAlert aria-hidden="true" />
+                <AlertTitle>Pago de PayPal en revisión</AlertTitle>
+                <AlertDescription
+                    >PayPal confirmó el cobro. Amada Vida debe revisar el pago
+                    antes de asignar una cita.</AlertDescription
+                >
+            </Alert>
+            <Alert v-else-if="awaitingPayPal">
+                <Info aria-hidden="true" />
+                <AlertTitle>Pago de PayPal en proceso</AlertTitle>
+                <AlertDescription
+                    >La cita se confirmará cuando PayPal complete el pago y el
+                    apartado siga vigente.</AlertDescription
+                >
+            </Alert>
+            <Alert v-else-if="paypal.status === 'denied'">
+                <CircleAlert aria-hidden="true" />
+                <AlertTitle>PayPal no completó el pago</AlertTitle>
+                <AlertDescription
+                    >Si el apartado sigue vigente, puedes registrar una
+                    transferencia.</AlertDescription
+                >
+            </Alert>
+            <Button
+                v-if="paypal.enabled && awaitingPayPal"
+                type="button"
+                variant="outline"
+                class="min-h-18 w-full flex-col gap-1 whitespace-normal"
+                :disabled="paypalForm.processing"
+                @click="checkPayPal"
+            >
+                <FileSearch aria-hidden="true" /> Consultar pago de PayPal
+            </Button>
+            <InputError :message="paypalForm.errors.paypal" />
+            <p
+                v-if="appointment.status === 'held' && appointment.held_until"
+                class="flex items-center gap-2 text-sm text-muted-foreground"
+            >
+                <Clock3 class="size-4 shrink-0" aria-hidden="true" />
+                El apartado vence el
+                {{ describeCompactMoment(appointment.held_until) }}.
+            </p>
+            <div
+                v-if="
+                    mode !== 'professional' &&
+                    canPayAppointment(appointment) &&
+                    !awaitingPayPal &&
+                    !paypalNeedsReview &&
+                    (!appointment.transfer || mode === 'assistant')
+                "
+                class="grid auto-rows-[4.5rem] grid-cols-2 gap-2"
+            >
+                <AppointmentPaymentSheet
+                    v-if="!appointment.transfer"
+                    v-model:open="transferOpen"
+                    :appointment-id="appointment.id"
+                    :can-confirm="mode === 'assistant'"
+                    :from="backLabel === 'Pagos' ? 'payments' : undefined"
+                >
+                    <SheetTrigger as-child>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            class="min-h-18 w-full flex-col gap-1 whitespace-normal"
+                        >
+                            <Receipt aria-hidden="true" /> Registrar
+                            transferencia
+                        </Button>
+                    </SheetTrigger>
+                </AppointmentPaymentSheet>
+                <Button
+                    v-if="
+                        paypal.enabled &&
+                        (appointment.status === 'held' ||
+                            appointment.can_pay_session) &&
+                        paypal.status !== 'denied'
+                    "
+                    type="button"
+                    variant="outline"
+                    class="min-h-18 w-full flex-col gap-1 whitespace-normal"
+                    :disabled="paypalForm.processing"
+                    @click="startPayPal"
+                >
+                    <CreditCard aria-hidden="true" /> Pagar USD
+                    {{ paypal.amount }} con PayPal
+                </Button>
+                <AppointmentPaymentSheet
+                    v-if="mode === 'assistant'"
+                    v-model:open="confirmationOpen"
+                    :appointment-id="appointment.id"
+                    :receipt="appointment.transfer"
+                    verifying
+                >
+                    <SheetTrigger as-child>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            :disabled="!appointment.transfer"
+                            class="min-h-18 w-full flex-col gap-1 whitespace-normal"
+                        >
+                            <CircleCheck aria-hidden="true" /> Confirmar pago
+                        </Button>
+                    </SheetTrigger>
+                </AppointmentPaymentSheet>
+            </div>
+        </section>
+
         <section
             class="grid gap-3 border-t pt-5"
             aria-labelledby="appointment-timeline"
@@ -933,7 +1039,14 @@ const expandedEvent = ref(timeline.value[0]?.id);
                                                 .time
                                         }}<template v-if="event.change?.actor">
                                             · {{ event.change.actor }}</template
-                                        ></span
+                                        ><template
+                                            v-else-if="
+                                                event.id === 'created' &&
+                                                creationActorName
+                                            "
+                                        >
+                                            · {{ creationActorName }}
+                                        </template></span
                                     >
                                 </time>
                             </span>
@@ -952,14 +1065,21 @@ const expandedEvent = ref(timeline.value[0]?.id);
                     >
                         <template v-if="event.text">
                             <p>{{ event.text }}</p>
-                            <p
-                                v-if="
-                                    event.id === 'created' &&
-                                    creationSource === 'intake' &&
-                                    creationActor
-                                "
-                            >
-                                Registrada por {{ accountRoles[creationActor] }}
+                            <p v-if="event.id === 'created' && creationActor">
+                                {{
+                                    creationActor === 'applicant'
+                                        ? 'Solicitó'
+                                        : 'Registró'
+                                }}
+                                {{
+                                    creationActorName ||
+                                    accountRoles[creationActor]
+                                }}
+                                <span
+                                    v-if="creationActorName"
+                                    class="text-muted-foreground"
+                                    >· {{ accountRoles[creationActor] }}</span
+                                >
                             </p>
                         </template>
                         <template v-if="event.payment">

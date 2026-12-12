@@ -12,6 +12,8 @@ export type AppointmentEntry = {
     status: string;
     has_transfer: boolean;
     has_outstanding_balance?: boolean;
+    can_pay_session?: boolean;
+    attendance?: 'attended' | 'not_attended' | null;
     has_receipt: boolean;
     receipt_is_pdf: boolean;
     paypal_in_progress: boolean;
@@ -50,11 +52,39 @@ export function isPaymentPending(status: string): boolean {
 export function canPayAppointment(appointment: AppointmentEntry): boolean {
     return (
         isPaymentPending(appointment.status) ||
-        appointment.has_outstanding_balance === true
+        appointment.can_pay_session === true
     );
 }
 
+export type CarePackageBalance = {
+    id: number;
+    sessions: number;
+    reservedSessions: number;
+    completedSessions: number;
+    earned: string;
+    credit: string;
+    discountConfirmed: boolean | null;
+    individualRate: string | null;
+    price: string;
+    paid: string;
+    remaining: string;
+    available: string;
+    paypalEnabled: boolean;
+    payments: {
+        id: number;
+        amount: string;
+        bank: string | null;
+        voucher: string | null;
+        date: string | null;
+        isPdf: boolean;
+        method: 'transfer' | 'paypal';
+        processing: boolean;
+        confirmed: boolean;
+    }[];
+};
+
 export type PatientAccountBalance = {
+    packages: CarePackageBalance[];
     total: string;
     sessions: { id: number; date: string; amount: string }[];
 };

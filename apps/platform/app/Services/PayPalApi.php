@@ -36,13 +36,13 @@ class PayPalApi
     }
 
     /** @return array<string, mixed> */
-    public function createOrder(string $reference, string $amount, string $returnUrl, string $cancelUrl): array
+    public function createOrder(string $reference, string $amount, string $returnUrl, string $cancelUrl, string $description = 'Sesión Amada Vida'): array
     {
         return $this->send('POST', '/v2/checkout/orders', [
             'intent' => 'CAPTURE',
             'purchase_units' => [[
                 'custom_id' => $reference,
-                'description' => 'Sesión Amada Vida',
+                'description' => $description,
                 'amount' => ['currency_code' => 'USD', 'value' => $amount],
             ]],
             'payment_source' => [
