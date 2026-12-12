@@ -22,7 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(['reason', 'turnstile_token', 'fields', 'content', 'identification', 'description']);
+        $exceptions->dontFlash(['reason', 'turnstile_token', 'fields', 'content', 'identification', 'description', 'title', 'instructions', 'progress_note']);
 
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),

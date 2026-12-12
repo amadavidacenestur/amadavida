@@ -9,6 +9,7 @@ use App\Models\AppointmentPayPalPayment;
 use App\Models\CarePackage;
 use App\Models\Consent;
 use App\Models\IntakeRequest;
+use App\Models\TherapeuticActivity;
 use App\Models\User;
 use App\Notifications\AppointmentActivity;
 use App\Notifications\IntakeContinuing;
@@ -49,20 +50,30 @@ class AppointmentController extends Controller
                 ->withExists('transfer')->orderByRaw('case when held_until is null then 1 else 0 end')
                 ->orderBy('held_until')->orderBy('starts_at')->limit(5)->get();
 
+            $activePackage = CarePackage::query()
+                ->whereHas('clinicalRecord', fn ($query) => $query->where('patient_id', $user->id))
+                ->withCount(['coveredAppointments', 'completedAppointments'])->latest('id')->get()
+                ->first(fn (CarePackage $package): bool => $package->completed_appointments_count < $package->session_count);
+
             $clientDashboard = [
                 'professional' => User::query()->where('role', UserRole::Professional->value)
                     ->whereKey($user->assigned_professional_id)->value('name'),
-                'carePackages' => CarePackage::query()->whereHas('clinicalRecord',
-                    fn ($query) => $query->where('patient_id', $user->id))
-                    ->withCount(['coveredAppointments', 'completedAppointments'])->latest('id')->get()
-                    ->map(fn (CarePackage $package): array => [
-                        'id' => $package->id,
-                        'sessions' => $package->session_count,
-                        'completed' => $package->completed_appointments_count,
-                        'available' => $package->session_count - $package->covered_appointments_count,
-                        'discountConfirmed' => $package->discount_confirmed,
-                        'minimumAdvance' => number_format(intdiv($package->price_cents + 1, 2) / 100, 2, '.', ''),
-                    ])->values(),
+                'activeCarePackage' => $activePackage === null ? null : [
+                    'sessions' => $activePackage->session_count,
+                    'completed' => $activePackage->completed_appointments_count,
+                    'available' => $activePackage->session_count - $activePackage->covered_appointments_count,
+                    'discountConfirmed' => $activePackage->discount_confirmed,
+                    'minimumAdvance' => number_format(intdiv($activePackage->price_cents + 1, 2) / 100, 2, '.', ''),
+                ],
+                'pendingActivities' => TherapeuticActivity::query()->where('patient_id', $user->id)
+                    ->whereNull('completed_at')->orderByRaw('case when due_on is null then 1 else 0 end')
+                    ->orderBy('due_on')->latest('id')->limit(5)->get()
+                    ->map(fn (TherapeuticActivity $activity): array => [
+                        'id' => $activity->id,
+                        'title' => $activity->title,
+                        'dueOn' => $activity->due_on?->toDateString(),
+                        'hasProgress' => filled($activity->progress),
+                    ]),
                 'pendingConsents' => Consent::query()->where('client_id', $user->id)->whereNull('submitted_at')->count(),
                 'upcoming' => $this->present(array_values($upcoming->all()), true),
                 'pending' => $this->present(array_values($pending->all()), true),
@@ -81,7 +92,15 @@ class AppointmentController extends Controller
                 ->where('starts_at', '>=', $tomorrow)->orderBy('starts_at')->limit(5)->get();
             $toConclude = (clone $appointments)->whereNotNull('intake_request_id')
                 ->whereNull('interview_outcome')->where('status', Appointment::CONFIRMED)
-                ->where('ends_at', '<=', now())->orderBy('ends_at')->get();
+                ->where('starts_at', '<=', now())->orderBy('starts_at')->get();
+
+            $completedActivities = TherapeuticActivity::query()
+                ->whereHas('patient', fn ($query) => $query->where('role', UserRole::Applicant->value)
+                    ->where('assigned_professional_id', $user->id))
+                ->whereNotNull('completed_at')->with('patient:id,name')
+                ->select('patient_id')
+                ->selectRaw('count(*) as completed_count, sum(case when reviewed_at is null then 1 else 0 end) as pending_count')
+                ->groupBy('patient_id')->orderByDesc('pending_count')->orderByDesc('patient_id')->get();
 
             $professionalDashboard = [
                 'name' => $user->name,
@@ -91,6 +110,12 @@ class AppointmentController extends Controller
                 'today' => $this->present(array_values($todayAppointments->all()), false),
                 'upcoming' => $this->present(array_values($upcoming->all()), false),
                 'toConclude' => $this->present(array_values($toConclude->all()), false),
+                'completedActivities' => $completedActivities->map(fn (TherapeuticActivity $activity): array => [
+                    'patientId' => $activity->patient_id,
+                    'name' => $activity->patient?->name,
+                    'completed' => (int) $activity->getAttribute('completed_count'),
+                    'pending' => (int) $activity->getAttribute('pending_count'),
+                ]),
             ];
         }
 
@@ -701,7 +726,7 @@ class AppointmentController extends Controller
     {
         return $appointment->status === Appointment::CONFIRMED
             && $appointment->interview_outcome === null
-            && CarbonImmutable::parse($appointment->ends_at, 'UTC')->lte(now());
+            && CarbonImmutable::parse($appointment->starts_at, 'UTC')->lte(now());
     }
 
     public function verifyPayment(Request $request, Appointment $appointment): RedirectResponse

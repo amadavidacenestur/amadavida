@@ -15,6 +15,7 @@ use App\Notifications\FirstContactReceived;
 use App\Notifications\IntakeContinuing;
 use App\Notifications\IntakeReferred;
 use App\Notifications\PlatformPush;
+use App\Notifications\TherapeuticActivityAssigned;
 use App\Services\PlatformNotices;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -45,6 +46,7 @@ class PlatformNotificationController extends Controller
                         AppointmentActivity::TRANSFER_RECEIVED => 'Comprobante recibido para confirmar',
                         AppointmentActivity::CLIENT_REFERRED => 'Paciente derivado a otro profesional',
                         AppointmentConfirmed::TYPE => $user->role === UserRole::Professional ? 'Cita confirmada en tu agenda' : 'Cita confirmada',
+                        TherapeuticActivityAssigned::TYPE => 'Nueva actividad terapéutica',
                         IntakeContinuing::TYPE => 'Continuar la atención: crear perfil del paciente',
                         IntakeReferred::TYPE => 'Entrevista inicial derivada a otro profesional',
                         FirstContactReceived::TYPE => 'Nueva solicitud de primer contacto',
@@ -62,6 +64,10 @@ class PlatformNotificationController extends Controller
         $user = $this->user($request);
         $entry = $user->notifications()->findOrFail($notification);
         $entry->markAsRead();
+
+        if ($user->role === UserRole::Applicant && $entry->type === TherapeuticActivityAssigned::TYPE) {
+            return to_route('therapeuticActivities.own');
+        }
 
         if (($user->role === UserRole::Applicant && in_array($entry->type, [ConsentAssigned::TYPE, ConsentAssigned::REVIEWED], true))
             || ($user->role === UserRole::Professional && $entry->type === ConsentSubmitted::TYPE)) {

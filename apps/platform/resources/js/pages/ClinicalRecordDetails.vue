@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { interviewOutcomes, type InterviewOutcome } from '@/types/intake';
-import { CalendarPlus, FilePenLine } from '@lucide/vue';
+import { CalendarPlus, ClipboardList, FilePenLine } from '@lucide/vue';
 import { appointmentLink } from '@/lib/accountDirectory';
 import { Head, Link, setLayoutProps } from '@inertiajs/vue3';
 import { ref } from 'vue';
@@ -16,6 +16,7 @@ import ClinicalSectionForm from '@/components/ClinicalSectionForm.vue';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription } from '@/components/ui/empty';
 import { describeCompactDate, describeCompactMoment } from '@/lib/localDate';
+import { patient as patientActivities } from '@/routes/therapeuticActivities';
 import { showInternalAppointment } from '@/routes/agenda';
 import {
     index,
@@ -100,6 +101,16 @@ function editSection(section: (typeof props.sections)[number]) {
                     :sessions="sessions"
                     fill
                 />
+                <Button
+                    as-child
+                    variant="outline"
+                    class="h-full w-full flex-col gap-1 whitespace-normal"
+                >
+                    <Link :href="patientActivities(patient.id)">
+                        <ClipboardList aria-hidden="true" /> Actividades
+                        terapéuticas
+                    </Link>
+                </Button>
                 <PatientReferralAction
                     :url="refer.url(patient.id)"
                     :options="referralOptions"

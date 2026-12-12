@@ -30,6 +30,12 @@ export type ProfessionalDashboardData = {
     today: AppointmentEntry[];
     upcoming: AppointmentEntry[];
     toConclude: AppointmentEntry[];
+    completedActivities: {
+        patientId: number;
+        name: string;
+        completed: number;
+        pending: number;
+    }[];
 };
 
 export type AssistantDashboardData = {
