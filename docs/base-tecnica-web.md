@@ -102,3 +102,7 @@ Al crear las cuentas por primera vez, la consola muestra el correo y una contras
 | Cliente | `cliente@demo.amadavida.test` | Consultar citas, probar una reserva y registrar una transferencia ficticia. |
 
 Los correos y números de contacto son ficticios. Para probar un pago en línea, usar el entorno Sandbox de PayPal.
+
+### Programador de tareas de Laravel
+
+El entorno de la plataforma debe ejecutar `php artisan schedule:run` cada minuto desde el directorio de la versión activa (`/var/www/amadavida/current` en pruebas), con el usuario que ejecuta las tareas de Laravel. El programador ejecuta `care-packages:process-validity` para vencer paquetes, cancelar citas y generar recordatorios. El trabajador de cola procesa sus envíos por correo y push.

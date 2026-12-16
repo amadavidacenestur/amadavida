@@ -74,7 +74,7 @@ Amada Vida está dispuesta a contratar alojamiento y dominio. El alojamiento def
 | PA-02 | Citas y pagos | Los apuntes mencionan un calendario y los consentimientos indican pago previo mediante transferencia o PayPal. | Secuencia real, quién verifica pagos y cómo se manejan las excepciones. |
 | PA-03 | Seguimiento clínico | El formato de historia clínica y los audios distinguen campos obligatorios y notas fechadas por sesión. El consentimiento de adultos menciona tareas en una bitácora. | Dónde se registra cada dato y cómo se comparten actividades. |
 | PA-04 | Aceptaciones | Los consentimientos de adultos e infantojuvenil incluyen las políticas de atención de Amada Vida. La aceptación de estas políticas se registra en el consentimiento aplicable. | Cómo se reciben y verifican hoy las firmas. |
-| PA-05 | Paquetes y finanzas | El consentimiento infantojuvenil describe programas de cuatro sesiones. Los apuntes solicitan recordatorios y gestión financiera. | Eventos de aviso, registro actual de cobros, ajustes y reportes. |
+| PA-05 | Paquetes y finanzas | El consentimiento infantojuvenil describe programas de cuatro sesiones. Los apuntes solicitan recordatorios y gestión financiera. | Registro de cobros, ajustes y reportes. Las reglas de prórroga, recordatorios y próximos vencimientos constan en OBS-05. |
 
 ## 10. Necesidades
 
@@ -85,7 +85,7 @@ Amada Vida está dispuesta a contratar alojamiento y dominio. El alojamiento def
 | NEC-03 | Registrar historias clínicas y notas de evolución. | Apuntes, formato y audios clínicos, PA-03 | Alta |
 | NEC-04 | Mostrar al paciente sus actividades terapéuticas. | Apuntes y bitácora, PA-03 | Media |
 | NEC-05 | Firmar y entregar por la plataforma el consentimiento informado aplicable, que incluye las políticas de atención. | Apuntes y formularios, PA-04 | Alta |
-| NEC-07 | Recordar eventos relacionados con paquetes mensuales. | Apuntes y formato infantojuvenil, PA-05 | Media |
+| NEC-07 | Recordar automáticamente el vencimiento de los paquetes de sesiones. | Apuntes, PA-05 y OBS-05 | Media |
 | NEC-08 | Controlar las finanzas de la operación. | Apuntes, PA-05 | Alta |
 
 Revisar los insumos y la redacción con Janeth en la [issue #7](https://github.com/amadavidacenestur/amadavida/issues/7).
@@ -97,7 +97,7 @@ Revisar los insumos y la redacción con Janeth en la [issue #7](https://github.c
 | RF-001 | Registrar historias clínicas y notas fechadas por sesión. | NEC-03 | ACT-03 | Alta | CA-005 |
 | RF-002 | Mostrar a cada paciente las actividades asignadas. | NEC-04 | ACT-02 | Media | CA-006 |
 | RF-003 | Permitir entregar por la plataforma el consentimiento informado en PDF con firma electrónica o el escaneo del documento firmado físicamente. La persona adulta firma su formulario y los padres firman el formulario infantojuvenil. | NEC-05 | ACT-02, ACT-03 | Alta | CA-007, CA-014 |
-| RF-005 | Emitir recordatorios de paquetes para el evento definido. | NEC-07 | ACT-04 | Media | CA-009 |
+| RF-005 | Calcular la vigencia desde el registro del paquete, permitir prórrogas con motivo obligatorio, aplicar las reglas de vencimiento de OBS-05 y gestionar los recordatorios al paciente y la lista de pagos pendientes de la asistente. | NEC-07, NEC-08, OBS-05 | ACT-02, ACT-03, ACT-04 | Media | CA-009, CA-017, CA-018, CA-019, CA-020 |
 | RF-006 | Gestionar la disponibilidad por profesional y aceptar solicitudes con al menos 48 horas de anticipación. Permitir al solicitante y a la asistente registrar transferencias con banco, fecha, número de voucher y comprobante en JPG, JPEG, WebP, PNG, BMP o PDF de hasta 5 MB por archivo. Apartar el horario durante 12 horas y liberarlo al vencimiento si el pago sigue sin confirmarse. Confirmar tras verificar el pago manual o la captura completada de PayPal. | NEC-02 | ACT-01, ACT-03, ACT-04 | Alta | CA-003, CA-004, CA-015, CA-016 |
 | RF-007 | Registrar cobros vinculados con citas o paquetes. Los reportes y otros movimientos quedan por definir. | NEC-08 | ACT-04 | Alta | CA-010 |
 | RF-008 | Presentar contenidos y contactos aprobados en la página pública. | NEC-01 | ACT-01 | Alta | CA-001 |
@@ -138,7 +138,7 @@ Los escenarios del sistema web son propuestas para validar con Amada Vida. Las p
 | CA-005 | HU-005 | Una profesional puede editar el expediente | Registra una sesión posterior | Queda una nota separada con fecha y descripción. |
 | CA-006 | HU-006 | Un paciente tiene una actividad asignada | Ingresa a su espacio | Ve la actividad que tiene autorizada. |
 | CA-007 | HU-007 | Una persona adulta tiene el formulario de adultos | Entrega por la plataforma el PDF con firma electrónica o el PDF escaneado con firma física | El documento firmado queda asociado al paciente y se conserva la identidad de quien firmó, la versión y la fecha de entrega. |
-| CA-009 | HU-008 | Un paquete cumple la regla acordada | Ocurre el evento configurado | Se genera un aviso para el destinatario y canal acordados. |
+| CA-009 | HU-008 | Un paquete vigente tiene un pago pendiente | Quedan 15, 5 o 2 días para su vencimiento | El paciente recibe un recordatorio por push, correo y notificación del sistema. El paquete aparece en el panel de la asistente cuando le quedan 5 días o menos de vigencia. |
 | CA-010 | HU-008 | Existe un pago verificado | Se registra el cobro | Se asocia con la cita o el paquete correspondiente. |
 | CA-011 | HU-001 | Una pantalla de 360 o 1280 píxeles | La persona navega con teclado | No hay desbordamiento horizontal y el foco es visible. |
 | CA-012 | HU-001 | La página está desplegada | Se abre su URL pública | Carga mediante HTTPS válido. |
@@ -146,7 +146,10 @@ Los escenarios del sistema web son propuestas para validar con Amada Vida. Las p
 | CA-014 | HU-007 | Un paciente infantojuvenil tiene el formulario correspondiente | Sus padres lo firman electrónicamente o de forma física y se entrega por la plataforma el PDF correspondiente, escaneado si la firma fue física | El documento firmado queda asociado al menor y se registra quién firmó, la versión y la fecha de entrega. |
 | CA-015 | HU-009, HU-004 | Existe una solicitud con pago por transferencia | El solicitante o la asistente registra el banco, la fecha y el número de voucher y adjunta un comprobante en JPG, JPEG, WebP, PNG, BMP o PDF de hasta 5 MB | El pago queda asociado a la solicitud y permanece pendiente hasta que la asistente verifique la transferencia. Si el formato no está admitido o el archivo excede 5 MB, el sistema indica el motivo del rechazo. |
 | CA-016 | HU-003, HU-004 | Una solicitud apartó un horario al registrarse | Transcurren 12 horas sin un pago confirmado | La solicitud vence y el horario se libera automáticamente. Si se confirmó el pago antes del vencimiento, la cita sigue confirmada y el horario ocupado. |
-
+| CA-017 | HU-008 | Se registra un paquete | Se elige una vigencia predefinida o un número de meses personalizado | La fecha de vencimiento se calcula desde el momento del registro. |
+| CA-018 | HU-008 | Un paquete tiene sesiones restantes o citas futuras reservadas | Vence el paquete | Las sesiones restantes se marcan como usadas y dejan de estar disponibles. Se cancelan las citas futuras cubiertas por el paquete y se notifica al paciente, al profesional y a la asistente. |
+| CA-019 | HU-008 | El paquete tiene abonos y sesiones sin consumir, o sesiones realizadas con importe pendiente | Vence el paquete | Se conservan los abonos sin devolución por las sesiones no consumidas. El importe pendiente por sesiones realizadas queda como deuda del paciente. |
+| CA-020 | HU-008 | Un paquete necesita una prórroga | Se registra la nueva fecha de vencimiento y el motivo obligatorio | Se conservan las fechas anterior y nueva, el motivo, quién registró la prórroga y cuándo. Los próximos avisos y la lista de la asistente se calculan con la fecha actualizada. |
 
 ## 15. Procesos futuros TO BE
 
@@ -220,8 +223,27 @@ ENT-03 cubre la coordinación de citas. El detalle de historias clínicas, activ
 
 ## 22. Observaciones del cliente
 
-Registrar la fecha, la observación, la respuesta del equipo y el estado durante la revisión.
+Observaciones comunicadas por Amada Vida y registradas el 11 de diciembre de 2026. Janeth Vargas consolida el levantamiento y Mauricio Pumalpa coordina la validación con la clienta. La asignación de responsables de implementación queda pendiente. Seguimiento en la [issue #11](https://github.com/amadavidacenestur/amadavida/issues/11).
+
+| Código | Área | Observación del cliente | Respuesta del equipo y estado |
+| --- | --- | --- | --- |
+| OBS-01 | Landing | Actualizar el diseño para que se parezca más a la [página original de Amada Vida en Canva](https://amadavida.my.canva.site/). | Pendiente de diseño. Usar el sitio original como referencia y revisar el resultado con Amada Vida en móvil y escritorio. |
+| OBS-02 | PayPal | Amada Vida recibe los pagos mediante envíos a su [enlace PayPal.Me](https://www.paypal.me/amadavida98). | Pendiente de ajustar el alcance. Este flujo sustituye la premisa de cobro mediante Checkout empresarial recogida en RF-006. Acordar cómo se registra, verifica y vincula cada envío con su cita o paquete antes de definir la confirmación. |
+| OBS-03 | Ficha del paciente | Añadir un campo para que el profesional registre su propio motivo de consulta. | Pendiente de implementación. Conservar el motivo original del solicitante como un dato separado y aplicar los permisos de la ficha clínica al motivo profesional. |
+| OBS-04 | Consentimientos informados | Una cuenta con rol paciente no puede descargar el formulario que tiene asignado. | Error reportado, pendiente de reproducción y corrección. Validar que el paciente pueda descargar la plantilla asignada para firmarla y que el acceso a formularios ajenos siga restringido. |
+| OBS-05 | Paquetes | Amada Vida confirmó las reglas de vigencia, vencimiento, abonos y avisos que se detallan debajo. | Reglas confirmadas, pendientes de implementación. |
+| OBS-06 | Finanzas | Dar acceso a la asistente para gestionar pagos por citas y paquetes y registrar ingresos y egresos. | Pendiente de implementación. Definir el registro de movimientos y cómo se muestran los pagos vinculados sin contabilizarlos dos veces. Amplía el alcance de RF-007. |
+
+### OBS-05 · Reglas confirmadas de vigencia y vencimiento
+
+- La vigencia cuenta desde el registro del paquete. Al asignarlo se eligen 1, 3, 6, 9 o 12 meses, o se indica un número de meses personalizado.
+- Al vencer, las sesiones restantes se marcan como usadas y dejan de estar disponibles. Las citas futuras reservadas con ese paquete se cancelan automáticamente y se notifica al paciente, al profesional y a la asistente.
+- Si el paquete vence con sesiones sin consumir, los abonos realizados se conservan sin devolución. Si el paciente recibió sesiones y queda un importe por pagar, se registra como saldo pendiente del paciente.
+- El sistema permite extender la vigencia de un paquete para atender situaciones como la falta de disponibilidad del profesional. Cada prórroga exige un motivo y registra quién la hizo, cuándo y las fechas anterior y nueva de vencimiento.
+- Si queda un pago pendiente, el paciente recibe recordatorios cuando restan 15, 5 y 2 días de vigencia, por push, correo y notificación dentro del sistema. El aviso de 2 días coincide con la anticipación mínima de 48 horas para reservar una cita.
+- El panel de la asistente muestra los paquetes vigentes con pago pendiente desde que les quedan 5 días de vigencia y hasta que vencen o se paga el saldo.
+- La nueva fecha de vencimiento determina los próximos avisos y la aparición del paquete en el panel de la asistente.
 
 ## 23. Validación y aprobación
 
-Pendiente de revisión con Amada Vida. Registrar la versión revisada, el resultado, las condiciones y la fecha. Conservar las firmas en el espacio privado del equipo.
+Amada Vida comunicó las observaciones del apartado 22. Queda por registrar la versión revisada, la fecha de revisión, el resultado de la aprobación y las condiciones acordadas. Conservar las firmas en el espacio privado del equipo.

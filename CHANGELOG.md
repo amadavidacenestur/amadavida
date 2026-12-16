@@ -2,6 +2,27 @@
 
 ## Sin publicar
 
+- La asignación de actividades permite ajustar fechas, frecuencia e indicaciones para cada actividad de un lote.
+
+- El catálogo permite explorar actividades con filtros facetados y vista rápida, asignar varias desde la tabla y guardar protocolos privados a partir de la selección.
+
+- Unifica la asignación de actividades individuales, por categoría y por protocolo, con vista previa y programación por semana.
+
+- Incorpora un catálogo clínico maestro con 18 actividades, taxonomía cerrada e instrucciones diferenciadas para profesionales y pacientes.
+
+- Las ediciones del catálogo de actividades crean una nueva versión y conservan el material de las asignaciones anteriores.
+
+- Agrupa las actividades del catálogo por categoría, permite asignarlas por lote y muestra el total asignado en la ficha del paciente.
+
+- El profesional puede guardar actividades con material adjunto en un catálogo privado y reutilizarlas para asignarlas a sus pacientes.
+
+- Permite a la asistente y al profesional registrar un primer contacto y agendar su entrevista inicial desde el formulario de citas.
+
+- Las citas individuales registradas por un profesional quedan pendientes de pago. El correo al paciente indica el importe y las sesiones realizadas sin pago confirmado aparecen en Pagos y saldos.
+
+- Permite al paciente descargar el formulario de consentimiento asignado y al profesional registrar su motivo de consulta por separado.
+- Agrega vigencia, prórrogas con motivo, cancelación por vencimiento y recordatorios de pago para paquetes de sesiones.
+
 - Permite asignar actividades terapéuticas a un paciente y consultar su avance. El paciente recibe un aviso y puede registrar el progreso o marcar la actividad como completada.
 
 - Vincula paquetes al plan de atención, registra abonos por transferencia o PayPal Sandbox y permite agendar sesiones cubiertas por el paquete.
