@@ -2,6 +2,7 @@
 
 use App\Enums\UserRole;
 use App\Http\Controllers\AccountInvitationController;
+use App\Http\Controllers\ActivityAssignmentController;
 use App\Http\Controllers\AdminUserController;
 use App\Http\Controllers\AppointmentAttendanceController;
 use App\Http\Controllers\AppointmentChangeController;
@@ -17,6 +18,7 @@ use App\Http\Controllers\PatientBillingController;
 use App\Http\Controllers\PayPalAppointmentController;
 use App\Http\Controllers\PlatformNotificationController;
 use App\Http\Controllers\StaffAccountController;
+use App\Http\Controllers\TherapeuticActivityCatalogController;
 use App\Http\Controllers\TherapeuticActivityController;
 use App\Http\Middleware\RequireUserRole;
 use Illuminate\Http\Request;
@@ -65,8 +67,24 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('actividades/{activity}/archivos/{file}', [TherapeuticActivityController::class, 'download'])->name('therapeuticActivities.download');
     Route::patch('mis-actividades/{activity}', [TherapeuticActivityController::class, 'update'])->name('therapeuticActivities.update');
     Route::get('pacientes/{patient}/actividades', [TherapeuticActivityController::class, 'patient'])->name('therapeuticActivities.patient');
+    Route::get('pacientes/{patient}/actividades/asignar', [ActivityAssignmentController::class, 'patient'])->name('therapeuticActivities.assign');
     Route::post('pacientes/{patient}/actividades', [TherapeuticActivityController::class, 'store'])->name('therapeuticActivities.store');
+    Route::post('pacientes/{patient}/actividades/lote', [TherapeuticActivityController::class, 'storeBatch'])->name('therapeuticActivities.storeBatch');
     Route::patch('pacientes/{patient}/actividades/{activity}/revision', [TherapeuticActivityController::class, 'review'])->name('therapeuticActivities.review');
+    Route::middleware(RequireUserRole::class.':'.UserRole::Professional->value.','.UserRole::Administrator->value)
+        ->prefix('catalogo-actividades')->name('therapeuticActivityCatalog.')->group(function () {
+            Route::get('/', [TherapeuticActivityCatalogController::class, 'index'])->name('index');
+            Route::get('/asignar', [ActivityAssignmentController::class, 'catalog'])->name('assign');
+            Route::post('/', [TherapeuticActivityCatalogController::class, 'store'])->name('store');
+            Route::post('/protocolos', [TherapeuticActivityCatalogController::class, 'storeProtocol'])->name('storeProtocol');
+            Route::get('/{template}/vista-rapida', [TherapeuticActivityCatalogController::class, 'preview'])->name('preview');
+            Route::post('/{template}/duplicar', [TherapeuticActivityCatalogController::class, 'duplicate'])->name('duplicate');
+            Route::delete('/{template}', [TherapeuticActivityCatalogController::class, 'destroy'])->name('destroy');
+            Route::patch('/{template}', [TherapeuticActivityCatalogController::class, 'update'])->name('update');
+            Route::patch('/{template}/categoria', [TherapeuticActivityCatalogController::class, 'updateCategory'])->name('updateCategory');
+            Route::get('/{template}/archivos/{file}', [TherapeuticActivityCatalogController::class, 'download'])->name('download');
+        });
+
     Route::get('mis-pagos', [PatientBillingController::class, 'own'])->name('patientBilling.own');
     Route::get('clientes/{patient}/pagos', [PatientBillingController::class, 'forPatient'])->name('patientBilling.forPatient');
     Route::get('dashboard', [AppointmentController::class, 'dashboard'])->name('dashboard');

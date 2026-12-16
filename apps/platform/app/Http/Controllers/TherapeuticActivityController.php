@@ -3,12 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Enums\UserRole;
+use App\Http\Requests\StoreActivityAssignmentRequest;
+use App\Http\Requests\StoreActivityBatchAssignmentRequest;
 use App\Models\TherapeuticActivity;
 use App\Models\TherapeuticActivityFile;
 use App\Models\TherapeuticActivityTemplate;
 use App\Models\User;
 use App\Notifications\TherapeuticActivityAssigned;
 use App\Services\AppointmentAvailability;
+use App\Services\AssignTherapeuticActivities;
 use App\Services\PlatformNotices;
 use App\Services\TherapeuticActivityUploads;
 use Carbon\CarbonImmutable;
@@ -16,7 +19,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
@@ -32,47 +34,37 @@ class TherapeuticActivityController extends Controller
         return $this->show($request, $patient, false);
     }
 
-    public function patient(Request $request, User $patient): Response
+    public function patient(Request $request, User $patient, ActivityAssignmentController $assignments): Response
     {
         $this->authorizeProfessional($request->user(), $patient);
+
+        if ($request->integer('template') > 0 || in_array($request->query('assign'), ['one', 'batch'], true)) {
+            return $assignments->patient($request, $patient);
+        }
 
         return $this->show($request, $patient, true);
     }
 
-    public function store(Request $request, User $patient, TherapeuticActivityUploads $uploads): RedirectResponse
+    public function store(StoreActivityAssignmentRequest $request, User $patient, TherapeuticActivityUploads $uploads, AssignTherapeuticActivities $assignments): RedirectResponse
     {
         $professional = $request->user();
         $this->authorizeProfessional($professional, $patient);
-        $usesTemplate = $request->filled('template_id');
-        $data = $request->validate([
-            ...TherapeuticActivityUploads::RULES,
-            'template_id' => ['nullable', 'integer'],
-            'save_template' => ['sometimes', 'boolean'],
-            'title' => [Rule::excludeIf($usesTemplate), 'required', 'string', 'max:150'],
-            'instructions' => [Rule::excludeIf($usesTemplate), 'required', 'string', 'max:5000'],
-            'due_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:'.CarbonImmutable::now(AppointmentAvailability::TIMEZONE)->toDateString()],
-        ], [
-            'title.*' => 'Escribe un título de hasta 150 caracteres.',
-            'instructions.*' => 'Escribe las instrucciones de la actividad (hasta 5000 caracteres).',
-            'due_on.*' => 'Selecciona una fecha válida, desde hoy en adelante.',
-        ]);
+        $data = $request->validated();
 
-        $uploads->store(array_values($data['attachments'] ?? []), 'material', function (array $files) use ($patient, $professional, $data): void {
+        $uploads->store(array_values($data['attachments'] ?? []), 'material', function (array $files) use ($patient, $professional, $data, $assignments): void {
             $lockedPatient = User::query()->lockForUpdate()->findOrFail($patient->id);
             $this->authorizeProfessional($professional, $lockedPatient);
             $template = isset($data['template_id']) ? TherapeuticActivityTemplate::query()
-                ->where('professional_id', $professional->id)->with('files')->findOrFail((int) $data['template_id']) : null;
-            $activity = TherapeuticActivity::query()->create([
-                'title' => $template->title ?? $data['title'],
-                'instructions' => $template->instructions ?? $data['instructions'],
-                'due_on' => $data['due_on'] ?? null,
-                'patient_id' => $lockedPatient->id,
-                'assigned_by' => $professional->id,
-            ]);
-            $materials = $template?->files->map(fn (TherapeuticActivityFile $file): array => [
-                'name' => $file->name, 'path' => $file->path, 'kind' => 'material',
-            ])->all() ?? [];
-            $activity->files()->createMany([...$materials, ...$files]);
+                ->visibleTo($professional)->current()->with('files')->lockForUpdate()->findOrFail((int) $data['template_id']) : null;
+            $activity = $assignments->create(
+                $professional,
+                $lockedPatient,
+                $template->title ?? $data['title'],
+                $template->instructions ?? $data['instructions'],
+                $data,
+                $template,
+                $files,
+            );
             if ($template === null && ($data['save_template'] ?? false)) {
                 TherapeuticActivityTemplate::query()->create([
                     'professional_id' => $professional->id,
@@ -84,6 +76,17 @@ class TherapeuticActivityController extends Controller
         });
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Actividad asignada.']);
+
+        return to_route('therapeuticActivities.patient', $patient);
+    }
+
+    public function storeBatch(StoreActivityBatchAssignmentRequest $request, User $patient, AssignTherapeuticActivities $assignments): RedirectResponse
+    {
+        $professional = $request->user();
+        $this->authorizeProfessional($professional, $patient);
+        $count = $assignments->assignMany($professional, $patient, $request->validated());
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => $count === 1 ? 'Actividad asignada.' : "Se asignaron {$count} actividades."]);
 
         return to_route('therapeuticActivities.patient', $patient);
     }
@@ -100,6 +103,9 @@ class TherapeuticActivityController extends Controller
 
         $uploads->store(array_values($data['attachments'] ?? []), 'progress', function (array $files) use ($patient, $activity, $data): void {
             $locked = TherapeuticActivity::query()->where('patient_id', $patient->id)->lockForUpdate()->findOrFail($activity->id);
+            if ($locked->starts_on?->toDateString() > CarbonImmutable::now(AppointmentAvailability::TIMEZONE)->toDateString()) {
+                throw ValidationException::withMessages(['progress_note' => 'Podrás registrar tu avance desde la fecha de inicio.']);
+            }
             if ($locked->completed_at !== null) {
                 throw ValidationException::withMessages(['progress_note' => 'Esta actividad ya está completada.']);
             }
@@ -113,7 +119,7 @@ class TherapeuticActivityController extends Controller
 
         Inertia::flash('toast', ['type' => 'success', 'message' => $data['completed'] ? 'Actividad completada.' : 'Avance guardado.']);
 
-        return to_route('therapeuticActivities.own');
+        return to_route('therapeuticActivities.own', ['activity' => $activity->id]);
     }
 
     public function review(Request $request, User $patient, TherapeuticActivity $activity): RedirectResponse
@@ -158,15 +164,26 @@ class TherapeuticActivityController extends Controller
 
     private function show(Request $request, User $patient, bool $professional): Response
     {
+        $today = CarbonImmutable::now(AppointmentAvailability::TIMEZONE)->toDateString();
         $activities = TherapeuticActivity::query()->where('patient_id', $patient->id)
             ->orderByRaw('case when completed_at is null then 0 else 1 end')
-            ->latest()->latest('id')->with('files')->get()->map(fn (TherapeuticActivity $activity): array => [
+            ->latest()->latest('id')->with(['files', 'template'])->get()->map(fn (TherapeuticActivity $activity): array => [
                 'id' => $activity->id,
+                'code' => $activity->template?->code,
+                'scope' => $activity->template?->scope,
+                'category' => $activity->template?->category,
+                'duration' => $activity->template?->clinical_profile['estimated_duration_minutes'] ?? null,
+                'templateVersion' => $activity->template?->version,
+                ...($professional ? ['clinical' => $activity->template?->clinicalSchema()] : []),
                 'title' => $activity->title,
                 'instructions' => $activity->instructions,
                 'attachments' => $activity->files->map(fn (TherapeuticActivityFile $file): array => [
                     'id' => $file->id, 'name' => $file->name, 'kind' => $file->kind,
                 ]),
+                'startsOn' => $activity->starts_on?->toDateString(),
+                'canReport' => $activity->completed_at === null && ($activity->starts_on === null || $activity->starts_on->toDateString() <= $today),
+                'frequency' => $activity->frequency,
+                'assignmentNotes' => $activity->assignment_notes,
                 'dueOn' => $activity->due_on?->toDateString(),
                 'progress' => $activity->progress,
                 'assignedOn' => $activity->created_at?->setTimezone(AppointmentAvailability::TIMEZONE)->toDateString(),
@@ -179,12 +196,7 @@ class TherapeuticActivityController extends Controller
             'patient' => $professional ? $patient->only(['id', 'name']) : null,
             'activities' => $activities,
             'selectedActivityId' => $request->integer('activity') ?: null,
-            'templates' => $professional ? TherapeuticActivityTemplate::query()
-                ->where('professional_id', $request->user()->id)->latest('id')->withCount('files')->get()
-                ->map(fn (TherapeuticActivityTemplate $template): array => [
-                    'id' => $template->id, 'title' => $template->title,
-                    'instructions' => $template->instructions, 'fileCount' => $template->files_count,
-                ]) : [],
+            'protocols' => $professional ? AssignTherapeuticActivities::protocolOptions($request->user()) : [],
         ])->toResponse($request);
         $response->headers->set('Cache-Control', 'private, no-store');
 

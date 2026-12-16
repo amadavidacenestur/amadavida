@@ -2,6 +2,7 @@ import { usePage } from '@inertiajs/vue3';
 import {
     Calendar,
     CalendarDays,
+    BookOpen,
     LayoutGrid,
     Inbox,
     FileText,
@@ -16,6 +17,7 @@ import { index as adminUsers } from '@/routes/admin/users';
 import { appointments, calendar, internalAppointments } from '@/routes/agenda';
 import { index as clinicalRecords } from '@/routes/clinicalRecords';
 import { index as consents } from '@/routes/consents';
+import { index as activityCatalog } from '@/routes/therapeuticActivityCatalog';
 import { own as therapeuticActivities } from '@/routes/therapeuticActivities';
 import { own as patientBilling } from '@/routes/patientBilling';
 import { index as intakeRequests } from '@/routes/intake';
@@ -51,6 +53,11 @@ export function usePlatformNavigation() {
                           title: 'Pacientes',
                           href: clinicalRecords(),
                           icon: ClipboardList,
+                      },
+                      {
+                          title: 'Catálogo de actividades',
+                          href: activityCatalog(),
+                          icon: BookOpen,
                       },
                   ]
                 : []),
@@ -107,6 +114,11 @@ export function usePlatformNavigation() {
                           title: 'Usuarios',
                           href: adminUsers(),
                           icon: Users,
+                      },
+                      {
+                          title: 'Catálogo de actividades',
+                          href: activityCatalog(),
+                          icon: BookOpen,
                       },
                   ]
                 : []),

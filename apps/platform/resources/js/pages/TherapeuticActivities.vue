@@ -1,47 +1,65 @@
 <script setup lang="ts">
-import { Head, setLayoutProps, useForm } from '@inertiajs/vue3';
-import { ClipboardCheck, ClipboardList } from '@lucide/vue';
+import { Head, Link, setLayoutProps, useForm } from '@inertiajs/vue3';
+import {
+    CalendarClock,
+    CircleCheck,
+    ClipboardCheck,
+    ClipboardList,
+    Clock3,
+    PencilLine,
+    ShieldCheck,
+} from '@lucide/vue';
 import { createColumnHelper } from '@tanstack/vue-table';
-import { computed, h, ref, watch } from 'vue';
+import { computed, h, ref, watch, watchEffect } from 'vue';
 import DataTable from '@/components/DataTable.vue';
 import type { DataTableFeatures } from '@/components/dataTableFeatures';
 import MobileTableRow from '@/components/MobileTableRow.vue';
-import DateFilterPicker from '@/components/DateFilterPicker.vue';
 import InputError from '@/components/InputError.vue';
-import PaymentSheetContent from '@/components/PaymentSheetContent.vue';
+import ActivityAttachmentField from '@/components/ActivityAttachmentField.vue';
+import ActivityAttachments from '@/components/ActivityAttachments.vue';
+import ActivityRichText from '@/components/ActivityRichText.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
-import { Sheet } from '@/components/ui/sheet';
+import { Textarea } from '@/components/ui/textarea';
 import { describeCompactDate } from '@/lib/localDate';
 import { dashboard } from '@/routes';
 import { index as patients, show } from '@/routes/clinicalRecords';
 import {
+    assign as assignActivities,
     download,
     own,
     review,
     patient as patientActivities,
-    store,
     update,
 } from '@/routes/therapeuticActivities';
+
+import { index as activityCatalog } from '@/routes/therapeuticActivityCatalog';
+
+import type { BreadcrumbItem } from '@/types';
+
+import ClinicalActivitySummary from '@/components/ClinicalActivitySummary.vue';
+import { categoryLabel, type ClinicalActivity } from '@/types/clinicalActivity';
 
 type Activity = {
     id: number;
     title: string;
     instructions: string;
+    code: string | null;
+    scope: 'system' | 'custom' | null;
+    category: string | null;
+    duration: number | null;
     dueOn: string | null;
+    startsOn: string | null;
+    canReport: boolean;
+    frequency: string | null;
+    assignmentNotes: string | null;
     progress: string | null;
     assignedOn: string | null;
     completedOn: string | null;
     reviewedOn: string | null;
+    templateVersion: number | null;
+    clinical?: ClinicalActivity | null;
     attachments: { id: number; name: string; kind: 'material' | 'progress' }[];
 };
 
@@ -49,51 +67,68 @@ const props = defineProps<{
     patient: { id: number; name: string } | null;
     activities: Activity[];
     selectedActivityId: number | null;
-    templates: {
-        id: number;
-        title: string;
-        instructions: string;
-        fileCount: number;
-    }[];
 }>();
 
 const title = props.patient ? 'Actividades terapéuticas' : 'Mis actividades';
-const assigning = ref(false);
-const selectedId = ref<number | null>(null);
 const selected = computed(() =>
-    props.activities.find((entry) => entry.id === selectedId.value),
+    props.activities.find((entry) => entry.id === props.selectedActivityId),
 );
+const activityAttachments = computed(() => {
+    const activity = selected.value;
+    return activity
+        ? activity.attachments.map((file) => ({
+              name: file.name,
+              description:
+                  file.kind === 'material'
+                      ? 'Material de la actividad'
+                      : 'Adjunto del avance',
+              href: download.url({ activity: activity.id, file: file.id }),
+          }))
+        : [];
+});
 const confirmingReview = ref(false);
 const reviewForm = useForm({});
-const detailOpen = ref(false);
-const assignment = useForm({
-    title: '',
-    instructions: '',
-    due_on: '',
-    template_id: '',
-    save_template: false,
-    attachments: [] as File[],
-});
-const template = computed(() =>
-    props.templates.find((item) => String(item.id) === assignment.template_id),
-);
-const acceptedAttachments = '.pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.txt';
-
-function filesFrom(event: Event): File[] {
-    return event.target instanceof HTMLInputElement
-        ? Array.from(event.target.files ?? [])
-        : [];
-}
 const report = useForm({
     progress_note: '',
     completed: false,
     attachments: [] as File[],
 });
 
+const statuses = {
+    reviewed: {
+        label: 'Revisada',
+        icon: ClipboardCheck,
+        tone: 'bg-emerald-50 text-emerald-800',
+    },
+    complete: {
+        label: 'Completada',
+        icon: CircleCheck,
+        tone: 'bg-emerald-50 text-emerald-800',
+    },
+    in_progress: {
+        label: 'En curso',
+        icon: PencilLine,
+        tone: 'bg-blue-50 text-blue-800',
+    },
+    scheduled: {
+        label: 'Programada',
+        icon: CalendarClock,
+        tone: 'bg-violet-50 text-violet-900',
+    },
+    pending: {
+        label: 'Pendiente',
+        icon: ClipboardList,
+        tone: 'bg-amber-50 text-amber-800',
+    },
+};
+function statusKey(activity: Activity): keyof typeof statuses {
+    if (activity.reviewedOn) return 'reviewed';
+    if (activity.completedOn) return 'complete';
+    if (!activity.canReport) return 'scheduled';
+    return activity.progress ? 'in_progress' : 'pending';
+}
 function activityStatus(activity: Activity) {
-    if (activity.reviewedOn) return 'Revisada';
-    if (activity.completedOn) return 'Completada';
-    return activity.progress ? 'En curso' : 'Pendiente';
+    return statuses[statusKey(activity)];
 }
 
 function activityHref(activity: Activity) {
@@ -109,6 +144,63 @@ const columns = column.columns([
         header: 'Actividad',
         sortFn: 'text',
         enableHiding: false,
+        cell: ({ row }) =>
+            h('div', { class: 'grid gap-1 whitespace-normal' }, [
+                h('span', { class: 'font-semibold' }, row.original.title),
+                row.original.code
+                    ? h(
+                          'span',
+                          { class: 'font-mono text-xs text-muted-foreground' },
+                          row.original.code,
+                      )
+                    : null,
+                row.original.scope === 'system'
+                    ? h(Badge, { variant: 'outline' }, () => [
+                          h(ShieldCheck, { 'aria-hidden': true }),
+                          'Estándar',
+                      ])
+                    : row.original.scope === 'custom' && props.patient
+                      ? h(Badge, { variant: 'secondary' }, () => 'Propia')
+                      : null,
+            ]),
+    }),
+    column.accessor('category', {
+        header: 'Categoría',
+        cell: ({ row }) =>
+            row.original.category
+                ? h(
+                      Badge,
+                      {
+                          variant: 'outline',
+                          class: 'bg-secondary text-secondary-foreground',
+                      },
+                      () => categoryLabel(row.original.category),
+                  )
+                : '—',
+    }),
+    column.accessor('duration', {
+        header: 'Duración y frecuencia',
+        cell: ({ row }) =>
+            h('div', { class: 'grid gap-1 whitespace-normal' }, [
+                row.original.duration
+                    ? h(
+                          'span',
+                          {
+                              class: 'flex items-center gap-1 text-xs text-muted-foreground',
+                          },
+                          [
+                              h(Clock3, {
+                                  'aria-hidden': true,
+                                  class: 'size-3.5',
+                              }),
+                              `${row.original.duration} min`,
+                          ],
+                      )
+                    : null,
+                row.original.frequency
+                    ? h('span', { class: 'text-xs' }, row.original.frequency)
+                    : null,
+            ]),
     }),
     column.accessor('assignedOn', {
         header: 'Asignación',
@@ -129,13 +221,17 @@ const columns = column.columns([
                 ? describeCompactDate(row.original.completedOn)
                 : '—',
     }),
-    column.accessor(activityStatus, {
+    column.accessor(statusKey, {
         id: 'status',
         header: 'Estado',
-        cell: ({ row }) =>
-            h(Badge, { variant: 'outline' }, () =>
-                activityStatus(row.original),
-            ),
+        filterFn: 'equalsString',
+        cell: ({ row }) => {
+            const status = activityStatus(row.original);
+            return h(Badge, { variant: 'outline', class: status.tone }, () => [
+                h(status.icon, { 'aria-hidden': true }),
+                status.label,
+            ]);
+        },
     }),
 ]);
 
@@ -152,44 +248,51 @@ function confirmReview() {
     );
 }
 
-setLayoutProps({
-    breadcrumbs: props.patient
+const heading = computed(() => selected.value?.title ?? title);
+const listHref = computed(() =>
+    props.patient ? patientActivities(props.patient.id) : own(),
+);
+const assignmentHref = computed(() =>
+    props.patient ? assignActivities(props.patient.id) : null,
+);
+const batchHref = computed(() =>
+    props.patient
+        ? assignActivities(props.patient.id, { query: { batch: 1 } })
+        : null,
+);
+const statusOptions = Object.entries(statuses).map(([value, entry]) => ({
+    value,
+    label: entry.label,
+}));
+
+watchEffect(() => {
+    const breadcrumbs: BreadcrumbItem[] = props.patient
         ? [
               { title: 'Pacientes', href: patients() },
               { title: props.patient.name, href: show(props.patient.id) },
-              { title, href: patientActivities(props.patient.id) },
           ]
-        : [
-              { title: 'Panel', href: dashboard() },
-              { title, href: own() },
-          ],
+        : [{ title: 'Panel', href: dashboard() }];
+    breadcrumbs.push({ title, href: listHref.value });
+    if (selected.value)
+        breadcrumbs.push({
+            title: heading.value,
+            href: activityHref(selected.value),
+        });
+    setLayoutProps({
+        breadcrumbs,
+        actionLink:
+            !selected.value && assignmentHref.value
+                ? { title: 'Asignar actividad', href: assignmentHref.value }
+                : null,
+    });
 });
 
-function assign() {
-    if (!props.patient) return;
-    assignment.post(store.url(props.patient.id), {
-        forceFormData: true,
-        preserveScroll: true,
-        onSuccess: () => {
-            assignment.resetAndClearErrors();
-            assigning.value = false;
-        },
-    });
-}
-
-function openDetail(activity: Activity) {
-    selectedId.value = activity.id;
-    confirmingReview.value = false;
-    report.resetAndClearErrors();
-    report.progress_note = activity.progress ?? '';
-    detailOpen.value = true;
-}
-
 watch(
-    [() => props.selectedActivityId, () => props.activities],
-    ([id]) => {
-        const activity = props.activities.find((entry) => entry.id === id);
-        if (activity) openDetail(activity);
+    selected,
+    (activity) => {
+        confirmingReview.value = false;
+        report.resetAndClearErrors();
+        report.progress_note = activity?.progress ?? '';
     },
     { immediate: true },
 );
@@ -202,29 +305,39 @@ function saveProgress(completed: boolean) {
         .post(update.url(selected.value.id), {
             forceFormData: true,
             preserveScroll: true,
-            onSuccess: () => {
-                detailOpen.value = false;
-            },
         });
 }
 </script>
 
 <template>
-    <Head :title="title" />
-    <section class="grid w-full min-w-0 gap-4 p-4 sm:p-6">
-        <div class="grid gap-2 sm:flex sm:items-center sm:justify-between">
-            <h1 class="text-xl font-semibold">{{ title }}</h1>
+    <Head :title="heading" />
+    <section v-if="!selected" class="grid w-full min-w-0 gap-4 p-4 sm:p-6">
+        <h1 class="sr-only">{{ title }}</h1>
+        <div v-if="patient" class="grid gap-2 sm:flex sm:justify-end">
             <Button
-                v-if="patient"
+                v-if="batchHref"
+                as-child
+                variant="outline"
                 class="min-h-11 w-full sm:w-fit"
-                @click="assigning = true"
-                >Asignar actividad</Button
             >
+                <Link :href="batchHref">Asignar por lote</Link>
+            </Button>
+            <Button as-child variant="outline" class="min-h-11 w-full sm:w-fit">
+                <Link :href="activityCatalog()">Ver catálogo</Link>
+            </Button>
         </div>
         <DataTable
             :data="activities"
             :columns="columns"
             :row-href="activityHref"
+            :filters="[
+                {
+                    id: 'status',
+                    label: 'Estado',
+                    mobileChips: true,
+                    options: statusOptions,
+                },
+            ]"
             search-label="Buscar actividades"
             empty-message="Todavía no hay actividades asignadas."
         >
@@ -235,11 +348,14 @@ function saveProgress(completed: boolean) {
                         :key="activity.id"
                         :href="activityHref(activity)"
                         :title="activity.title"
-                        :status="activityStatus(activity)"
+                        :status="activityStatus(activity).label"
+                        :status-class="activityStatus(activity).tone"
                         :subtitle="
-                            activity.assignedOn
-                                ? `Asignada · ${describeCompactDate(activity.assignedOn)}`
-                                : undefined
+                            activity.category
+                                ? categoryLabel(activity.category)
+                                : activity.assignedOn
+                                  ? `Asignada · ${describeCompactDate(activity.assignedOn)}`
+                                  : undefined
                         "
                         :metadata="
                             activity.completedOn
@@ -251,14 +367,11 @@ function saveProgress(completed: boolean) {
                     >
                         <template #icon>
                             <span
-                                class="grid size-7 place-items-center rounded-full bg-accent text-primary"
+                                class="grid size-7 place-items-center rounded-full"
+                                :class="activityStatus(activity).tone"
                             >
                                 <component
-                                    :is="
-                                        activity.completedOn
-                                            ? ClipboardCheck
-                                            : ClipboardList
-                                    "
+                                    :is="activityStatus(activity).icon"
                                     class="size-3.5"
                                     aria-hidden="true"
                                 />
@@ -270,245 +383,124 @@ function saveProgress(completed: boolean) {
         </DataTable>
     </section>
 
-    <Sheet v-model:open="assigning">
-        <PaymentSheetContent
-            title="Asignar actividad"
-            :description="patient?.name ?? ''"
+    <section
+        v-else-if="selected"
+        class="mx-auto grid w-full max-w-3xl gap-4 p-4 sm:p-6"
+    >
+        <div class="grid gap-1">
+            <div class="flex flex-wrap items-center gap-2">
+                <h1 class="text-xl font-semibold">{{ selected.title }}</h1>
+                <Badge v-if="selected.templateVersion" variant="secondary"
+                    >Versión {{ selected.templateVersion }}</Badge
+                >
+            </div>
+            <p v-if="selected.startsOn" class="text-sm text-muted-foreground">
+                Inicio · {{ describeCompactDate(selected.startsOn) }}
+            </p>
+            <p v-if="selected.frequency" class="text-sm text-muted-foreground">
+                Frecuencia · {{ selected.frequency }}
+            </p>
+            <p v-if="selected.dueOn" class="text-sm text-muted-foreground">
+                Entrega · {{ describeCompactDate(selected.dueOn) }}
+            </p>
+        </div>
+        <ActivityRichText
+            :model-value="selected.instructions"
+            label="Instrucciones"
+            readonly
+        />
+        <section v-if="selected.assignmentNotes" class="grid gap-1 text-sm">
+            <h2 class="font-medium">Indicaciones para el paciente</h2>
+            <p class="whitespace-pre-wrap">{{ selected.assignmentNotes }}</p>
+        </section>
+        <ActivityAttachments :entries="activityAttachments" />
+        <ClinicalActivitySummary
+            v-if="patient && selected.clinical"
+            :activity="selected.clinical"
+        />
+        <form
+            v-if="!patient && selected.canReport"
+            novalidate
+            class="grid gap-3"
+            @submit.prevent="saveProgress(false)"
         >
-            <form novalidate class="grid gap-4" @submit.prevent="assign">
-                <div v-if="templates.length" class="grid gap-2">
-                    <Label for="activity-template">Plantilla</Label>
-                    <Select
-                        :model-value="assignment.template_id || 'new'"
-                        @update:model-value="
-                            assignment.template_id =
-                                $event === 'new' ? '' : String($event)
-                        "
-                    >
-                        <SelectTrigger id="activity-template" class="w-full"
-                            ><SelectValue
-                        /></SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="new"
-                                >Crear actividad nueva</SelectItem
-                            >
-                            <SelectItem
-                                v-for="item in templates"
-                                :key="item.id"
-                                :value="String(item.id)"
-                                >{{ item.title }}</SelectItem
-                            >
-                        </SelectContent>
-                    </Select>
-                    <InputError :message="assignment.errors.template_id" />
-                </div>
-                <div v-if="template" class="grid gap-2 border-y py-3 text-sm">
-                    <p class="wrap-anywhere whitespace-pre-wrap">
-                        {{ template.instructions }}
-                    </p>
-                    <p v-if="template.fileCount" class="text-muted-foreground">
-                        Incluye {{ template.fileCount }}
-                        {{ template.fileCount === 1 ? 'archivo' : 'archivos' }}
-                        de la plantilla.
-                    </p>
-                </div>
-                <template v-else>
-                    <div class="grid gap-2">
-                        <Label for="activity-title">Título</Label>
-                        <Input id="activity-title" v-model="assignment.title" />
-                        <InputError :message="assignment.errors.title" />
-                    </div>
-                    <div class="grid gap-2">
-                        <Label for="activity-instructions">Instrucciones</Label>
-                        <textarea
-                            id="activity-instructions"
-                            v-model="assignment.instructions"
-                            rows="5"
-                            class="rounded-md border border-input bg-background p-3 text-sm"
-                        />
-                        <InputError :message="assignment.errors.instructions" />
-                    </div>
-                    <label class="flex items-center gap-2 text-sm">
-                        <input
-                            v-model="assignment.save_template"
-                            type="checkbox"
-                            class="size-4 accent-primary"
-                        />
-                        Guardar como plantilla reutilizable
-                    </label>
-                </template>
-                <div class="grid gap-2">
-                    <Label for="activity-attachment"
-                        >Material adjunto (opcional)</Label
-                    >
-                    <Input
-                        id="activity-attachment"
-                        type="file"
-                        multiple
-                        :accept="acceptedAttachments"
-                        @change="assignment.attachments = filesFrom($event)"
-                    />
-                    <p class="text-xs text-muted-foreground">
-                        Hasta 5 archivos de 5 MB cada uno. PDF, imágenes, DOCX,
-                        XLSX o TXT.
-                    </p>
-                    <InputError :message="assignment.errors.attachments" />
-                    <InputError
-                        v-for="(_, index) in assignment.attachments"
-                        :key="index"
-                        :message="assignment.errors[`attachments.${index}`]"
-                    />
-                </div>
-                <div class="grid gap-2">
-                    <Label for="activity-due-on"
-                        >Fecha de entrega (opcional)</Label
-                    >
-                    <DateFilterPicker
-                        v-model="assignment.due_on"
-                        label="Fecha de entrega"
-                        trigger-id="activity-due-on"
-                        :show-label="false"
-                        trigger-class="md:w-full"
-                    />
-                    <InputError :message="assignment.errors.due_on" />
-                </div>
+            <Label for="activity-progress">Mi avance (opcional)</Label>
+            <Textarea
+                id="activity-progress"
+                v-model="report.progress_note"
+                rows="5"
+            />
+            <InputError :message="report.errors.progress_note" />
+            <ActivityAttachmentField
+                id="activity-progress-attachment"
+                v-model="report.attachments"
+                label="Adjuntar archivos al avance (opcional)"
+                :errors="report.errors"
+                :busy="report.processing"
+            />
+
+            <div class="grid gap-2 sm:grid-cols-2">
                 <Button
                     type="submit"
+                    variant="outline"
                     class="min-h-11"
-                    :disabled="assignment.processing"
-                    >Asignar actividad</Button
+                    :disabled="report.processing"
+                    >Guardar avance</Button
                 >
-            </form>
-        </PaymentSheetContent>
-    </Sheet>
-
-    <Sheet v-model:open="detailOpen">
-        <PaymentSheetContent
-            v-if="selected"
-            :title="selected.title"
-            :description="
-                selected.dueOn
-                    ? `Entrega · ${describeCompactDate(selected.dueOn)}`
-                    : 'Actividad terapéutica'
-            "
+                <Button
+                    type="button"
+                    class="min-h-11"
+                    :disabled="report.processing"
+                    @click="saveProgress(true)"
+                    >Marcar como completada</Button
+                >
+            </div>
+        </form>
+        <p
+            v-else-if="!patient && !selected.completedOn"
+            class="text-sm text-muted-foreground"
         >
-            <p class="text-sm wrap-anywhere whitespace-pre-wrap">
-                {{ selected.instructions }}
+            Podrás registrar tu avance desde la fecha de inicio.
+        </p>
+        <div v-else class="grid gap-1 border-t pt-3 text-sm">
+            <p v-if="selected.completedOn" class="text-muted-foreground">
+                Completada el
+                {{ describeCompactDate(selected.completedOn) }}
             </p>
-            <ul v-if="selected.attachments.length" class="grid gap-2 text-sm">
-                <li v-for="file in selected.attachments" :key="file.id">
-                    <a
-                        :href="
-                            download.url({
-                                activity: selected.id,
-                                file: file.id,
-                            })
-                        "
-                        class="grid gap-1 rounded-md border p-3 hover:bg-muted"
-                    >
-                        <span class="text-xs text-muted-foreground">{{
-                            file.kind === 'material'
-                                ? 'Material de la actividad'
-                                : 'Adjunto del avance'
-                        }}</span>
-                        <span class="font-medium wrap-anywhere">{{
-                            file.name
-                        }}</span>
-                    </a>
-                </li>
-            </ul>
-            <form
-                v-if="!patient && !selected.completedOn"
-                novalidate
-                class="grid gap-3"
-                @submit.prevent="saveProgress(false)"
+            <h3 class="font-medium">Avance del paciente</h3>
+            <p class="wrap-anywhere whitespace-pre-wrap">
+                {{ selected.progress || 'Sin avance registrado.' }}
+            </p>
+        </div>
+        <p v-if="selected.reviewedOn" class="text-sm text-muted-foreground">
+            Revisada el {{ describeCompactDate(selected.reviewedOn) }}
+        </p>
+        <div v-else-if="patient && selected.completedOn" class="grid gap-2">
+            <Button
+                v-if="!confirmingReview"
+                class="min-h-11"
+                @click="confirmingReview = true"
             >
-                <Label for="activity-progress">Mi avance (opcional)</Label>
-                <textarea
-                    id="activity-progress"
-                    v-model="report.progress_note"
-                    rows="5"
-                    class="rounded-md border border-input bg-background p-3 text-sm"
-                />
-                <InputError :message="report.errors.progress_note" />
-                <Label for="activity-progress-attachment"
-                    >Adjuntar archivos al avance (opcional)</Label
-                >
-                <Input
-                    id="activity-progress-attachment"
-                    type="file"
-                    multiple
-                    :accept="acceptedAttachments"
-                    @change="report.attachments = filesFrom($event)"
-                />
-                <p class="text-xs text-muted-foreground">
-                    Hasta 5 archivos de 5 MB cada uno. PDF, imágenes, DOCX, XLSX
-                    o TXT.
+                <ClipboardCheck aria-hidden="true" /> Marcar como revisada
+            </Button>
+            <template v-else>
+                <p class="text-sm font-medium">
+                    ¿Confirmas que revisaste esta actividad?
                 </p>
-                <InputError :message="report.errors.attachments" />
-                <InputError
-                    v-for="(_, index) in report.attachments"
-                    :key="index"
-                    :message="report.errors[`attachments.${index}`]"
-                />
-
-                <div class="grid gap-2 sm:grid-cols-2">
+                <div class="grid grid-cols-2 gap-2">
                     <Button
-                        type="submit"
                         variant="outline"
-                        class="min-h-11"
-                        :disabled="report.processing"
-                        >Guardar avance</Button
+                        :disabled="reviewForm.processing"
+                        @click="confirmingReview = false"
+                        >Volver</Button
                     >
                     <Button
-                        type="button"
-                        class="min-h-11"
-                        :disabled="report.processing"
-                        @click="saveProgress(true)"
-                        >Marcar como completada</Button
+                        :disabled="reviewForm.processing"
+                        @click="confirmReview"
+                        >Confirmar revisión</Button
                     >
                 </div>
-            </form>
-            <div v-else class="grid gap-1 border-t pt-3 text-sm">
-                <p v-if="selected.completedOn" class="text-muted-foreground">
-                    Completada el
-                    {{ describeCompactDate(selected.completedOn) }}
-                </p>
-                <h3 class="font-medium">Avance del paciente</h3>
-                <p class="wrap-anywhere whitespace-pre-wrap">
-                    {{ selected.progress || 'Sin avance registrado.' }}
-                </p>
-            </div>
-            <p v-if="selected.reviewedOn" class="text-sm text-muted-foreground">
-                Revisada el {{ describeCompactDate(selected.reviewedOn) }}
-            </p>
-            <div v-else-if="patient && selected.completedOn" class="grid gap-2">
-                <Button
-                    v-if="!confirmingReview"
-                    class="min-h-11"
-                    @click="confirmingReview = true"
-                >
-                    <ClipboardCheck aria-hidden="true" /> Marcar como revisada
-                </Button>
-                <template v-else>
-                    <p class="text-sm font-medium">
-                        ¿Confirmas que revisaste esta actividad?
-                    </p>
-                    <div class="grid grid-cols-2 gap-2">
-                        <Button
-                            variant="outline"
-                            :disabled="reviewForm.processing"
-                            @click="confirmingReview = false"
-                            >Volver</Button
-                        >
-                        <Button
-                            :disabled="reviewForm.processing"
-                            @click="confirmReview"
-                            >Confirmar revisión</Button
-                        >
-                    </div>
-                </template>
-            </div>
-        </PaymentSheetContent>
-    </Sheet>
+            </template>
+        </div>
+    </section>
 </template>
