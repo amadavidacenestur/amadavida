@@ -105,7 +105,10 @@ test('the professional panel scopes appointments to the Quito date and interview
             ->has('appointments', 5)
             ->where('appointments.0.is_initial_interview', true));
     $this->get(route('agenda.internalAppointments', ['date' => '2026-12-02']))
-        ->assertInertia(fn (AssertableInertia $page) => $page->has('appointments', 3));
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('appointments', 3)
+            ->where('listFilters.date', '2026-12-02')
+            ->where('listFilters.professionalId', null));
 
     $professional->forceFill(['availability_schedule' => [
         'duration_minutes' => 60,

@@ -4,9 +4,11 @@ use App\Enums\UserRole;
 use App\Models\Appointment;
 use App\Models\User;
 use App\Notifications\AppointmentActivity;
+use App\Notifications\AppointmentScheduleMail;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -88,6 +90,14 @@ test('an assistant and professional can register appointments outside the custom
     $this->post(route('agenda.storeInternalAppointment'), $selection)->assertRedirect();
     $this->actingAs($professional)->postJson(route('agenda.storeInternalAppointment'), $selection)
         ->assertUnprocessable()->assertJsonValidationErrors('starts_at');
+
+    $this->get(route('agenda.internalAppointments', ['request' => 1, 'date' => '2026-11-29']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('date', '2026-11-30')
+            ->missing('availableDays.2026-11-29'));
+    $this->postJson(route('agenda.storeInternalAppointment'), array_replace($selection, [
+        'starts_at' => '2026-11-29T11:00',
+    ]))->assertUnprocessable()->assertJsonValidationErrors('starts_at');
 
     $this->post(route('agenda.storeInternalAppointment'), array_replace($selection, [
         'client_id' => User::factory()->create()->id,
@@ -222,6 +232,15 @@ test('the internal calendar suggests same-day hours that public booking cannot o
         ->assertInertia(fn (Assert $page) => $page
             ->where('availableDays.2026-11-30', 2)
             ->where('slots.0.start', '2026-11-30T10:00'));
+
+    $this->get(route('agenda.internalAppointments', $filters))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('listFilters.date', '2026-11-30')
+            ->where('listFilters.professionalId', $professional->id));
+    $this->get(route('agenda.internalAppointments'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('listFilters.date', null)
+            ->where('listFilters.professionalId', null));
 
     $this->actingAs(User::factory()->create())
         ->get(route('agenda.appointments', $filters))
@@ -430,4 +449,45 @@ test('the first regular appointment assigns the professional and only that profe
         'professional_id' => $first->id, 'starts_at' => '2026-12-03T10:00', 'reason' => 'Motivo ficticio',
     ])->assertRedirect();
     expect(Appointment::query()->latest('id')->firstOrFail()->professional_id)->toBe($next->id);
+});
+
+test('an individual appointment booked by the professional is payable and only becomes a debt after attendance', function () {
+    Notification::fake();
+    $professional = User::factory()->create(['role' => UserRole::Professional, 'availability_schedule' => [
+        'duration_minutes' => 60,
+        'days' => array_fill(0, 7, [['start' => '09:00', 'end' => '12:00']]),
+    ]]);
+    $patient = User::factory()->create(['assigned_professional_id' => $professional->id]);
+    $booking = ['client_id' => $patient->id, 'reason' => 'Consulta ficticia'];
+    $store = route('agenda.storeInternalAppointment');
+
+    $this->actingAs($professional)->post($store, $booking + ['starts_at' => '2026-12-02T10:00'])->assertRedirect();
+    $appointment = Appointment::query()->sole();
+    expect($appointment->status)->toBe(Appointment::PAYMENT_PENDING)
+        ->and($appointment->hasOutstandingSessionBalance())->toBeFalse()
+        ->and($appointment->paymentDeadline())->toBeNull();
+    Notification::assertSentTo($patient, AppointmentScheduleMail::class,
+        fn ($notice) => in_array('Valor a pagar: USD 20.00.', $notice->toMail($patient)->introLines, true));
+
+    $this->actingAs($patient)->get(route('patientBilling.own'))->assertInertia(fn (Assert $page) => $page
+        ->where('balance.total', '0.00'));
+
+    $this->travel(1)->day();
+    $this->actingAs($professional)->postJson($store, $booking + ['starts_at' => '2026-12-02T10:00'])
+        ->assertUnprocessable()->assertJsonValidationErrors('starts_at');
+
+    $this->travel(2)->days();
+    $this->patch(route('agenda.recordAttendance', $appointment), [
+        'attendance' => Appointment::ATTENDED, 'content' => 'Evolución ficticia.',
+    ])->assertRedirect();
+
+    $this->actingAs($patient)->get(route('patientBilling.own'))->assertInertia(fn (Assert $page) => $page
+        ->where('balance.total', '20.00')->where('balance.sessions.0.id', $appointment->id));
+    $this->post(route('agenda.storeTransfer', $appointment), [
+        'bank' => 'Banco ficticio', 'paid_on' => '2026-12-03', 'voucher' => 'PRUEBA-01',
+        'receipt' => UploadedFile::fake()->create('comprobante.pdf', 8, 'application/pdf'),
+    ])->assertRedirect();
+    $this->actingAs(User::factory()->create(['role' => UserRole::Assistant]))
+        ->patch(route('agenda.verifyPayment', $appointment))->assertRedirect();
+    expect($appointment->refresh()->hasOutstandingSessionBalance())->toBeFalse();
 });

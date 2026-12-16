@@ -26,6 +26,10 @@ class Appointment extends Model
 
     public const string CONFIRMED = 'confirmed';
 
+    public const string PAYMENT_PENDING = 'payment_pending';
+
+    public const array SCHEDULED_STATUSES = [self::CONFIRMED, self::PAYMENT_PENDING];
+
     public const string CANCELLED = 'cancelled';
 
     public const string ATTENDED = 'attended';
@@ -82,14 +86,13 @@ class Appointment extends Model
 
     public function hasOutstandingSessionBalance(): bool
     {
-        return $this->status === self::CONFIRMED
-            && $this->attendance === self::ATTENDED
+        return $this->attendance === self::ATTENDED
             && $this->hasUnpaidSessionRate();
     }
 
     public function hasUnpaidSessionRate(): bool
     {
-        return $this->status === self::CONFIRMED
+        return in_array($this->status, self::SCHEDULED_STATUSES, true)
             && $this->attendance !== self::NOT_ATTENDED
             && $this->session_price_usd !== null
             && $this->session_price_usd > 0
@@ -99,7 +102,7 @@ class Appointment extends Model
     /** @param Builder<Appointment> $query */
     public function scopeOutstandingSessionBalance(Builder $query): void
     {
-        $query->where('status', self::CONFIRMED)
+        $query->whereIn('status', self::SCHEDULED_STATUSES)
             ->where('attendance', self::ATTENDED)->where('session_price_usd', '>', 0)->whereNull('payment_verified_at');
     }
 
@@ -108,7 +111,7 @@ class Appointment extends Model
     {
         $query->blocking()->where(fn (Builder $payment) => $payment
             ->whereIn('status', [self::HELD, self::REGISTERED])
-            ->orWhere(fn (Builder $balance) => $balance->where('status', self::CONFIRMED)
+            ->orWhere(fn (Builder $balance) => $balance->whereIn('status', self::SCHEDULED_STATUSES)
                 ->where(fn (Builder $attendance) => $attendance->whereNull('attendance')->orWhere('attendance', self::ATTENDED))
                 ->where('session_price_usd', '>', 0)->whereNull('payment_verified_at')));
     }
@@ -133,7 +136,7 @@ class Appointment extends Model
     public function scopeBlocking(Builder $query): void
     {
         $query->where(fn (Builder $active) => $active
-            ->where('status', self::CONFIRMED)
+            ->whereIn('status', self::SCHEDULED_STATUSES)
             ->orWhere(fn (Builder $pending) => $pending
                 ->whereIn('status', [self::HELD, self::REGISTERED])
                 ->where('created_at', '>', now()->subHours(AppointmentAvailability::HOLD_HOURS))

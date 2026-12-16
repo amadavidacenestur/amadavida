@@ -13,6 +13,7 @@ import CarePackageSection, {
 } from '@/components/CarePackageSection.vue';
 import ClinicalNoteForm from '@/components/ClinicalNoteForm.vue';
 import ClinicalSectionForm from '@/components/ClinicalSectionForm.vue';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription } from '@/components/ui/empty';
 import { describeCompactDate, describeCompactMoment } from '@/lib/localDate';
@@ -27,11 +28,14 @@ import {
 } from '@/routes/clinicalRecords';
 
 const props = defineProps<{
-    nextAppointment: {
+    assignedActivityCount: number;
+    upcomingAppointments: {
         id: number;
         startsAt: string;
         professional: string | null;
-    } | null;
+        status: string;
+        packagePaid: boolean | null;
+    }[];
     carePackages: CarePackageSummary[];
     patient: { id: number; name: string };
     sections: { id: string; title: string; fields: Record<string, string> }[];
@@ -118,13 +122,30 @@ function editSection(section: (typeof props.sections)[number]) {
             </div>
         </section>
 
+        <PatientNextAppointment
+            title="Próximas citas"
+            :appointments="upcomingAppointments"
+        />
+
         <section
             class="grid gap-4 border-t pt-5"
             aria-labelledby="patient-summary"
         >
-            <h2 id="patient-summary" class="text-lg font-semibold">
-                Resumen del paciente
-            </h2>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 id="patient-summary" class="text-lg font-semibold">
+                    Resumen del paciente
+                </h2>
+                <Badge as-child variant="secondary">
+                    <Link :href="patientActivities(patient.id)">
+                        {{ assignedActivityCount }}
+                        {{
+                            assignedActivityCount === 1
+                                ? 'actividad asignada'
+                                : 'actividades asignadas'
+                        }}
+                    </Link>
+                </Badge>
+            </div>
             <dl class="grid grid-cols-2 gap-4 sm:grid-cols-3">
                 <div>
                     <dt class="text-sm text-muted-foreground">Última sesión</dt>
@@ -160,12 +181,20 @@ function editSection(section: (typeof props.sections)[number]) {
                         }}
                     </dd>
                 </div>
-                <div v-if="intakeReason || fields.reason" class="col-span-full">
+                <div v-if="intakeReason" class="col-span-full">
                     <dt class="text-sm text-muted-foreground">
-                        Motivo de consulta
+                        Motivo informado por el solicitante
                     </dt>
                     <dd class="text-sm wrap-anywhere whitespace-pre-wrap">
-                        {{ intakeReason || fields.reason }}
+                        {{ intakeReason }}
+                    </dd>
+                </div>
+                <div v-if="fields.reason" class="col-span-full">
+                    <dt class="text-sm text-muted-foreground">
+                        Motivo de consulta profesional
+                    </dt>
+                    <dd class="text-sm wrap-anywhere whitespace-pre-wrap">
+                        {{ fields.reason }}
                     </dd>
                 </div>
             </dl>

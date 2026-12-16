@@ -62,7 +62,6 @@ import {
 import {
     describeSessionTime,
     canPayAppointment,
-    isPaymentPending,
     type AppointmentEntry,
 } from '@/types/appointments';
 
@@ -841,7 +840,7 @@ const expandedEvent = ref(timeline.value[0]?.id);
             :current-start="appointment.starts_at"
             :payment-status="paymentStatusForChange"
             :operation="changeOperation"
-            :payment-pending="isPaymentPending(appointment.status)"
+            :payment-pending="Boolean(appointment.held_until)"
             :outstanding-balance="appointment.has_outstanding_balance"
             :allow-same-day="mode === 'assistant'"
         />
@@ -858,8 +857,18 @@ const expandedEvent = ref(timeline.value[0]?.id);
             class="grid gap-3"
         >
             <p v-if="appointment.has_outstanding_balance" class="text-sm">
-                La cita está agendada. El saldo pendiente se puede pagar
-                después.
+                La sesión se realizó y el pago sigue pendiente.
+            </p>
+            <p
+                v-if="appointment.status === 'payment_pending' && paypal.amount"
+                class="text-sm font-medium"
+            >
+                {{
+                    appointment.has_outstanding_balance
+                        ? 'Saldo pendiente'
+                        : 'Valor a pagar'
+                }}
+                · USD {{ paypal.amount }}
             </p>
             <p v-if="appointment.interview_price" class="text-sm">
                 {{

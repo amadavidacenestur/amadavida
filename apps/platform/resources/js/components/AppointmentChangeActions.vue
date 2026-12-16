@@ -150,7 +150,7 @@ function reviewChange() {
         >
             <Alert v-if="operation === 'cancel'">
                 <AlertTitle
-                    >Reserva confirmada ·
+                    >Estado del pago ·
                     {{
                         paymentStatus === 'verified'
                             ? 'Pago verificado'
@@ -191,6 +191,7 @@ function reviewChange() {
                         v-model="date"
                         v-model:month="month"
                         :today="today"
+                        :min-date="today"
                         :markers="availableDays"
                         marker-label="horarios disponibles"
                         show-capacity

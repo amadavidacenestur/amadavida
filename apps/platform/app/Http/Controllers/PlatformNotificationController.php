@@ -9,6 +9,7 @@ use App\Models\IntakeRequest;
 use App\Models\User;
 use App\Notifications\AppointmentActivity;
 use App\Notifications\AppointmentConfirmed;
+use App\Notifications\CarePackagePaymentReminder;
 use App\Notifications\ConsentAssigned;
 use App\Notifications\ConsentSubmitted;
 use App\Notifications\FirstContactReceived;
@@ -46,7 +47,9 @@ class PlatformNotificationController extends Controller
                         AppointmentActivity::TRANSFER_RECEIVED => 'Comprobante recibido para confirmar',
                         AppointmentActivity::CLIENT_REFERRED => 'Paciente derivado a otro profesional',
                         AppointmentConfirmed::TYPE => $user->role === UserRole::Professional ? 'Cita confirmada en tu agenda' : 'Cita confirmada',
-                        TherapeuticActivityAssigned::TYPE => 'Nueva actividad terapéutica',
+                        CarePackagePaymentReminder::TYPE => 'Pago de paquete pendiente',
+                        TherapeuticActivityAssigned::TYPE => ($notification->data['count'] ?? 1) > 1
+                            ? 'Nuevas actividades terapéuticas' : 'Nueva actividad terapéutica',
                         IntakeContinuing::TYPE => 'Continuar la atención: crear perfil del paciente',
                         IntakeReferred::TYPE => 'Entrevista inicial derivada a otro profesional',
                         FirstContactReceived::TYPE => 'Nueva solicitud de primer contacto',
@@ -64,6 +67,10 @@ class PlatformNotificationController extends Controller
         $user = $this->user($request);
         $entry = $user->notifications()->findOrFail($notification);
         $entry->markAsRead();
+
+        if ($user->role === UserRole::Applicant && $entry->type === CarePackagePaymentReminder::TYPE) {
+            return to_route('patientBilling.own');
+        }
 
         if ($user->role === UserRole::Applicant && $entry->type === TherapeuticActivityAssigned::TYPE) {
             return to_route('therapeuticActivities.own');

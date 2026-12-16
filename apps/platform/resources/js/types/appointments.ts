@@ -43,6 +43,13 @@ export type AssistantDashboardData = {
     date: string;
     today: AppointmentEntry[];
     pendingPayments: AppointmentEntry[];
+    expiringPackages: {
+        id: number;
+        patientId: number;
+        patient: string;
+        expiresOn: string;
+        remaining: number;
+    }[];
     pendingIntakes: {
         id: number;
         name: string;
@@ -52,13 +59,18 @@ export type AssistantDashboardData = {
 };
 
 export function isPaymentPending(status: string): boolean {
-    return status === 'held' || status === 'registered';
+    return (
+        status === 'held' ||
+        status === 'registered' ||
+        status === 'payment_pending'
+    );
 }
 
 export function canPayAppointment(appointment: AppointmentEntry): boolean {
     return (
-        isPaymentPending(appointment.status) ||
-        appointment.can_pay_session === true
+        appointment.attendance !== 'not_attended' &&
+        (isPaymentPending(appointment.status) ||
+            appointment.can_pay_session === true)
     );
 }
 
@@ -99,6 +111,7 @@ export function appointmentStatus(status: string): string {
     switch (status) {
         case 'held':
         case 'registered':
+        case 'payment_pending':
             return 'Pendiente de pago';
         case 'expired':
             return 'Apartado vencido';
@@ -112,7 +125,7 @@ export function appointmentStatus(status: string): string {
 }
 
 export function professionalAppointmentStatus(status: string) {
-    return isPaymentPending(status)
+    return status === 'held' || status === 'registered'
         ? 'Por confirmar'
         : appointmentStatus(status);
 }

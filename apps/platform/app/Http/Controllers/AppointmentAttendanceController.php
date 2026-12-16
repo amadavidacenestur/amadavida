@@ -24,10 +24,12 @@ class AppointmentAttendanceController extends Controller
     {
         return $user->role === UserRole::Professional && $user->id === $appointment->professional_id
             && $appointment->client_id !== null && $appointment->intake_request_id === null
-            && $appointment->status === Appointment::CONFIRMED
+            && in_array($appointment->status, Appointment::SCHEDULED_STATUSES, true)
             && ($appointment->attendance === null || ($appointment->attendance === Appointment::ATTENDED
                 && ! self::hasEvolution($appointment)))
-            && $appointment->ends_at <= now('UTC')->toDateTimeString();
+            && $appointment->ends_at <= now('UTC')->toDateTimeString()
+            && ($appointment->care_package_id === null || ! CarePackage::query()
+                ->whereKey($appointment->care_package_id)->where('expires_at', '<=', $appointment->starts_at)->exists());
     }
 
     public static function hasEvolution(Appointment $appointment): bool

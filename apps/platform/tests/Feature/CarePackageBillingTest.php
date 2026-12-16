@@ -42,9 +42,19 @@ test('a patient submits a partial transfer and assistance confirms it once', fun
     expect($balance['total'])->toBe('0.00')
         ->and($balance['packages'][0]['available'])->toBe('40.50');
 
+    $this->get(route('dashboard'))->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('clientDashboard.activeCarePackage.requiresMinimumAdvance', true));
+
     $this->actingAs($this->assistant)->patch($confirm)->assertRedirect();
     $this->patch($confirm)->assertRedirect();
     expect(PatientAccountBalance::forPatient($this->patient->id)['packages'][0]['credit'])->toBe('20.00');
+
+    $this->package->payments()->create([
+        'submitted_by' => $this->patient->id, 'amount_cents' => 4050,
+    ])->forceFill(['confirmed_at' => now()])->save();
+    $this->actingAs($this->patient)->get(route('dashboard'))->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('clientDashboard.activeCarePackage.discountConfirmed', null)
+        ->where('clientDashboard.activeCarePackage.requiresMinimumAdvance', false));
 });
 
 test('a covered appointment consumes capacity without an individual balance and cancellation frees capacity', function () {
@@ -66,7 +76,7 @@ test('a covered appointment consumes capacity without an individual balance and 
     $this->post($path, $booking + ['starts_at' => '2026-12-11T11:00'])->assertRedirect();
 
     $newPackage = route('clinicalRecords.storeCarePackage', $this->patient);
-    $data = ['sessions' => 4, 'price' => '60.50'];
+    $data = ['sessions' => 4, 'price' => '60.50', 'validity_months' => 3];
     $this->actingAs($this->professional)->postJson($newPackage, $data)
         ->assertUnprocessable()->assertJsonValidationErrors('sessions');
     $this->travel(4)->hours();
@@ -174,4 +184,40 @@ test('a patient can book with their own package and retains the public booking n
     $appointment->forceFill(['attendance' => Appointment::ATTENDED])->save();
     $this->get(route('dashboard'))->assertInertia(fn (AssertableInertia $page) => $page
         ->where('clientDashboard.activeCarePackage', null));
+});
+
+test('package expiry cancels future appointments once and disables unused capacity', function () {
+    $this->package->forceFill(['expires_at' => now()->addDays(2)])->save();
+    $booking = [
+        'client_id' => $this->patient->id,
+        'professional_id' => $this->professional->id,
+        'care_package_id' => $this->package->id,
+        'reason' => 'Actividad ficticia',
+        'starts_at' => '2026-12-14T10:00',
+    ];
+    $this->actingAs($this->assistant)->post(route('agenda.storeInternalAppointment'), $booking)->assertRedirect();
+    $this->artisan('care-packages:process-validity')->assertSuccessful();
+    $this->artisan('care-packages:process-validity')->assertSuccessful();
+    expect($this->patient->notifications()->where('type', 'care-package-payment-reminder')->count())->toBe(1);
+
+    $this->travel(2)->days();
+    $this->artisan('care-packages:process-validity')->assertSuccessful();
+    $this->artisan('care-packages:process-validity')->assertSuccessful();
+    expect(Appointment::query()->sole()->status)->toBe(Appointment::CANCELLED)
+        ->and($this->package->refresh()->expired_sessions)->toBe(1)
+        ->and(PatientAccountBalance::forPatient($this->patient->id)['packages'][0]['available'])->toBe('0.00');
+    $this->assertDatabaseCount('appointment_changes', 1);
+});
+
+test('a package extension records its reason and moves the reminder dates', function () {
+    $this->package->forceFill(['expires_at' => now()->addDays(2), 'expiry_reminders' => [15, 5]])->save();
+    $url = route('clinicalRecords.extendCarePackage', [$this->patient, $this->package]);
+    $form = ['months' => 1, 'reason' => 'Disponibilidad ficticia'];
+    $this->actingAs($this->assistant)->patchJson($url, $form)->assertForbidden();
+    $this->actingAs($this->professional)->patchJson($url, ['months' => 1])->assertUnprocessable()
+        ->assertJsonValidationErrors('reason');
+    $this->patch($url, $form)->assertRedirect();
+    expect($this->package->refresh()->expires_at->toDateTimeString())->toBe('2027-01-13 14:00:00')
+        ->and($this->package->expiry_reminders)->toBe([]);
+    $this->assertDatabaseCount('care_package_extensions', 1);
 });

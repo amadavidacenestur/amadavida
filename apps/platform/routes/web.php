@@ -96,6 +96,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::put('/{patient}/secciones/{section}', [ClinicalRecordController::class, 'update'])->name('update');
             Route::patch('/{patient}/derivacion', [AppointmentController::class, 'referPatient'])->name('refer');
             Route::post('/{patient}/paquetes', [ClinicalRecordController::class, 'storeCarePackage'])->name('storeCarePackage');
+            Route::patch('/{patient}/paquetes/{carePackage}/vigencia', [ClinicalRecordController::class, 'extendCarePackage'])->name('extendCarePackage');
             Route::post('/{patient}/notas', [ClinicalRecordController::class, 'storeNote'])->name('storeNote');
         });
 

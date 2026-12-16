@@ -67,6 +67,7 @@ const props = defineProps<{
     columns: ColumnDef<DataTableFeatures, TData>[];
     searchLabel: string;
     emptyMessage: string;
+    remoteFilters?: Record<string, string | undefined>;
     rowHref?: (row: TData) => string;
     columnWidths?: Record<string, string>;
     columnAlignments?: Record<string, 'center' | 'right'>;
@@ -76,6 +77,10 @@ const props = defineProps<{
         mobileChips?: boolean;
         options?: { value: string; label: string }[];
     }[];
+}>();
+
+const emit = defineEmits<{
+    'update:remoteFilters': [Record<string, string | undefined>];
 }>();
 
 function openRowWithKeyboard(event: KeyboardEvent, row: TData) {
@@ -143,11 +148,38 @@ const visibleFilters = computed(() =>
     isMobile.value ? additionalFilters.value : props.filters,
 );
 
+const activeFilterCount = computed(
+    () =>
+        table.atoms.columnFilters.get().length +
+        Object.values(props.remoteFilters ?? {}).filter(Boolean).length,
+);
 const hasActiveFilters = computed(
     () =>
-        Boolean(table.atoms.globalFilter.get()) ||
-        table.atoms.columnFilters.get().length > 0,
+        Boolean(table.atoms.globalFilter.get()) || activeFilterCount.value > 0,
 );
+
+function filterValue(id: string): string | undefined {
+    if (props.remoteFilters && id in props.remoteFilters)
+        return props.remoteFilters[id];
+    const value = table.getColumn(id)?.getFilterValue();
+    return typeof value === 'string' ? value : undefined;
+}
+
+function setFilterValue(id: string, value: unknown) {
+    const selected =
+        typeof value === 'string' && value !== '' && value !== '__all'
+            ? value
+            : undefined;
+    if (props.remoteFilters && id in props.remoteFilters) {
+        emit('update:remoteFilters', {
+            ...props.remoteFilters,
+            [id]: selected,
+        });
+        return;
+    }
+
+    table.getColumn(id)?.setFilterValue(selected);
+}
 
 const mobileBatchSize = 10;
 const mobileLimit = ref(mobileBatchSize);
@@ -200,6 +232,9 @@ function columnAlignment(id: string) {
 function reset() {
     table.setGlobalFilter('');
     table.resetColumnFilters();
+    if (Object.values(props.remoteFilters ?? {}).some(Boolean)) {
+        emit('update:remoteFilters', {});
+    }
 }
 </script>
 
@@ -237,8 +272,8 @@ function reset() {
                         @click="filtersExpanded = !filtersExpanded"
                     >
                         Filtros
-                        <span v-if="table.atoms.columnFilters.get().length">
-                            ({{ table.atoms.columnFilters.get().length }})
+                        <span v-if="activeFilterCount">
+                            ({{ activeFilterCount }})
                         </span>
                         <ChevronDown
                             class="ml-auto"
@@ -279,22 +314,16 @@ function reset() {
                         :key="option.value"
                         type="button"
                         :variant="
-                            (table.getColumn(filter.id)?.getFilterValue() ??
-                                '') === option.value
+                            (filterValue(filter.id) ?? '') === option.value
                                 ? 'default'
                                 : 'outline'
                         "
                         :aria-pressed="
-                            (table.getColumn(filter.id)?.getFilterValue() ??
-                                '') === option.value
+                            (filterValue(filter.id) ?? '') === option.value
                         "
                         size="sm"
                         class="h-8 shrink-0 rounded-full border-border px-3 text-xs"
-                        @click="
-                            table
-                                .getColumn(filter.id)
-                                ?.setFilterValue(option.value || undefined)
-                        "
+                        @click="setFilterValue(filter.id, option.value)"
                     >
                         {{ option.label }}
                     </Button>
@@ -318,9 +347,11 @@ function reset() {
                                 <span class="truncate">
                                     {{ filter.label }} ·
                                     {{
-                                        table
-                                            .getColumn(filter.id)
-                                            ?.getFilterValue() ?? 'Todos'
+                                        filter.options.find(
+                                            (option) =>
+                                                option.value ===
+                                                filterValue(filter.id),
+                                        )?.label ?? 'Todos'
                                     }}
                                 </span>
                                 <ChevronDown
@@ -354,25 +385,20 @@ function reset() {
                                         variant="ghost"
                                         class="h-auto min-h-11 w-full justify-start text-left whitespace-normal"
                                         :aria-pressed="
-                                            (table
-                                                .getColumn(filter.id)
-                                                ?.getFilterValue() ?? '') ===
+                                            (filterValue(filter.id) ?? '') ===
                                             option.value
                                         "
                                         @click="
-                                            table
-                                                .getColumn(filter.id)
-                                                ?.setFilterValue(
-                                                    option.value || undefined,
-                                                )
+                                            setFilterValue(
+                                                filter.id,
+                                                option.value,
+                                            )
                                         "
                                     >
                                         {{ option.label }}
                                         <Check
                                             v-if="
-                                                (table
-                                                    .getColumn(filter.id)
-                                                    ?.getFilterValue() ??
+                                                (filterValue(filter.id) ??
                                                     '') === option.value
                                             "
                                             class="ml-auto"
@@ -385,19 +411,8 @@ function reset() {
                     </Sheet>
                     <Select
                         v-else-if="filter.options"
-                        :model-value="
-                            String(
-                                table.getColumn(filter.id)?.getFilterValue() ??
-                                    '__all',
-                            )
-                        "
-                        @update:model-value="
-                            table
-                                .getColumn(filter.id)
-                                ?.setFilterValue(
-                                    $event === '__all' ? undefined : $event,
-                                )
-                        "
+                        :model-value="String(filterValue(filter.id) ?? '__all')"
+                        @update:model-value="setFilterValue(filter.id, $event)"
                     >
                         <SelectTrigger
                             :aria-label="filter.label"
@@ -427,17 +442,8 @@ function reset() {
                         v-else
                         :label="filter.label"
                         :trigger-class="toolbarControlClass"
-                        :model-value="
-                            String(
-                                table.getColumn(filter.id)?.getFilterValue() ??
-                                    '',
-                            )
-                        "
-                        @update:model-value="
-                            table
-                                .getColumn(filter.id)
-                                ?.setFilterValue($event || undefined)
-                        "
+                        :model-value="String(filterValue(filter.id) ?? '')"
+                        @update:model-value="setFilterValue(filter.id, $event)"
                     />
                 </template>
             </div>

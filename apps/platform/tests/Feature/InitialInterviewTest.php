@@ -6,6 +6,7 @@ use App\Models\IntakeRequest;
 use App\Models\User;
 use App\Notifications\AccountInvitation;
 use App\Notifications\AppointmentConfirmed;
+use App\Notifications\AppointmentScheduleMail;
 use App\Notifications\GuestAppointmentConfirmed;
 use App\Notifications\IntakeContinuing;
 use App\Notifications\IntakeReferred;
@@ -239,8 +240,8 @@ test('a referral requires a destination and assigns it when the client account i
     $this->actingAs($assistant)->get($details)->assertInertia(fn (Assert $page) => $page->where('clinical', null));
     $this->putJson($history, ['fields' => ['current_problem' => 'Historia ficticia']])->assertForbidden();
     $this->actingAs($professional)->get($details)->assertInertia(fn (Assert $page) => $page
-        ->where('canRecordAttendance', false)->where('clinical.intakeReason', $intake->reason)->missing('clinical.sections.0.fields.reason'));
-    $this->put($history, ['fields' => ['current_problem' => 'Historia ficticia']])->assertRedirect($details);
+        ->where('canRecordAttendance', false)->where('clinical.intakeReason', $intake->reason)->where('clinical.sections.0.fields.reason', 'Motivo de consulta profesional'));
+    $this->put($history, ['fields' => ['reason' => 'Motivo profesional ficticio', 'current_problem' => 'Historia ficticia']])->assertRedirect($details);
     $this->put(route('agenda.updateClinicalSection', ['appointment' => $appointment, 'section' => 'treatment']), [
         'fields' => ['treatment_plan' => 'Plan ficticio'],
     ])->assertRedirect($details);
@@ -303,3 +304,56 @@ test('an assistant can discard a request without cancelling its existing intervi
     $this->postJson(route('intake.createClient', $intake))->assertUnprocessable()->assertJsonValidationErrors('profile');
     expect($appointment->refresh()->status)->toBe(Appointment::CONFIRMED);
 });
+
+test('staff can register a first contact and book the interview in one operation', function (UserRole $role, string $price, string $status) {
+    Notification::fake();
+    config(['appointments.initial_interview_price_usd' => $price]);
+    $professional = interviewProfessional();
+    $actor = $role === UserRole::Professional
+        ? $professional
+        : User::factory()->create(['role' => UserRole::Assistant]);
+    $store = route('agenda.storeInternalAppointment');
+    $details = [
+        'first_contact' => true,
+        'professional_id' => $professional->id,
+        'starts_at' => '2026-12-04T09:00',
+        'reason' => 'Motivo ficticio de la primera consulta.',
+        'contact' => ['name' => 'Persona ficticia', 'email' => 'consulta@example.test', 'whatsapp' => '0990000000'],
+    ];
+
+    $this->actingAs($actor)->get(route('agenda.internalAppointments', ['request' => 1]))
+        ->assertInertia(fn (Assert $page) => $page->where('initialInterviewPrice', $price));
+    $this->postJson($store, $details)->assertUnprocessable()->assertJsonValidationErrors('contact.accepts_data_use');
+    $details['contact']['accepts_data_use'] = true;
+    if ($role === UserRole::Professional) {
+        $this->postJson($store.'?validate_only=1', $details)->assertNoContent();
+    }
+    $this->assertDatabaseCount('intake_requests', 0);
+    $this->assertDatabaseCount('appointments', 0);
+
+    $response = $this->post($store, $details);
+    $appointment = Appointment::query()->sole();
+    $intake = IntakeRequest::query()->sole();
+    $response->assertRedirect($role === UserRole::Professional
+        ? route('agenda.showInternalAppointment', $appointment)
+        : route('intake.show', $intake));
+    expect($appointment->intake_request_id)->toBe($intake->id)
+        ->and($appointment->professional_id)->toBe($professional->id)
+        ->and($appointment->created_by)->toBe($actor->id)
+        ->and($appointment->client_id)->toBeNull()
+        ->and($appointment->status)->toBe($status)
+        ->and($appointment->interview_price_usd)->toBe($price)
+        ->and($intake->reason)->toBe($details['reason'])
+        ->and($intake->whatsapp)->toBe('+593990000000');
+    expect(User::query()->where('email', $intake->email)->exists())->toBeFalse();
+
+    if ($status === Appointment::CONFIRMED) {
+        Notification::assertSentOnDemand(GuestAppointmentConfirmed::class);
+    } else {
+        Notification::assertSentOnDemand(AppointmentScheduleMail::class);
+        expect($appointment->paymentDeadline())->not->toBeNull();
+    }
+})->with([
+    'professional books a free interview' => [UserRole::Professional, '0.00', Appointment::CONFIRMED],
+    'assistant books a paid interview' => [UserRole::Assistant, '17.50', Appointment::HELD],
+]);

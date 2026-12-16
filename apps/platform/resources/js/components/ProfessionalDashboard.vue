@@ -42,9 +42,9 @@ const sections = computed(() => [
     },
     {
         id: 'upcoming',
-        title: 'Próximas citas confirmadas',
+        title: 'Próximas citas',
         entries: props.data.upcoming,
-        empty: 'No tienes citas confirmadas para los próximos días.',
+        empty: 'No tienes citas para los próximos días.',
     },
 ]);
 </script>

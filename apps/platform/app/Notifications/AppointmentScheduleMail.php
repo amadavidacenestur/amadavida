@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Enums\UserRole;
 use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -13,7 +14,7 @@ class AppointmentScheduleMail extends Notification implements ShouldQueue
 {
     use Queueable;
 
-    public function __construct(public readonly string $event, private readonly string $schedule, private readonly ?string $previousSchedule = null) {}
+    public function __construct(public readonly string $event, private readonly string $schedule, private readonly ?string $previousSchedule = null, private readonly ?string $amountDue = null) {}
 
     /** @return list<string> */
     public function via(User|AnonymousNotifiable $notifiable): array
@@ -37,6 +38,10 @@ class AppointmentScheduleMail extends Notification implements ShouldQueue
 
         if ($this->previousSchedule !== null) {
             $message->line("Horario anterior: {$this->previousSchedule} (hora de Quito).");
+        }
+
+        if ($this->amountDue !== null && ($notifiable instanceof AnonymousNotifiable || $notifiable->role === UserRole::Applicant)) {
+            $message->line("Valor a pagar: USD {$this->amountDue}.");
         }
 
         return $message->line("Horario de la cita: {$this->schedule} (hora de Quito).");

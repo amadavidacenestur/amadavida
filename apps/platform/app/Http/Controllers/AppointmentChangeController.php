@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\UserRole;
 use App\Models\Appointment;
+use App\Models\CarePackage;
 use App\Models\IntakeRequest;
 use App\Models\User;
 use App\Notifications\AppointmentActivity;
@@ -84,6 +85,10 @@ class AppointmentChangeController extends Controller
 
             $start = $end = null;
             if ($reschedule) {
+                if ($current->care_package_id !== null && ! CarePackage::query()->withinValidity()->whereKey($current->care_package_id)->exists()) {
+                    throw ValidationException::withMessages(['starts_at' => 'El paquete de esta cita ya venció.']);
+                }
+
                 $requested = CarbonImmutable::parse($data['starts_at'], AppointmentAvailability::TIMEZONE);
                 $professional = $accounts->get($current->professional_id);
                 abort_unless($professional instanceof User, 404);
@@ -154,15 +159,15 @@ class AppointmentChangeController extends Controller
         $start = CarbonImmutable::parse($appointment->starts_at, 'UTC');
         if ($user->role === UserRole::Assistant && $reschedule) {
             if ($appointment->hasActivePaymentWindow()
-                || ($appointment->status === Appointment::CONFIRMED && $appointment->interview_outcome === null)) {
+                || (in_array($appointment->status, Appointment::SCHEDULED_STATUSES, true) && $appointment->interview_outcome === null)) {
                 return;
             }
 
             throw ValidationException::withMessages(['action' => 'Esta cita está vencida, cancelada o ya tiene una conclusión registrada.']);
         }
 
-        if ($appointment->status !== Appointment::CONFIRMED || $start->lte(now())) {
-            throw ValidationException::withMessages(['action' => 'Solo puedes cambiar una cita confirmada que aún no ha comenzado.']);
+        if (! in_array($appointment->status, Appointment::SCHEDULED_STATUSES, true) || $start->lte(now())) {
+            throw ValidationException::withMessages(['action' => 'Solo puedes cambiar una cita agendada que aún no ha comenzado.']);
         }
         if ($user->role === UserRole::Applicant && $start->lt(now()->addHours(self::CHANGE_NOTICE_HOURS))) {
             throw ValidationException::withMessages(['action' => 'La cita está fuera del plazo de 24 horas. Contacta a Amada Vida.']);

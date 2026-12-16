@@ -14,6 +14,25 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 #[Hidden(['discard_reason'])]
 class IntakeRequest extends Model
 {
+    public const string DATA_USE_NOTICE_VERSION = '1';
+
+    /** @return array<string, list<string>> */
+    public static function contactRules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255'],
+            'whatsapp' => ['required', 'string', 'max:30', 'regex:/^\+?[0-9](?:[ ()-]*[0-9]){6,14}$/D'],
+        ];
+    }
+
+    public static function normalizeWhatsApp(string $value): string
+    {
+        $phone = preg_replace('/[^0-9+]/', '', $value) ?? '';
+
+        return preg_match('/^09[0-9]{8}$/D', $phone) === 1 ? '+593'.substr($phone, 1) : $phone;
+    }
+
     /** @return HasMany<Appointment, $this> */
     public function interviews(): HasMany
     {

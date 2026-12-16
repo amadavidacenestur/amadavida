@@ -5,7 +5,7 @@ import { CalendarDays, Inbox, Receipt } from '@lucide/vue';
 import { computed } from 'vue';
 import AppointmentStatusIcon from '@/components/AppointmentStatusIcon.vue';
 import MobileTableRow from '@/components/MobileTableRow.vue';
-import { describeShortMoment } from '@/lib/localDate';
+import { describeCompactDate, describeShortMoment } from '@/lib/localDate';
 import {
     internalAppointments,
     payments,
@@ -17,6 +17,8 @@ import {
     describeSessionTime,
     type AssistantDashboardData,
 } from '@/types/appointments';
+
+import { forPatient as patientBilling } from '@/routes/patientBilling';
 
 const props = defineProps<{ data: AssistantDashboardData }>();
 
@@ -169,6 +171,45 @@ const appointmentSections = computed(() => [
                                 :status="entry.status"
                                 icon-only
                             />
+                        </template>
+                    </MobileTableRow>
+                </ul>
+            </section>
+            <section
+                aria-labelledby="assistant-expiring-packages"
+                class="grid min-w-0 gap-3 border-t pt-4"
+            >
+                <h2
+                    id="assistant-expiring-packages"
+                    class="flex items-center gap-2 text-lg font-semibold"
+                >
+                    <Receipt class="size-5 text-primary" aria-hidden="true" />
+                    Paquetes próximos a vencer
+                </h2>
+                <Empty
+                    v-if="!data.expiringPackages.length"
+                    class="border p-4 md:p-5"
+                >
+                    <EmptyDescription
+                        >No hay paquetes próximos a vencer con saldo
+                        pendiente.</EmptyDescription
+                    >
+                </Empty>
+                <ul v-else class="grid gap-2">
+                    <MobileTableRow
+                        v-for="entry in data.expiringPackages"
+                        :key="entry.id"
+                        :href="patientBilling.url(entry.patientId)"
+                        :title="entry.patient"
+                        :subtitle="`Vence el ${describeCompactDate(entry.expiresOn)}`"
+                        :metadata="`Pendiente · USD ${(entry.remaining / 100).toFixed(2)}`"
+                    >
+                        <template #icon>
+                            <span
+                                class="grid size-7 place-items-center rounded-full bg-accent text-primary"
+                            >
+                                <Receipt class="size-3.5" aria-hidden="true" />
+                            </span>
                         </template>
                     </MobileTableRow>
                 </ul>

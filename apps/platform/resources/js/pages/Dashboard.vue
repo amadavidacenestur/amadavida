@@ -66,11 +66,13 @@ const props = defineProps<{
             hasProgress: boolean;
         }[];
         activeCarePackage: {
+            expiresOn: string | null;
             sessions: number;
             completed: number;
             available: number;
             discountConfirmed: boolean | null;
             minimumAdvance: string;
+            requiresMinimumAdvance: boolean;
         } | null;
     } | null;
 }>();
@@ -207,6 +209,17 @@ defineOptions({
                             : 'sesiones'
                     }}
                 </h2>
+                <p
+                    v-if="clientDashboard.activeCarePackage.expiresOn"
+                    class="text-xs text-muted-foreground"
+                >
+                    Vence el
+                    {{
+                        describeCompactDate(
+                            clientDashboard.activeCarePackage.expiresOn,
+                        )
+                    }}
+                </p>
                 <p class="text-xs text-muted-foreground">
                     {{ clientDashboard.activeCarePackage.completed }} realizadas
                     ·
@@ -215,8 +228,7 @@ defineOptions({
                 </p>
                 <div
                     v-if="
-                        clientDashboard.activeCarePackage.discountConfirmed ===
-                        null
+                        clientDashboard.activeCarePackage.requiresMinimumAdvance
                     "
                     class="my-1 grid gap-1 rounded-md border border-primary/20 bg-primary/10 px-3 py-2.5"
                 >
@@ -238,7 +250,13 @@ defineOptions({
                 >
                     El descuento se aplica a las sesiones realizadas.
                 </p>
-                <p v-else class="text-xs text-muted-foreground">
+                <p
+                    v-else-if="
+                        clientDashboard.activeCarePackage.discountConfirmed ===
+                        false
+                    "
+                    class="text-xs text-muted-foreground"
+                >
                     Las sesiones realizadas se cobran a tarifa individual.
                 </p>
                 <span class="text-xs font-medium text-primary"
@@ -371,10 +389,13 @@ defineOptions({
                         "
                         :title="appointment.name"
                         :status="
-                            appointmentStatusLabel(
-                                appointment.status,
-                                appointment.has_transfer,
-                            )
+                            appointment.has_outstanding_balance &&
+                            !appointment.has_transfer
+                                ? 'Saldo pendiente'
+                                : appointmentStatusLabel(
+                                      appointment.status,
+                                      appointment.has_transfer,
+                                  )
                         "
                         :compact-status="
                             appointment.has_transfer && section.id === 'pending'

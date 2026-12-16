@@ -12,6 +12,7 @@ const props = defineProps<{
     appointmentDates?: string[];
     blockDates?: string[];
     browseOnly?: boolean;
+    minDate?: string;
     maxDate?: string;
 }>();
 const emit = defineEmits<{ select: [date: string] }>();
@@ -77,6 +78,8 @@ const cells = computed(() => {
     ];
 });
 
+const minimumMonth = computed(() => props.minDate?.slice(0, 7));
+
 function changeMonth(offset: number) {
     const date = monthStart.value;
     const nextMonth = new Date(
@@ -84,18 +87,32 @@ function changeMonth(offset: number) {
     )
         .toISOString()
         .slice(0, 7);
+    if (minimumMonth.value && nextMonth < minimumMonth.value) return;
     if (props.maxDate && nextMonth > props.maxDate.slice(0, 7)) return;
     month.value = nextMonth;
-    if (!props.browseOnly) selected.value = nextMonth + '-01';
+    if (!props.browseOnly) {
+        selected.value =
+            props.minDate && nextMonth === minimumMonth.value
+                ? props.minDate
+                : nextMonth + '-01';
+    }
 }
 
 function showToday() {
-    month.value = props.today.slice(0, 7);
-    if (!props.browseOnly) selected.value = props.today;
+    const date =
+        props.minDate && props.today < props.minDate
+            ? props.minDate
+            : props.today;
+    month.value = date.slice(0, 7);
+    if (!props.browseOnly) selected.value = date;
 }
 
 function selectDate(date: string) {
-    if (props.maxDate && date > props.maxDate) return;
+    if (
+        (props.minDate && date < props.minDate) ||
+        (props.maxDate && date > props.maxDate)
+    )
+        return;
     selected.value = date;
     emit('select', date);
 }
@@ -120,6 +137,7 @@ function selectDate(date: string) {
                     size="icon"
                     variant="ghost"
                     aria-label="Mes anterior"
+                    :disabled="Boolean(minimumMonth && month <= minimumMonth)"
                     @click="changeMonth(-1)"
                 >
                     <ChevronLeft aria-hidden="true" />
@@ -145,7 +163,10 @@ function selectDate(date: string) {
                 {{ weekday }}
             </span>
             <template v-for="(date, index) in cells" :key="date ?? index">
-                <span v-if="!date" aria-hidden="true" />
+                <span
+                    v-if="!date || (minDate && date < minDate)"
+                    aria-hidden="true"
+                />
                 <Button
                     v-else
                     type="button"

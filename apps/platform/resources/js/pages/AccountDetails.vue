@@ -30,6 +30,8 @@ const props = defineProps<{
         id: number;
         startsAt: string;
         professional: string | null;
+        status: string;
+        packagePaid: boolean | null;
     } | null;
 }>();
 
@@ -97,7 +99,7 @@ setLayoutProps({
         </dl>
         <PatientNextAppointment
             v-if="!isProfessional"
-            :next-appointment="nextAppointment ?? null"
+            :appointments="nextAppointment ? [nextAppointment] : []"
         />
         <form
             v-if="identificationFields && identificationOptions"
