@@ -29,7 +29,6 @@ class CarePackagePaymentController extends Controller
         $amount = (int) $whole * 100 + (int) str_pad($fraction, 2, '0');
 
         $uploads->save($request, function (?string $path) use ($request, $carePackage, $details, $amount): void {
-            abort_if($path === null, 422);
             $locked = CarePackage::query()->lockForUpdate()->findOrFail($carePackage->id);
             $this->authorizePackage($request, $locked);
             if ($locked->payments()->where($details)->exists()) {
@@ -73,7 +72,7 @@ class CarePackagePaymentController extends Controller
         $this->authorizePackage($request, $carePackage);
         $entry = $carePackage->payments()->where('method', 'transfer')->findOrFail($payment->id);
         $disk = Storage::disk('local');
-        abort_unless($disk->exists($entry->receipt_path), 404);
+        abort_unless($entry->receipt_path && $disk->exists($entry->receipt_path), 404);
 
         return $disk->response($entry->receipt_path, null, ['Cache-Control' => 'private, no-store'], 'inline');
     }

@@ -65,7 +65,7 @@ class AppointmentTransferController extends Controller
             'type' => 'success',
             'message' => $confirmPayment
                 ? 'Pago confirmado.'
-                : 'Comprobante registrado. El pago está pendiente de confirmación.',
+                : 'Pago registrado y pendiente de confirmación.',
         ]);
 
         if ($request->query('from') === 'appointment-list') {

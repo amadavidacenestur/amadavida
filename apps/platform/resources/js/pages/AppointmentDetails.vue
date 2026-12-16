@@ -1144,14 +1144,16 @@ const expandedEvent = ref(timeline.value[0]?.id);
                         >
                             <dl class="grid gap-2 text-sm">
                                 <div>
-                                    <dt class="text-muted-foreground">Banco</dt>
+                                    <dt class="text-muted-foreground">
+                                        Banco o medio de pago
+                                    </dt>
                                     <dd class="wrap-anywhere">
                                         {{ appointment.transfer.bank }}
                                     </dd>
                                 </div>
                                 <div>
                                     <dt class="text-muted-foreground">
-                                        Fecha de la transferencia
+                                        Fecha de pago
                                     </dt>
                                     <dd>
                                         {{
@@ -1163,7 +1165,12 @@ const expandedEvent = ref(timeline.value[0]?.id);
                                 </div>
                                 <div>
                                     <dt class="text-muted-foreground">
-                                        Número de voucher
+                                        {{
+                                            appointment.transfer.bank ===
+                                            'PayPal'
+                                                ? 'ID de transacción'
+                                                : 'Número de voucher'
+                                        }}
                                     </dt>
                                     <dd class="wrap-anywhere">
                                         {{ appointment.transfer.voucher }}

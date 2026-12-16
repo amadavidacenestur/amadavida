@@ -94,6 +94,7 @@ export type CarePackageBalance = {
         bank: string | null;
         voucher: string | null;
         date: string | null;
+        hasReceipt: boolean;
         isPdf: boolean;
         method: 'transfer' | 'paypal';
         processing: boolean;

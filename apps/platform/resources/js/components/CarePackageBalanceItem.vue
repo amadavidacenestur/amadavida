@@ -4,6 +4,7 @@ import { router, useForm } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import AppointmentReceiptPreview from '@/components/AppointmentReceiptPreview.vue';
 import DateFilterPicker from '@/components/DateFilterPicker.vue';
+import PaymentBankField from '@/components/PaymentBankField.vue';
 import InputError from '@/components/InputError.vue';
 import PaymentSheetContent from '@/components/PaymentSheetContent.vue';
 import ManagementConfirmation from '@/components/ManagementConfirmation.vue';
@@ -94,10 +95,17 @@ function save() {
 function review(payment: CarePackageBalance['payments'][number]) {
     void confirmation.review({
         title: 'Confirmar abono',
-        description: 'Confirma el abono después de revisar el comprobante.',
+        description:
+            payment.bank === 'PayPal'
+                ? 'Confirma el abono después de verificar la transacción en PayPal.'
+                : 'Confirma el abono después de revisar el comprobante.',
         details: [
             { label: 'Importe', value: `USD ${payment.amount}` },
-            { label: 'Voucher', value: payment.voucher ?? '' },
+            {
+                label:
+                    payment.bank === 'PayPal' ? 'ID de transacción' : 'Voucher',
+                value: payment.voucher ?? '',
+            },
         ],
         confirmLabel: 'Confirmar abono',
         apply: () =>
@@ -175,7 +183,11 @@ function review(payment: CarePackageBalance['payments'][number]) {
                     }}
                 </p>
                 <div :class="actionGrid">
-                    <Sheet v-if="payment.method === 'transfer'">
+                    <Sheet
+                        v-if="
+                            payment.method === 'transfer' && payment.hasReceipt
+                        "
+                    >
                         <SheetTrigger as-child
                             ><Button variant="outline" :class="actionClass"
                                 ><FileSearch aria-hidden="true" /> Ver
@@ -264,24 +276,18 @@ function review(payment: CarePackageBalance['payments'][number]) {
                             />
                             <InputError :message="form.errors.amount" />
                         </div>
-                        <div class="grid gap-2">
-                            <Label :for="`package-bank-${carePackage.id}`"
-                                >Banco</Label
-                            >
-                            <Input
-                                :id="`package-bank-${carePackage.id}`"
-                                v-model="form.bank"
-                                placeholder="Banco Pichincha"
-                            />
-                            <InputError :message="form.errors.bank" />
-                        </div>
+                        <PaymentBankField
+                            :id="`package-bank-${carePackage.id}`"
+                            v-model="form.bank"
+                            :error="form.errors.bank"
+                        />
                         <div class="grid gap-2">
                             <Label :for="`package-date-${carePackage.id}`"
-                                >Fecha de transferencia</Label
+                                >Fecha de pago</Label
                             >
                             <DateFilterPicker
                                 v-model="form.paid_on"
-                                label="Fecha de transferencia"
+                                label="Fecha de pago"
                                 :trigger-id="`package-date-${carePackage.id}`"
                                 trigger-class="md:w-full"
                                 :show-label="false"
@@ -290,20 +296,28 @@ function review(payment: CarePackageBalance['payments'][number]) {
                             <InputError :message="form.errors.paid_on" />
                         </div>
                         <div class="grid gap-2">
-                            <Label :for="`package-voucher-${carePackage.id}`"
-                                >Número de voucher</Label
-                            >
+                            <Label :for="`package-voucher-${carePackage.id}`">{{
+                                form.bank === 'PayPal'
+                                    ? 'ID de transacción'
+                                    : 'Número de voucher'
+                            }}</Label>
                             <Input
                                 :id="`package-voucher-${carePackage.id}`"
                                 v-model="form.voucher"
-                                placeholder="0123456789"
+                                :placeholder="
+                                    form.bank === 'PayPal'
+                                        ? 'ID del pago en PayPal'
+                                        : '0123456789'
+                                "
                             />
                             <InputError :message="form.errors.voucher" />
                         </div>
                         <div class="grid gap-2">
-                            <Label :for="`package-receipt-${carePackage.id}`"
-                                >Comprobante</Label
-                            >
+                            <Label :for="`package-receipt-${carePackage.id}`">{{
+                                form.bank === 'PayPal'
+                                    ? 'Comprobante (opcional)'
+                                    : 'Comprobante'
+                            }}</Label>
                             <Input
                                 :id="`package-receipt-${carePackage.id}`"
                                 type="file"

@@ -96,15 +96,11 @@ function submit(confirm = false) {
     <Sheet v-model:open="open">
         <slot />
         <PaymentSheetContent
-            :title="
-                verifying
-                    ? 'Confirmar pago'
-                    : 'Registrar transferencia bancaria'
-            "
+            :title="verifying ? 'Confirmar pago' : 'Registrar pago'"
             :description="
                 verifying
                     ? 'La cita quedará agendada al confirmar.'
-                    : 'Ingresa los datos de la transferencia y adjunta el comprobante.'
+                    : 'Ingresa los datos del pago para su verificación.'
             "
         >
             <form
@@ -125,21 +121,27 @@ function submit(confirm = false) {
                     class="grid gap-3 rounded-md border p-3 text-sm sm:grid-cols-2"
                 >
                     <div>
-                        <dt class="text-muted-foreground">Banco</dt>
+                        <dt class="text-muted-foreground">
+                            Banco o medio de pago
+                        </dt>
                         <dd class="font-medium wrap-anywhere">
                             {{ transfer.bank }}
                         </dd>
                     </div>
                     <div>
-                        <dt class="text-muted-foreground">
-                            Fecha de transferencia
-                        </dt>
+                        <dt class="text-muted-foreground">Fecha de pago</dt>
                         <dd class="font-medium">
                             {{ describeDate(transfer.paid_on) }}
                         </dd>
                     </div>
                     <div>
-                        <dt class="text-muted-foreground">Número de voucher</dt>
+                        <dt class="text-muted-foreground">
+                            {{
+                                transfer.bank === 'PayPal'
+                                    ? 'ID de transacción'
+                                    : 'Número de voucher'
+                            }}
+                        </dt>
                         <dd class="font-medium wrap-anywhere">
                             {{ transfer.voucher }}
                         </dd>
@@ -154,7 +156,7 @@ function submit(confirm = false) {
                     vuelve a intentarlo.
                 </p>
                 <p v-else role="status" class="text-sm text-muted-foreground">
-                    Cargando datos de la transferencia…
+                    Cargando datos del pago…
                 </p>
                 <AppointmentReceiptPreview
                     v-if="receipt?.has_receipt"

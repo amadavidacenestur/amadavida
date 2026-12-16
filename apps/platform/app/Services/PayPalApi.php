@@ -18,7 +18,8 @@ class PayPalApi
 
     public static function configured(): bool
     {
-        return config('services.paypal.mode') === 'sandbox'
+        return config('services.paypal.checkout_enabled') === true
+            && config('services.paypal.mode') === 'sandbox'
             && filled(config('services.paypal.client_id'))
             && filled(config('services.paypal.client_secret'));
     }

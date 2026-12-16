@@ -53,6 +53,7 @@ class PatientAccountBalance
                         'id' => $payment->id,
                         'amount' => self::decimal($payment->amount_cents),
                         'confirmed' => $payment->confirmed_at !== null,
+                        'hasReceipt' => filled($payment->receipt_path),
                         'isPdf' => str_ends_with($payment->receipt_path ?? '', '.pdf'),
                         'method' => $payment->method,
                         'processing' => $payment->processing_at !== null,

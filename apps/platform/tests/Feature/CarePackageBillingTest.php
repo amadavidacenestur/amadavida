@@ -88,7 +88,7 @@ test('a covered appointment consumes capacity without an individual balance and 
 });
 
 test('paypal sandbox confirms a partial package payment and repeated returns never double count', function () {
-    config(['services.paypal.mode' => 'sandbox', 'services.paypal.client_id' => 'demo', 'services.paypal.client_secret' => 'demo']);
+    config(['services.paypal.checkout_enabled' => true, 'services.paypal.mode' => 'sandbox', 'services.paypal.client_id' => 'demo', 'services.paypal.client_secret' => 'demo']);
     Http::fake([
         '*/v1/oauth2/token' => Http::response(['access_token' => 'demo']),
         '*/v2/checkout/orders' => Http::response(['id' => 'ORDER-1', 'links' => [
@@ -220,4 +220,39 @@ test('a package extension records its reason and moves the reminder dates', func
     expect($this->package->refresh()->expires_at->toDateTimeString())->toBe('2027-01-13 14:00:00')
         ->and($this->package->expiry_reminders)->toBe([]);
     $this->assertDatabaseCount('care_package_extensions', 1);
+});
+
+test('a PayPal.Me reference can be verified manually and cannot be reused across appointments and packages', function () {
+    config(['services.paypal.checkout_enabled' => false, 'services.paypal.client_id' => 'configured-client', 'services.paypal.client_secret' => 'configured-secret']);
+    Http::fake();
+    $appointment = Appointment::query()->create([
+        'client_id' => $this->patient->id,
+        'professional_id' => $this->professional->id,
+        'created_by' => $this->patient->id,
+        'starts_at' => now()->addDay(),
+        'ends_at' => now()->addDay()->addHour(),
+        'status' => Appointment::HELD,
+        'held_until' => now()->addHour(),
+        'session_price_usd' => '20.00',
+    ]);
+    $details = ['bank' => 'PayPal', 'paid_on' => '2026-12-11', 'voucher' => 'TX123'];
+    $packageRoute = route('carePackages.payments.store', $this->package);
+
+    $this->actingAs($this->patient)
+        ->postJson(route('carePackages.payments.paypal', $this->package), ['amount' => '20'])
+        ->assertUnprocessable();
+    Http::assertNothingSent();
+    $this->post(route('agenda.storeTransfer', $appointment), $details)->assertRedirect();
+    expect($appointment->transfer()->sole()->receipt_path)->toBeNull();
+
+    $this->postJson($packageRoute, [...$details, 'amount' => '20', 'voucher' => 'tx123'])
+        ->assertUnprocessable()->assertJsonValidationErrors('voucher');
+    $this->post($packageRoute, [...$details, 'amount' => '20', 'voucher' => 'TX124'])->assertRedirect();
+    $payment = $this->package->payments()->sole();
+    expect($payment->receipt_path)->toBeNull()->and($payment->confirmed_at)->toBeNull();
+
+    $this->actingAs($this->assistant)
+        ->patch(route('carePackages.payments.confirm', [$this->package, $payment]))
+        ->assertRedirect();
+    expect($payment->refresh()->confirmed_at)->not->toBeNull();
 });

@@ -2,6 +2,8 @@
 
 ## Sin publicar
 
+- Registra PayPal.Me como pago manual y agrega el selector de bancos de Ecuador para citas y paquetes. PayPal Checkout queda desactivado por defecto.
+
 - La asignación de actividades permite ajustar fechas, frecuencia e indicaciones para cada actividad de un lote.
 
 - El catálogo permite explorar actividades con filtros facetados y vista rápida, asignar varias desde la tabla y guardar protocolos privados a partir de la selección.
