@@ -42,6 +42,10 @@ test('the assigned professional and authorized client can exchange the official 
     $this->actingAs($other)->get(route('consents.template', $consent))->assertNotFound();
     $this->actingAs($assistant)->get(route('consents.index'))->assertForbidden();
     $this->actingAs($client)->get(route('consents.template', $consent))->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertHeaderMissing('Content-Disposition');
+    $download = route('consents.template', ['consent' => $consent, 'download' => 1]);
+    $this->get($download)->assertDownload('consentimiento-informado.pdf');
+    $this->actingAs($other)->get($download)->assertNotFound();
+    $this->actingAs($client);
     $this->get(route('consents.signed', $consent))->assertNotFound();
 
     $delivery = ['signature_type' => 'handwritten', 'signers' => 'Representante de prueba'];

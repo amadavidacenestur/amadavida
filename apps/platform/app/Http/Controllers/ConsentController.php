@@ -209,6 +209,16 @@ class ConsentController extends Controller
         $file = resource_path("consents/{$consent->version}/{$consent->template}.pdf");
         abort_unless(is_file($file), 404);
 
+        if ($request->boolean('download')) {
+            abort_unless($request->user()->role === UserRole::Applicant, 403);
+
+            return response()->download($file, 'consentimiento-informado.pdf', [
+                'Content-Type' => 'application/pdf',
+                'Cache-Control' => 'private, no-store',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
+
         return response()->file($file, [
             'Content-Type' => 'application/pdf',
             'Cache-Control' => 'private, no-store',

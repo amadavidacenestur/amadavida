@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue';
 import {
     ChevronDown,
     ClipboardPlus,
+    Download,
     FileCheck2,
     FilePenLine,
     FileSearch,
@@ -335,6 +336,16 @@ function openPreview(id: number) {
                 v-if="templateOpen"
                 :url="template.url(consent.id)"
             />
+            <Button
+                v-if="!professional"
+                as-child
+                variant="outline"
+                class="min-h-11 w-full"
+            >
+                <a :href="template.url(consent.id, { query: { download: 1 } })">
+                    <Download aria-hidden="true" /> Descargar formulario
+                </a>
+            </Button>
         </PaymentSheetContent>
     </Sheet>
 </template>
