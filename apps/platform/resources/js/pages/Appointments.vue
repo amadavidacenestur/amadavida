@@ -24,10 +24,12 @@ import MobileTableRow from '@/components/MobileTableRow.vue';
 import type { DataTableFeatures } from '@/components/dataTableFeatures';
 import InputError from '@/components/InputError.vue';
 import PaymentSheetContent from '@/components/PaymentSheetContent.vue';
+import SessionCoverage from '@/components/SessionCoverage.vue';
 import ScheduleCalendar from '@/components/ScheduleCalendar.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import {
     Dialog,
     DialogContent,
@@ -89,10 +91,18 @@ const props = defineProps<{
     today: string;
     availableDays: Record<string, number>;
     professionalId: number | null;
+    listFilters: { date: string | null; professionalId: number | null };
     assignedProfessional: string | null;
     clientId: number | null;
     professionals: Account[];
     clients: Account[];
+    carePackages: {
+        id: number;
+        patientId: number;
+        remaining: number;
+        discountConfirmed: boolean | null;
+    }[];
+    initialInterviewPrice: string | null;
     intake: { id: number; name: string; price: string | null } | null;
     slots: { start: string; end: string }[];
     appointments: AppointmentEntry[];
@@ -245,7 +255,10 @@ const isMobile = useMobileViewport();
 const form = useForm({
     professional_id: props.professionalId ? String(props.professionalId) : '',
     client_id: props.clientId ? String(props.clientId) : '',
+    care_package_id: '',
     intake_request_id: props.intake?.id ?? null,
+    first_contact: false,
+    contact: { name: '', email: '', whatsapp: '', accepts_data_use: false },
     starts_at: '',
     reason: '',
     bank: '',
@@ -253,6 +266,28 @@ const form = useForm({
     voucher: '',
     receipt: null as File | null,
 });
+
+const interviewBooking = computed(
+    () => Boolean(props.intake) || form.first_contact,
+);
+const interviewPrice = computed(() =>
+    props.intake ? props.intake.price : props.initialInterviewPrice,
+);
+const contactFields = [
+    {
+        key: 'name',
+        label: 'Nombre y apellido',
+        type: 'text',
+        autocomplete: 'name',
+    },
+    {
+        key: 'email',
+        label: 'Correo electrónico',
+        type: 'email',
+        autocomplete: 'email',
+    },
+    { key: 'whatsapp', label: 'WhatsApp', type: 'tel', autocomplete: 'tel' },
+] as const;
 
 const month = ref(props.date.slice(0, 7));
 
@@ -376,52 +411,73 @@ const appointmentColumns = column.columns([
         : []),
     column.accessor(
         (row) =>
-            professional
-                ? professionalAppointmentStatus(row.status)
-                : appointmentStatus(row.status),
+            row.attendance
+                ? row.attendance === 'attended'
+                    ? 'Realizada'
+                    : 'No realizada'
+                : professional
+                  ? professionalAppointmentStatus(row.status)
+                  : appointmentStatus(row.status),
         {
             id: 'status',
             header: 'Estado',
             cell: ({ row }) =>
-                h(AppointmentStatusIcon, {
-                    status: row.original.status,
-                    hasTransfer: row.original.has_transfer,
-                    inline: true,
-                    operational: professional,
-                }),
+                row.original.attendance
+                    ? row.original.attendance === 'attended'
+                        ? 'Realizada'
+                        : 'No realizada'
+                    : h(AppointmentStatusIcon, {
+                          status: row.original.status,
+                          hasTransfer: row.original.has_transfer,
+                          inline: true,
+                          operational: professional,
+                      }),
             filterFn: 'equalsString',
             sortFn: 'text',
         },
     ),
-    ...(!professional
-        ? [
-              column.accessor(
-                  (row) =>
-                      row.has_outstanding_balance
-                          ? row.has_transfer
-                              ? 'Comprobante en revisión'
-                              : 'Saldo pendiente'
-                          : '',
-                  {
-                      id: 'balance',
-                      header: 'Saldo',
-                  },
-              ),
-          ]
-        : []),
     column.display({ id: 'actions', header: 'Acciones', enableHiding: false }),
 ]);
+const remoteAppointmentFilters = computed(() =>
+    customer
+        ? undefined
+        : {
+              starts_at: props.listFilters.date ?? undefined,
+              ...(assistant
+                  ? {
+                        professional_name:
+                            props.listFilters.professionalId?.toString(),
+                    }
+                  : {}),
+          },
+);
+
+function updateAppointmentFilters(values: Record<string, string | undefined>) {
+    if (customer) return;
+
+    const query = new URLSearchParams(page.url.split('?')[1]);
+    query.delete('date');
+    if (values.starts_at) query.set('date', values.starts_at);
+    query.delete('professional_id');
+    if (assistant && values.professional_name)
+        query.set('professional_id', values.professional_name);
+
+    router.get(internalAppointments.url(), Object.fromEntries(query), {
+        preserveState: true,
+        preserveScroll: true,
+    });
+}
+
 const appointmentFilters = computed(() => [
     ...(assistant
         ? [
               {
                   id: 'professional_name',
                   label: 'Profesional',
-                  options: [
-                      ...new Set(
-                          props.professionals.map((account) => account.name),
-                      ),
-                  ].map((label) => ({ value: label, label })),
+                  options: props.professionals.map((account) => ({
+                      value: String(account.id),
+                      label: account.name,
+                  })),
               },
           ]
         : []),
@@ -442,6 +498,8 @@ const appointmentFilters = computed(() => [
               options: [
                   'Pendiente de pago',
                   'Confirmada',
+                  'Realizada',
+                  'No realizada',
                   'Cancelada',
                   'Apartado vencido',
               ].map((label) => ({ value: label, label })),
@@ -483,6 +541,18 @@ if (customer) {
         },
     );
 }
+
+const patientPackage = computed(() =>
+    props.carePackages.find(
+        (item) =>
+            String(item.patientId) ===
+            (customer ? String(page.props.auth.user.id) : form.client_id),
+    ),
+);
+watch(
+    () => form.client_id,
+    () => form.reset('care_package_id'),
+);
 
 const loadingCalendar = ref(false);
 
@@ -561,8 +631,11 @@ function reviewInternalAppointment() {
     void review(
         {
             title: 'Confirmar registro de cita',
-            description:
-                'La cita se registrará en el horario seleccionado y quedará pendiente de pago.',
+            description: interviewBooking.value
+                ? 'Se registrará el primer contacto con la entrevista en el horario seleccionado.'
+                : form.care_package_id
+                  ? 'Se reservará una sesión del paquete para esta cita.'
+                  : 'La cita se registrará en el horario seleccionado. El cargo se genera al marcar la sesión como realizada.',
             apply: () => save(),
         },
         {
@@ -613,6 +686,9 @@ function save(confirmPayment = false) {
             bookingConfirmationOpen.value = false;
             form.reset(
                 'client_id',
+                'care_package_id',
+                'first_contact',
+                'contact',
                 'starts_at',
                 'reason',
                 'bank',
@@ -647,8 +723,12 @@ function save(confirmPayment = false) {
             v-if="customer && requesting && assignedProfessional"
             class="text-sm text-muted-foreground"
         >
-            Elige un horario con al menos 48 horas de anticipación. La sesión
-            queda pendiente de pago durante 12 horas.
+            Elige un horario con al menos 48 horas de anticipación.
+            {{
+                patientPackage
+                    ? 'Puedes usar una sesión del paquete o pagar la cita de forma individual.'
+                    : 'Para confirmar la cita, tendrás 12 horas para pagar.'
+            }}
         </p>
 
         <fieldset
@@ -666,6 +746,13 @@ function save(confirmPayment = false) {
             <p v-else class="text-sm font-medium">
                 Profesional asignado · {{ assignedProfessional }}
             </p>
+            <SessionCoverage
+                v-if="patientPackage"
+                v-model="form.care_package_id"
+                :patient-package="patientPackage"
+                public-booking
+                :error="form.errors.care_package_id"
+            />
             <InputError :message="form.errors.professional_id" />
 
             <div
@@ -677,6 +764,7 @@ function save(confirmPayment = false) {
                         v-model="filters.date"
                         v-model:month="month"
                         :today="today"
+                        :min-date="today"
                         :markers="monthAvailability ? availableDays : undefined"
                     />
                     <p
@@ -717,7 +805,12 @@ function save(confirmPayment = false) {
                     <div v-else class="grid gap-3">
                         <div class="grid gap-2">
                             <Label for="booking-reason"
-                                >Motivo de la sesión (obligatorio)</Label
+                                >{{
+                                    form.first_contact
+                                        ? 'Motivo de consulta'
+                                        : 'Motivo de la sesión'
+                                }}
+                                (obligatorio)</Label
                             >
                             <textarea
                                 id="booking-reason"
@@ -727,7 +820,7 @@ function save(confirmPayment = false) {
                                 maxlength="1000"
                                 :aria-invalid="Boolean(form.errors.reason)"
                                 aria-describedby="booking-reason-hint booking-reason-error"
-                                class="rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                class="w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                             />
                             <p
                                 id="booking-reason-hint"
@@ -751,7 +844,7 @@ function save(confirmPayment = false) {
                                         ? 'default'
                                         : 'outline'
                                 "
-                                class="min-h-11 tabular-nums"
+                                class="min-h-11 font-mono tabular-nums"
                                 :aria-pressed="form.starts_at === slot.start"
                                 :aria-label="`Seleccionar horario de ${slot.start.slice(11)} a ${slot.end.slice(11)}`"
                                 @click="form.starts_at = slot.start"
@@ -845,7 +938,9 @@ function save(confirmPayment = false) {
                         <dd class="text-xl leading-snug font-semibold">
                             {{ describeDate(selectedSlot.start.slice(0, 10)) }}
                         </dd>
-                        <dd class="mt-1 text-lg font-semibold tabular-nums">
+                        <dd
+                            class="mt-1 font-mono text-lg font-semibold tabular-nums"
+                        >
                             {{ selectedSlot.start.slice(11) }} –
                             {{ selectedSlot.end.slice(11) }}
                         </dd>
@@ -855,14 +950,25 @@ function save(confirmPayment = false) {
                     :is="isMobile ? SheetDescription : DialogDescription"
                     class="grid gap-1 rounded-lg bg-muted p-4 text-base leading-relaxed text-foreground"
                 >
-                    <strong class="text-lg leading-snug"
-                        >Apartado por 12 horas</strong
-                    >
-                    <span>
-                        Al confirmar, la cita queda pendiente de pago. Si el
-                        pago no se confirma dentro de ese plazo, el horario se
-                        libera.
-                    </span>
+                    <template v-if="form.care_package_id">
+                        <strong class="text-lg leading-snug"
+                            >Sesión del paquete</strong
+                        >
+                        <span
+                            >Se confirmará la cita y se reservará una sesión del
+                            paquete. El cargo se registra cuando el profesional
+                            marque que la sesión se realizó.</span
+                        >
+                    </template>
+                    <template v-else>
+                        <strong class="text-lg leading-snug"
+                            >Apartado por 12 horas</strong
+                        >
+                        <span
+                            >La cita se confirma al verificar el pago. Si el
+                            plazo vence, el horario se libera.</span
+                        >
+                    </template>
                 </component>
                 <DialogFooter
                     class="max-md:flex-col-reverse [&>button]:max-md:w-full"
@@ -886,8 +992,10 @@ function save(confirmPayment = false) {
                     >
                         {{
                             form.processing
-                                ? 'Apartando horario…'
-                                : 'Confirmar y apartar horario'
+                                ? 'Guardando…'
+                                : form.care_package_id
+                                  ? 'Confirmar cita con paquete'
+                                  : 'Confirmar y apartar horario'
                         }}
                     </Button>
                 </DialogFooter>
@@ -900,28 +1008,88 @@ function save(confirmPayment = false) {
             class="grid gap-4"
             @submit.prevent="reviewInternalAppointment"
         >
-            <div v-if="intake" class="grid gap-2">
-                <p class="font-semibold">{{ intake.name }}</p>
+            <div v-if="!intake" class="grid gap-2">
+                <Label for="appointment-type">Tipo de cita</Label>
+                <Select
+                    :model-value="
+                        form.first_contact ? 'first-contact' : 'session'
+                    "
+                    @update:model-value="
+                        (value) => {
+                            form.first_contact = value === 'first-contact';
+                            form.reset('care_package_id', 'starts_at');
+                            form.clearErrors();
+                        }
+                    "
+                >
+                    <SelectTrigger id="appointment-type" class="w-full"
+                        ><SelectValue
+                    /></SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="session">Sesión regular</SelectItem>
+                        <SelectItem value="first-contact"
+                            >Primer contacto</SelectItem
+                        >
+                    </SelectContent>
+                </Select>
+            </div>
+            <div v-if="interviewBooking" class="grid gap-2">
+                <p v-if="intake" class="font-semibold">{{ intake.name }}</p>
                 <Alert>
                     <Info aria-hidden="true" />
                     <AlertDescription>
                         {{
-                            intake.price === null
+                            interviewPrice === null
                                 ? 'La tarifa de la entrevista no está disponible.'
-                                : intake.price === '0.00'
+                                : interviewPrice === '0.00'
                                   ? 'Entrevista sin costo. El horario se confirma al guardar.'
-                                  : `Entrevista de USD ${intake.price}. Al guardar, el horario se aparta por 12 horas para confirmar el pago.`
+                                  : `Entrevista de USD ${interviewPrice}. Al guardar, el horario se aparta por 12 horas para confirmar el pago.`
                         }}
                     </AlertDescription>
                 </Alert>
                 <InputError :message="form.errors.intake_request_id" />
             </div>
+            <fieldset v-if="form.first_contact && !intake" class="grid gap-3">
+                <legend class="mb-2 font-semibold">
+                    Datos del solicitante
+                </legend>
+                <div
+                    v-for="field in contactFields"
+                    :key="field.key"
+                    class="grid gap-2"
+                >
+                    <Label :for="`appointment-contact-${field.key}`">{{
+                        field.label
+                    }}</Label>
+                    <Input
+                        :id="`appointment-contact-${field.key}`"
+                        v-model="form.contact[field.key]"
+                        :type="field.type"
+                        :autocomplete="field.autocomplete"
+                    />
+                    <InputError
+                        :message="form.errors[`contact.${field.key}`]"
+                    />
+                </div>
+                <label class="flex items-start gap-2 text-sm">
+                    <input
+                        v-model="form.contact.accepts_data_use"
+                        type="checkbox"
+                        class="mt-0.5 size-4 shrink-0 accent-primary"
+                    />
+                    La persona autorizó el uso de sus datos para responder a su
+                    solicitud y coordinar la entrevista inicial.
+                </label>
+                <InputError
+                    :message="form.errors['contact.accepts_data_use']"
+                />
+            </fieldset>
             <div v-if="!professional" class="grid gap-2">
                 <Label for="appointment-professional"
                     >Profesional de la cita</Label
                 >
                 <Select v-model="form.professional_id" required>
-                    <SelectTrigger id="appointment-professional" class="w-56"
+                    <SelectTrigger id="appointment-professional" class="w-full"
                         ><SelectValue placeholder="Selecciona un profesional"
                     /></SelectTrigger>
                     <SelectContent>
@@ -935,11 +1103,11 @@ function save(confirmPayment = false) {
                 </Select>
                 <InputError :message="form.errors.professional_id" />
             </div>
-            <div v-if="!intake" class="grid gap-2">
-                <Label for="appointment-client">Cliente</Label>
+            <div v-if="!interviewBooking" class="grid gap-2">
+                <Label for="appointment-client">Paciente</Label>
                 <Select v-model="form.client_id" required>
-                    <SelectTrigger id="appointment-client" class="w-56"
-                        ><SelectValue placeholder="Selecciona un cliente"
+                    <SelectTrigger id="appointment-client" class="w-full"
+                        ><SelectValue placeholder="Selecciona un paciente"
                     /></SelectTrigger>
                     <SelectContent>
                         <SelectItem
@@ -952,11 +1120,19 @@ function save(confirmPayment = false) {
                 </Select>
                 <InputError :message="form.errors.client_id" />
             </div>
+            <SessionCoverage
+                v-if="!interviewBooking && patientPackage"
+                v-model="form.care_package_id"
+                :patient-package="patientPackage"
+                :error="form.errors.care_package_id"
+            />
+
             <div class="grid gap-5 border-y py-4 lg:grid-cols-2">
                 <ScheduleCalendar
                     v-model="filters.date"
                     v-model:month="month"
                     :today="today"
+                    :min-date="today"
                     :markers="monthAvailability ? availableDays : undefined"
                     marker-label="Con horarios sugeridos"
                 />
@@ -993,7 +1169,7 @@ function save(confirmPayment = false) {
                                 class="peer sr-only"
                             />
                             <span
-                                class="grid min-h-11 place-items-center rounded-md border px-3 text-sm peer-checked:border-primary peer-checked:bg-accent peer-focus-visible:ring-2"
+                                class="grid min-h-11 place-items-center rounded-md border px-3 font-mono text-sm peer-checked:border-primary peer-checked:bg-accent peer-focus-visible:ring-2"
                             >
                                 {{ slot.start.slice(11) }} –
                                 {{ slot.end.slice(11) }}
@@ -1010,7 +1186,7 @@ function save(confirmPayment = false) {
                     <InputError :message="form.errors.starts_at" />
                 </section>
             </div>
-            <div v-if="!intake" class="grid max-w-xl gap-2">
+            <div v-if="!intake" class="grid w-full min-w-0 gap-2">
                 <Label for="internal-reason"
                     >Motivo de la sesión (obligatorio)</Label
                 >
@@ -1022,7 +1198,7 @@ function save(confirmPayment = false) {
                     maxlength="1000"
                     :aria-invalid="Boolean(form.errors.reason)"
                     aria-describedby="internal-reason-error"
-                    class="rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    class="w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 />
                 <InputError
                     id="internal-reason-error"
@@ -1036,8 +1212,8 @@ function save(confirmPayment = false) {
                     :disabled="form.processing || validating"
                 >
                     {{
-                        intake
-                            ? intake.price === '0.00'
+                        interviewBooking
+                            ? interviewPrice === '0.00'
                                 ? 'Confirmar entrevista'
                                 : 'Apartar entrevista'
                             : assistant
@@ -1046,7 +1222,9 @@ function save(confirmPayment = false) {
                     }}
                 </Button>
                 <Sheet
-                    v-if="assistant && !intake"
+                    v-if="
+                        assistant && !interviewBooking && !form.care_package_id
+                    "
                     v-model:open="confirmPaymentOpen"
                 >
                     <SheetTrigger as-child>
@@ -1116,6 +1294,8 @@ function save(confirmPayment = false) {
                 :column-widths="appointmentColumnWidths"
                 :column-alignments="{ actions: 'right' }"
                 :filters="appointmentFilters"
+                :remote-filters="remoteAppointmentFilters"
+                @update:remote-filters="updateAppointmentFilters"
                 search-label="Buscar citas"
                 empty-message="Todavía no hay citas para mostrar."
             >
@@ -1139,14 +1319,18 @@ function save(confirmPayment = false) {
                             :href="appointmentDetail(appointment.id)"
                             :title="appointment.name"
                             :status="
-                                professional
-                                    ? professionalAppointmentStatus(
-                                          appointment.status,
-                                      )
-                                    : appointmentStatusLabel(
-                                          appointment.status,
-                                          appointment.has_transfer,
-                                      )
+                                appointment.attendance
+                                    ? appointment.attendance === 'attended'
+                                        ? 'Realizada'
+                                        : 'No realizada'
+                                    : professional
+                                      ? professionalAppointmentStatus(
+                                            appointment.status,
+                                        )
+                                      : appointmentStatusLabel(
+                                            appointment.status,
+                                            appointment.has_transfer,
+                                        )
                             "
                             :compact-status="
                                 !professional &&
@@ -1158,12 +1342,6 @@ function save(confirmPayment = false) {
                             :subtitle="
                                 [
                                     appointment.professional_name,
-                                    !professional &&
-                                    appointment.has_outstanding_balance
-                                        ? appointment.has_transfer
-                                            ? 'Comprobante en revisión'
-                                            : 'Saldo pendiente'
-                                        : null,
                                     appointment.is_initial_interview
                                         ? 'Primer contacto'
                                         : null,
@@ -1206,7 +1384,7 @@ function save(confirmPayment = false) {
                     selectedChange.appointment.has_outstanding_balance
                 "
                 :payment-pending="
-                    isPaymentPending(selectedChange.appointment.status)
+                    Boolean(selectedChange.appointment.held_until)
                 "
             />
             <AppointmentReceiptSheet

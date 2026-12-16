@@ -199,3 +199,20 @@ test('only an assistant can update another patient identification from the direc
             ->where('identification.identity_number', '0123456789')
             ->where('identification.birth_date', '1993-01-03'));
 });
+
+test('an assistant can create and assign a patient from a professional profile', function () {
+    Notification::fake();
+    $professional = User::factory()->create(['role' => UserRole::Professional]);
+    $assistant = User::factory()->create(['role' => UserRole::Assistant]);
+    $context = ['directory' => 'applicant', 'professional_id' => $professional->id];
+    $data = ['name' => 'Paciente ficticio', 'email' => 'assigned-patient@example.test', 'role' => 'applicant'];
+
+    $this->actingAs($professional)->postJson(route('staff.store', $context), $data)->assertForbidden();
+    $this->actingAs($assistant)->get(route('staff.create', $context))->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('sourceProfessional.id', $professional->id)->where('allowedRoles', ['applicant']));
+    $this->postJson(route('staff.store', [...$context, 'professional_id' => $assistant->id]), $data)->assertNotFound();
+    $this->post(route('staff.store', $context), $data)->assertRedirect(route('staff.showProfessional', $professional));
+    $this->assertDatabaseHas('users', [
+        'email' => $data['email'], 'role' => 'applicant', 'assigned_professional_id' => $professional->id,
+    ]);
+});

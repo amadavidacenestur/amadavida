@@ -109,32 +109,6 @@ function returnToParent(event: MouseEvent) {
             </div>
         </div>
         <Button
-            v-if="canSeeNotifications"
-            as-child
-            variant="ghost"
-            size="icon"
-            class="size-11 shrink-0"
-        >
-            <Link
-                :href="notifications()"
-                class="relative"
-                :aria-label="`Notificaciones (${page.props.unreadNotificationCount} sin leer)`"
-            >
-                <Bell aria-hidden="true" />
-                <span
-                    v-if="page.props.unreadNotificationCount"
-                    aria-hidden="true"
-                    class="absolute top-0.5 right-0.5 min-w-4 rounded-full bg-primary px-1 text-center text-[0.625rem] text-primary-foreground"
-                >
-                    {{
-                        page.props.unreadNotificationCount > 99
-                            ? '99+'
-                            : page.props.unreadNotificationCount
-                    }}
-                </span>
-            </Link>
-        </Button>
-        <Button
             v-if="settingsLink"
             as-child
             size="sm"
@@ -159,6 +133,32 @@ function returnToParent(event: MouseEvent) {
             "
         >
             <Link :href="actionLink.href">{{ actionLink.title }}</Link>
+        </Button>
+        <Button
+            v-if="canSeeNotifications"
+            as-child
+            variant="ghost"
+            size="icon"
+            class="size-11 shrink-0"
+        >
+            <Link
+                :href="notifications()"
+                class="relative"
+                :aria-label="`Notificaciones (${page.props.unreadNotificationCount} sin leer)`"
+            >
+                <Bell aria-hidden="true" />
+                <span
+                    v-if="page.props.unreadNotificationCount"
+                    aria-hidden="true"
+                    class="absolute top-0.5 right-0.5 min-w-4 rounded-full bg-primary px-1 text-center text-[0.625rem] text-primary-foreground"
+                >
+                    {{
+                        page.props.unreadNotificationCount > 99
+                            ? '99+'
+                            : page.props.unreadNotificationCount
+                    }}
+                </span>
+            </Link>
         </Button>
     </header>
 </template>

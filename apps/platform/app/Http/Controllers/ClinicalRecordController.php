@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Enums\UserRole;
 use App\Models\Appointment;
+use App\Models\CarePackage;
 use App\Models\ClinicalNote;
 use App\Models\ClinicalRecord;
+use App\Models\TherapeuticActivity;
 use App\Models\User;
 use App\Services\AppointmentAvailability;
 use App\Services\PatientIdentification;
@@ -14,6 +16,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -33,7 +36,7 @@ class ClinicalRecordController extends Controller
             'evaluation_date' => 'Fecha de evaluación psicológica',
         ],
         'history' => [
-            'reason' => 'Motivo de consulta',
+            'reason' => 'Motivo de consulta profesional',
             'current_problem' => 'Problema actual',
             'problem_progress' => 'Evolución del problema',
             'personal_history' => 'Anamnesis personal',
@@ -70,7 +73,7 @@ class ClinicalRecordController extends Controller
 
         $lastSession = Appointment::query()->select('starts_at')
             ->whereColumn('client_id', 'users.id')
-            ->where('status', Appointment::CONFIRMED)
+            ->whereIn('status', Appointment::SCHEDULED_STATUSES)
             ->where('ends_at', '<=', now('UTC'))
             ->latest('starts_at')->limit(1);
         $patients = $this->patients($actor)->select(['id', 'name'])
@@ -93,7 +96,10 @@ class ClinicalRecordController extends Controller
         $actor = $this->actor($request);
         $this->patients($actor)->whereKey($patient->id)->firstOrFail();
         $record = ClinicalRecord::query()->where('patient_id', $patient->id)->first();
-        $sessions = $this->sessions($actor, $patient)->latest('starts_at')->get(['id', 'starts_at']);
+        $sessions = $this->sessions($actor, $patient)->latest('starts_at')->get(['id', 'starts_at', 'intake_request_id', 'attendance']);
+        $notes = $record?->notes()->latest('session_date')->latest('id')->get() ?? collect();
+        $notedAppointments = $notes->pluck('appointment_id')->filter()->flip();
+        $latestSession = $sessions->first(fn (Appointment $entry): bool => $entry->attendance !== Appointment::NOT_ATTENDED);
         $intakes = Appointment::query()
             ->where('client_id', $patient->id)
             ->whereNotNull('intake_request_id')->whereNotNull('interview_outcome')
@@ -102,10 +108,22 @@ class ClinicalRecordController extends Controller
         $intakeReason = $this->intakeReason($patient);
 
         return $this->privatePage($request, 'ClinicalRecordDetails', [
-            'nextAppointment' => PatientNextAppointment::find($patient->id, $actor->id),
+            'carePackages' => $record?->carePackages()->withCount('completedAppointments')->withSum('confirmedPayments as paid_cents', 'amount_cents')->latest('id')->get()->map(fn (CarePackage $package): array => [
+                'id' => $package->id,
+                'sessions' => $package->session_count,
+                'completedSessions' => $package->completed_appointments_count,
+                'price' => number_format($package->price_cents / 100, 2, '.', ''),
+                'expiresOn' => $package->expires_at?->setTimezone(AppointmentAvailability::TIMEZONE)->toDateString(),
+                'expired' => $package->hasExpired(),
+                'paid' => $package->isPaidInFull(),
+                'usedSessions' => $package->hasExpired() ? $package->session_count : $package->completed_appointments_count,
+                'assignedOn' => $package->created_at->setTimezone(AppointmentAvailability::TIMEZONE)->toDateString(),
+            ]) ?? [],
+            'assignedActivityCount' => TherapeuticActivity::query()->where('patient_id', $patient->id)->count(),
+            'upcomingAppointments' => PatientNextAppointment::upcoming($patient->id, $actor->id),
             'patient' => ['id' => $patient->id, 'name' => $patient->name],
             'fields' => $record->fields ?? (object) [],
-            'sections' => $this->sections($intakeReason),
+            'sections' => $this->sections(),
             'intakeReason' => $intakeReason,
             'referralOptions' => User::query()->where('role', UserRole::Professional->value)
                 ->whereKeyNot($actor->id)->orderBy('name')->get(['id', 'name']),
@@ -116,13 +134,14 @@ class ClinicalRecordController extends Controller
                 ['label' => 'Edad', 'value' => isset($patient->patient_identification['birth_date'])
                     ? (string) CarbonImmutable::parse($patient->patient_identification['birth_date'], AppointmentAvailability::TIMEZONE)->age : null],
             ],
-            'notes' => $record?->notes()->latest('session_date')->latest('id')->get()->map(fn (ClinicalNote $note): array => [
+            'latestSession' => $latestSession === null ? null : $this->localStart($latestSession),
+            'notes' => $notes->map(fn (ClinicalNote $note): array => [
                 'id' => $note->id,
                 'author' => $note->author_name,
                 'date' => $note->session_date,
                 'content' => $note->content,
                 'appointmentId' => $note->appointment_id,
-            ]) ?? [],
+            ]),
             'interviews' => $intakes->map(fn (Appointment $entry): array => [
                 'id' => $entry->id,
                 'date' => $entry->interview_concluded_at === null ? $this->localStart($entry)
@@ -131,10 +150,81 @@ class ClinicalRecordController extends Controller
                 'content' => $entry->professional_id === $actor->id ? $entry->interview_note : null,
                 'canOpenAppointment' => $entry->professional_id === $actor->id,
             ]),
-            'sessions' => $sessions->map(fn (Appointment $entry): array => [
-                'id' => $entry->id, 'date' => $this->localStart($entry),
-            ]),
+            'sessions' => $sessions->filter(fn (Appointment $entry): bool => $entry->intake_request_id === null
+                && $entry->attendance !== Appointment::NOT_ATTENDED && ! $notedAppointments->has($entry->id))->values()->map(fn (Appointment $entry): array => [
+                    'id' => $entry->id, 'date' => $this->localStart($entry),
+                ]),
         ]);
+    }
+
+    public function storeCarePackage(Request $request, User $patient): RedirectResponse
+    {
+        $actor = $this->actor($request);
+        $this->patients($actor)->whereKey($patient->id)->firstOrFail();
+
+        $data = $request->validate([
+            'validity_months' => ['required', 'integer', 'between:1,1200'],
+            'sessions' => ['required', 'integer', 'between:1,65535'],
+            'price' => ['required', 'string', 'regex:/^[0-9]{1,7}(?:\.[0-9]{1,2})?$/D'],
+        ], [
+            'validity_months.*' => 'Indica una vigencia válida en meses.',
+            'sessions.*' => 'Indica una cantidad válida de sesiones.',
+            'price.*' => 'Ingresa un importe en USD con hasta dos decimales.',
+        ]);
+
+        DB::transaction(function () use ($actor, $patient, $data): void {
+            $this->patients($actor)->whereKey($patient->id)->lockForUpdate()->firstOrFail();
+            $record = ClinicalRecord::query()->firstOrCreate(['patient_id' => $patient->id], ['fields' => []]);
+            $hasActivePackage = $record->carePackages()->withinValidity()->withCount('completedAppointments')->get()
+                ->contains(fn (CarePackage $package): bool => $package->completed_appointments_count < $package->session_count);
+            if ($hasActivePackage) {
+                throw ValidationException::withMessages(['sessions' => 'El paciente ya tiene un paquete en curso.']);
+            }
+
+            [$whole, $decimals] = array_pad(explode('.', $data['price'], 2), 2, '');
+            $record->carePackages()->create([
+                'assigned_by' => $actor->id,
+                'expires_at' => CarbonImmutable::now(AppointmentAvailability::TIMEZONE)->addMonthsNoOverflow((int) $data['validity_months'])->utc(),
+                'session_count' => (int) $data['sessions'],
+                'price_cents' => ((int) $whole * 100) + (int) str_pad($decimals, 2, '0'),
+            ]);
+        }, 3);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Paquete vinculado al plan de atención.']);
+
+        return to_route('clinicalRecords.show', $patient);
+    }
+
+    public function extendCarePackage(Request $request, User $patient, CarePackage $carePackage): RedirectResponse
+    {
+        $actor = $this->actor($request);
+        $this->patients($actor)->whereKey($patient->id)->firstOrFail();
+        $data = $request->validate([
+            'months' => ['required', 'integer', 'between:1,1200'],
+            'reason' => ['required', 'string', 'max:1000'],
+        ]);
+
+        DB::transaction(function () use ($patient, $actor, $carePackage, $data): void {
+            $this->patients($actor)->whereKey($patient->id)->lockForUpdate()->firstOrFail();
+            $package = CarePackage::query()->whereHas('clinicalRecord', fn ($query) => $query->where('patient_id', $patient->id))
+                ->whereNotNull('expires_at')->withinValidity()->lockForUpdate()->findOrFail($carePackage->id);
+            abort_if($package->completedAppointments()->count() >= $package->session_count, 404);
+            $previous = $package->expires_at;
+            $expires = $previous?->setTimezone(AppointmentAvailability::TIMEZONE)->addMonthsNoOverflow((int) $data['months'])->utc();
+            DB::table('care_package_extensions')->insert([
+                'care_package_id' => $package->id,
+                'actor_id' => $actor->id,
+                'previous_expires_at' => $previous,
+                'expires_at' => $expires,
+                'reason' => Crypt::encryptString($data['reason']),
+                'created_at' => now(),
+            ]);
+            $package->forceFill(['expires_at' => $expires, 'expiry_reminders' => []])->save();
+        }, 3);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Vigencia del paquete extendida.']);
+
+        return to_route('clinicalRecords.show', $patient);
     }
 
     public function update(Request $request, User $patient, string $section): RedirectResponse
@@ -142,7 +232,7 @@ class ClinicalRecordController extends Controller
         $actor = $this->actor($request);
         $this->patients($actor)->whereKey($patient->id)->firstOrFail();
 
-        return $this->saveSection($request, $section, $this->intakeReason($patient), function () use ($actor, $patient): ClinicalRecord {
+        return $this->saveSection($request, $section, function () use ($actor, $patient): ClinicalRecord {
             $this->patients($actor)->whereKey($patient->id)->lockForUpdate()->firstOrFail();
 
             return ClinicalRecord::query()->firstOrNew(['patient_id' => $patient->id]);
@@ -155,19 +245,16 @@ class ClinicalRecordController extends Controller
         $actor = $this->actor($request);
         $this->authorizeAppointment($actor, $appointment);
 
-        return $this->saveSection($request, $section, $this->appointmentIntakeReason($appointment), function () use ($actor, $appointment): ClinicalRecord {
+        return $this->saveSection($request, $section, function () use ($actor, $appointment): ClinicalRecord {
             return $this->lockAppointmentRecord($actor, $appointment);
         }, to_route('agenda.showInternalAppointment', $appointment));
     }
 
-    private function saveSection(Request $request, string $section, ?string $intakeReason, callable $resolveRecord, RedirectResponse $redirect): RedirectResponse
+    private function saveSection(Request $request, string $section, callable $resolveRecord, RedirectResponse $redirect): RedirectResponse
     {
         $today = CarbonImmutable::now(AppointmentAvailability::TIMEZONE)->toDateString();
         abort_unless(isset(self::SECTIONS[$section]), 404);
         $keys = array_keys(self::SECTIONS[$section]);
-        if ($intakeReason !== null) {
-            $keys = array_values(array_diff($keys, ['reason']));
-        }
         $rules = ['fields' => ['required', 'array:'.implode(',', $keys)]];
         foreach ($keys as $key) {
             $rules['fields.'.$key] = match ($key) {
@@ -177,7 +264,7 @@ class ClinicalRecordController extends Controller
             };
         }
         $data = $request->validate($rules, [
-            'fields.reason.required' => 'Ingresa el motivo de consulta.',
+            'fields.reason.required' => 'Ingresa el motivo de consulta profesional.',
             'fields.evaluation_date.required' => 'Indica la fecha de evaluación.',
         ]);
 
@@ -212,12 +299,22 @@ class ClinicalRecordController extends Controller
             if ($appointment === null && isset($data['appointment_id'])) {
                 throw ValidationException::withMessages(['appointment_id' => 'Selecciona una cita finalizada de este paciente.']);
             }
+            if ($appointment !== null) {
+                $locked = Appointment::query()->lockForUpdate()->findOrFail($appointment->id);
+                if (! AppointmentAttendanceController::canRecord($actor, $locked) || AppointmentAttendanceController::hasEvolution($locked)) {
+                    throw ValidationException::withMessages(['appointment_id' => 'Esta cita ya tiene un cierre o una evolución registrada.']);
+                }
+
+                app(AppointmentAttendanceController::class)->recordOutcome($actor, $locked, Appointment::ATTENDED, $data['content']);
+
+                return;
+            }
+
             $record = ClinicalRecord::query()->firstOrCreate(['patient_id' => $patient->id], ['fields' => []]);
             $record->notes()->create([
                 'author_id' => $actor->id,
                 'author_name' => $actor->name,
-                'appointment_id' => $appointment?->id,
-                'session_date' => $appointment === null ? $data['session_date'] : substr($this->localStart($appointment), 0, 10),
+                'session_date' => $data['session_date'],
                 'content' => $data['content'],
             ]);
         });
@@ -229,32 +326,9 @@ class ClinicalRecordController extends Controller
             : to_route('clinicalRecords.show', $patient);
     }
 
-    public function storeAppointmentNote(Request $request, Appointment $appointment): RedirectResponse
+    public function storeAppointmentNote(Request $request, Appointment $appointment, AppointmentAttendanceController $attendance): RedirectResponse
     {
-        $actor = $this->actor($request);
-        $this->authorizeAppointment($actor, $appointment);
-        $data = $request->validate(['content' => ['required', 'string', 'max:12000']], [
-            'content.required' => 'Escribe la nota de evolución.',
-        ]);
-
-        DB::transaction(function () use ($actor, $appointment, $data): void {
-            $record = $this->lockAppointmentRecord($actor, $appointment);
-            if (! $record->exists) {
-                $record->fields = [];
-                $record->save();
-            }
-            $record->notes()->create([
-                'author_id' => $actor->id,
-                'author_name' => $actor->name,
-                'appointment_id' => $appointment->id,
-                'session_date' => substr($this->localStart($appointment), 0, 10),
-                'content' => $data['content'],
-            ]);
-        });
-
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Nota de evolución registrada.']);
-
-        return to_route('agenda.showInternalAppointment', $appointment);
+        return $attendance->update($request, $appointment);
     }
 
     /** @return array<string, mixed>|null */
@@ -269,7 +343,7 @@ class ClinicalRecordController extends Controller
 
         return [
             'fields' => $record->fields ?? (object) [],
-            'sections' => array_values(array_filter($this->sections($reason), fn (array $section): bool => in_array($section['id'], ['history', 'treatment'], true))),
+            'sections' => array_values(array_filter($this->sections(), fn (array $section): bool => in_array($section['id'], ['history', 'treatment'], true))),
             'intakeReason' => $reason,
         ];
     }
@@ -302,7 +376,8 @@ class ClinicalRecordController extends Controller
     {
         if ($actor->role !== UserRole::Professional
             || $appointment->professional_id !== $actor->id
-            || $appointment->status !== Appointment::CONFIRMED
+            || ! in_array($appointment->status, Appointment::SCHEDULED_STATUSES, true)
+            || $appointment->attendance === Appointment::NOT_ATTENDED
             || $appointment->starts_at > now('UTC')->toDateTimeString()) {
             return false;
         }
@@ -334,13 +409,10 @@ class ClinicalRecordController extends Controller
     }
 
     /** @return list<array{id: string, title: string, fields: array<string, string>}> */
-    private function sections(?string $intakeReason): array
+    private function sections(): array
     {
         $sections = [];
         foreach (self::SECTIONS as $id => $fields) {
-            if ($intakeReason !== null) {
-                unset($fields['reason']);
-            }
             $sections[] = ['id' => $id, 'title' => self::SECTION_TITLES[$id], 'fields' => $fields];
         }
 
@@ -365,7 +437,7 @@ class ClinicalRecordController extends Controller
     private function sessions(User $actor, User $patient): Builder
     {
         return Appointment::query()->where('client_id', $patient->id)->where('professional_id', $actor->id)
-            ->where('status', Appointment::CONFIRMED)->where('ends_at', '<=', now());
+            ->whereIn('status', Appointment::SCHEDULED_STATUSES)->where('ends_at', '<=', now());
     }
 
     private function localStart(Appointment $entry, ?string $timestamp = null): string

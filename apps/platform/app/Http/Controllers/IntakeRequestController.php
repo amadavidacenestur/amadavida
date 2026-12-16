@@ -28,8 +28,6 @@ class IntakeRequestController extends Controller
 {
     private const string TURNSTILE_ACTION = 'first_contact';
 
-    private const string DATA_USE_NOTICE_VERSION = '1';
-
     private const string DATA_USE_NOTICE = 'Amada Vida usará tu nombre, correo, WhatsApp y motivo de consulta para responder a tu solicitud, orientarte y coordinar una entrevista inicial. La asistente de Amada Vida podrá consultar tu solicitud para ayudarte con estos pasos.';
 
     public function create(Request $request): Response
@@ -37,7 +35,7 @@ class IntakeRequestController extends Controller
         return Inertia::render('FirstContact', [
             'received' => $request->session()->get('intake_received', false),
             'dataUseNotice' => self::DATA_USE_NOTICE,
-            'dataUseNoticeVersion' => self::DATA_USE_NOTICE_VERSION,
+            'dataUseNoticeVersion' => IntakeRequest::DATA_USE_NOTICE_VERSION,
             'turnstileEnabled' => config('services.turnstile.enabled') === true,
             'turnstileSiteKey' => config('services.turnstile.enabled') === true ? config('services.turnstile.site_key') : null,
             'turnstileAction' => self::TURNSTILE_ACTION,
@@ -47,12 +45,10 @@ class IntakeRequestController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $details = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255'],
-            'whatsapp' => ['required', 'string', 'max:30', 'regex:/^\+?[0-9](?:[ ()-]*[0-9]){6,14}$/D'],
+            ...IntakeRequest::contactRules(),
             'reason' => ['required', 'string', 'max:1000'],
             'accepts_data_use' => ['accepted'],
-            'data_use_notice_version' => ['required', Rule::in([self::DATA_USE_NOTICE_VERSION])],
+            'data_use_notice_version' => ['required', Rule::in([IntakeRequest::DATA_USE_NOTICE_VERSION])],
         ], [
             'name.*' => 'Ingresa tu nombre completo (hasta 255 caracteres).',
             'email.*' => 'Ingresa un correo electrónico válido.',
@@ -70,8 +66,7 @@ class IntakeRequestController extends Controller
             $this->verifyTurnstile($token['turnstile_token']);
         }
 
-        $phone = preg_replace('/[^0-9+]/', '', $details['whatsapp']);
-        $details['whatsapp'] = preg_match('/^09[0-9]{8}$/D', $phone) === 1 ? '+593'.substr($phone, 1) : $phone;
+        $details['whatsapp'] = IntakeRequest::normalizeWhatsApp($details['whatsapp']);
         DB::transaction(function () use ($details): void {
             $intake = IntakeRequest::query()->create([
                 'name' => $details['name'],
@@ -79,7 +74,7 @@ class IntakeRequestController extends Controller
                 'whatsapp' => $details['whatsapp'],
                 'reason' => $details['reason'],
                 'data_use_accepted_at' => now(),
-                'data_use_notice_version' => self::DATA_USE_NOTICE_VERSION,
+                'data_use_notice_version' => IntakeRequest::DATA_USE_NOTICE_VERSION,
             ]);
 
             PlatformNotices::assistants(new FirstContactReceived($intake->id));
@@ -178,10 +173,19 @@ class IntakeRequestController extends Controller
         return to_route('intake.show', $intakeRequest);
     }
 
-    public function createClient(Request $request, IntakeRequest $intakeRequest, StaffAccounts $accounts): RedirectResponse
+    public function createClientFromInterview(Request $request, Appointment $appointment, StaffAccounts $accounts): RedirectResponse
+    {
+        abort_unless($request->user()?->role === UserRole::Professional
+            && $appointment->professional_id === $request->user()->id
+            && $appointment->intake_request_id !== null, 404);
+
+        return $this->createClient($request, $appointment->intakeRequest()->firstOrFail(), $accounts, $appointment);
+    }
+
+    public function createClient(Request $request, IntakeRequest $intakeRequest, StaffAccounts $accounts, ?Appointment $sourceInterview = null): RedirectResponse
     {
         try {
-            $created = DB::transaction(function () use ($intakeRequest, $accounts): bool {
+            $created = DB::transaction(function () use ($intakeRequest, $accounts, $sourceInterview): bool {
                 $intake = IntakeRequest::query()->whereKey($intakeRequest->id)->lockForUpdate()->firstOrFail();
                 if ($intake->discarded_at !== null) {
                     throw ValidationException::withMessages(['profile' => 'La solicitud fue descartada.']);
@@ -192,6 +196,8 @@ class IntakeRequestController extends Controller
                 if ($interview === null) {
                     throw ValidationException::withMessages(['profile' => 'Confirma la entrevista antes de crear el perfil.']);
                 }
+
+                abort_if($sourceInterview !== null && $sourceInterview->id !== $interview->id, 404);
 
                 if ($interview->client_id !== null) {
                     return false;
@@ -208,9 +214,9 @@ class IntakeRequestController extends Controller
                 }
 
                 $client = $accounts->create($intake->name, $intake->email, UserRole::Applicant);
-                if ($destination !== null) {
-                    $client->forceFill(['assigned_professional_id' => $destination->id])->save();
-                }
+                $client->forceFill([
+                    'assigned_professional_id' => $destination->id ?? $interview->professional_id,
+                ])->save();
                 ClinicalRecord::query()->where('interview_id', $interview->id)->update(['patient_id' => $client->id]);
                 $interview->update(['client_id' => $client->id]);
 
@@ -223,6 +229,10 @@ class IntakeRequestController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => $created
             ? 'Perfil creado. Se envió una invitación para activar la cuenta.'
             : 'La entrevista ya tiene un perfil de cliente vinculado.']);
+
+        if ($sourceInterview !== null) {
+            return to_route('agenda.showInternalAppointment', $sourceInterview);
+        }
 
         return $request->query('from') === 'intake-list'
             ? to_route('intake.index')

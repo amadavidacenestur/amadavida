@@ -2,18 +2,24 @@
 
 use App\Enums\UserRole;
 use App\Http\Controllers\AccountInvitationController;
+use App\Http\Controllers\ActivityAssignmentController;
 use App\Http\Controllers\AdminUserController;
+use App\Http\Controllers\AppointmentAttendanceController;
 use App\Http\Controllers\AppointmentChangeController;
 use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\AppointmentTransferController;
 use App\Http\Controllers\AvailabilityController;
 use App\Http\Controllers\CalendarBlockController;
+use App\Http\Controllers\CarePackagePaymentController;
 use App\Http\Controllers\ClinicalRecordController;
 use App\Http\Controllers\ConsentController;
 use App\Http\Controllers\IntakeRequestController;
+use App\Http\Controllers\PatientBillingController;
 use App\Http\Controllers\PayPalAppointmentController;
 use App\Http\Controllers\PlatformNotificationController;
 use App\Http\Controllers\StaffAccountController;
+use App\Http\Controllers\TherapeuticActivityCatalogController;
+use App\Http\Controllers\TherapeuticActivityController;
 use App\Http\Middleware\RequireUserRole;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -51,6 +57,36 @@ Route::middleware(['guest', 'signed'])->group(function () {
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('citas/{appointment}/horarios-de-cambio', [AppointmentChangeController::class, 'slots'])->name('agenda.changeSlots');
     Route::patch('citas/{appointment}/cambio', [AppointmentChangeController::class, 'update'])->name('agenda.changeAppointment');
+    Route::post('paquetes/{carePackage}/abonos', [CarePackagePaymentController::class, 'store'])->name('carePackages.payments.store');
+    Route::get('paquetes/{carePackage}/abonos/{payment}/comprobante', [CarePackagePaymentController::class, 'receipt'])->name('carePackages.payments.receipt');
+    Route::patch('paquetes/{carePackage}/abonos/{payment}', [CarePackagePaymentController::class, 'confirm'])->name('carePackages.payments.confirm');
+    Route::post('paquetes/{carePackage}/paypal', [CarePackagePaymentController::class, 'paypal'])->middleware('throttle:12,1')->name('carePackages.payments.paypal');
+    Route::get('paquetes/abonos/{payment}/paypal/retorno', [CarePackagePaymentController::class, 'paypalReturn'])->middleware('throttle:12,1')->name('carePackages.payments.paypalReturn');
+    Route::patch('paquetes/abonos/{payment}/paypal/cancelar', [CarePackagePaymentController::class, 'paypalCancel'])->name('carePackages.payments.paypalCancel');
+    Route::get('mis-actividades', [TherapeuticActivityController::class, 'own'])->name('therapeuticActivities.own');
+    Route::get('actividades/{activity}/archivos/{file}', [TherapeuticActivityController::class, 'download'])->name('therapeuticActivities.download');
+    Route::patch('mis-actividades/{activity}', [TherapeuticActivityController::class, 'update'])->name('therapeuticActivities.update');
+    Route::get('pacientes/{patient}/actividades', [TherapeuticActivityController::class, 'patient'])->name('therapeuticActivities.patient');
+    Route::get('pacientes/{patient}/actividades/asignar', [ActivityAssignmentController::class, 'patient'])->name('therapeuticActivities.assign');
+    Route::post('pacientes/{patient}/actividades', [TherapeuticActivityController::class, 'store'])->name('therapeuticActivities.store');
+    Route::post('pacientes/{patient}/actividades/lote', [TherapeuticActivityController::class, 'storeBatch'])->name('therapeuticActivities.storeBatch');
+    Route::patch('pacientes/{patient}/actividades/{activity}/revision', [TherapeuticActivityController::class, 'review'])->name('therapeuticActivities.review');
+    Route::middleware(RequireUserRole::class.':'.UserRole::Professional->value.','.UserRole::Administrator->value)
+        ->prefix('catalogo-actividades')->name('therapeuticActivityCatalog.')->group(function () {
+            Route::get('/', [TherapeuticActivityCatalogController::class, 'index'])->name('index');
+            Route::get('/asignar', [ActivityAssignmentController::class, 'catalog'])->name('assign');
+            Route::post('/', [TherapeuticActivityCatalogController::class, 'store'])->name('store');
+            Route::post('/protocolos', [TherapeuticActivityCatalogController::class, 'storeProtocol'])->name('storeProtocol');
+            Route::get('/{template}/vista-rapida', [TherapeuticActivityCatalogController::class, 'preview'])->name('preview');
+            Route::post('/{template}/duplicar', [TherapeuticActivityCatalogController::class, 'duplicate'])->name('duplicate');
+            Route::delete('/{template}', [TherapeuticActivityCatalogController::class, 'destroy'])->name('destroy');
+            Route::patch('/{template}', [TherapeuticActivityCatalogController::class, 'update'])->name('update');
+            Route::patch('/{template}/categoria', [TherapeuticActivityCatalogController::class, 'updateCategory'])->name('updateCategory');
+            Route::get('/{template}/archivos/{file}', [TherapeuticActivityCatalogController::class, 'download'])->name('download');
+        });
+
+    Route::get('mis-pagos', [PatientBillingController::class, 'own'])->name('patientBilling.own');
+    Route::get('clientes/{patient}/pagos', [PatientBillingController::class, 'forPatient'])->name('patientBilling.forPatient');
     Route::get('dashboard', [AppointmentController::class, 'dashboard'])->name('dashboard');
 
     Route::middleware(RequireUserRole::class.':'.UserRole::Professional->value)
@@ -59,6 +95,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('/{patient}', [ClinicalRecordController::class, 'show'])->name('show');
             Route::put('/{patient}/secciones/{section}', [ClinicalRecordController::class, 'update'])->name('update');
             Route::patch('/{patient}/derivacion', [AppointmentController::class, 'referPatient'])->name('refer');
+            Route::post('/{patient}/paquetes', [ClinicalRecordController::class, 'storeCarePackage'])->name('storeCarePackage');
+            Route::patch('/{patient}/paquetes/{carePackage}/vigencia', [ClinicalRecordController::class, 'extendCarePackage'])->name('extendCarePackage');
             Route::post('/{patient}/notas', [ClinicalRecordController::class, 'storeNote'])->name('storeNote');
         });
 
@@ -112,7 +150,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->group(function () {
             Route::get('/', [AvailabilityController::class, 'calendar'])->name('agenda.calendar');
             Route::put('citas/{appointment}/ficha/{section}', [ClinicalRecordController::class, 'updateFromAppointment'])->name('agenda.updateClinicalSection');
+            Route::patch('citas/{appointment}/asistencia', [AppointmentAttendanceController::class, 'update'])->name('agenda.recordAttendance');
             Route::post('citas/{appointment}/evolucion', [ClinicalRecordController::class, 'storeAppointmentNote'])->name('agenda.storeClinicalNote');
+            Route::post('citas/{appointment}/perfil-paciente', [IntakeRequestController::class, 'createClientFromInterview'])->name('agenda.createPatientFromInterview');
             Route::post('citas/{appointment}/conclusion-entrevista', [AppointmentController::class, 'concludeInterview'])->name('agenda.concludeInterview');
             Route::patch('citas/{appointment}/derivacion', [AppointmentController::class, 'refer'])->name('agenda.referClient');
             Route::get('bloqueos', [CalendarBlockController::class, 'index'])->name('agenda.calendarBlocks');

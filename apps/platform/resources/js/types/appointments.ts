@@ -12,6 +12,8 @@ export type AppointmentEntry = {
     status: string;
     has_transfer: boolean;
     has_outstanding_balance?: boolean;
+    can_pay_session?: boolean;
+    attendance?: 'attended' | 'not_attended' | null;
     has_receipt: boolean;
     receipt_is_pdf: boolean;
     paypal_in_progress: boolean;
@@ -28,6 +30,12 @@ export type ProfessionalDashboardData = {
     today: AppointmentEntry[];
     upcoming: AppointmentEntry[];
     toConclude: AppointmentEntry[];
+    completedActivities: {
+        patientId: number;
+        name: string;
+        completed: number;
+        pending: number;
+    }[];
 };
 
 export type AssistantDashboardData = {
@@ -35,6 +43,13 @@ export type AssistantDashboardData = {
     date: string;
     today: AppointmentEntry[];
     pendingPayments: AppointmentEntry[];
+    expiringPackages: {
+        id: number;
+        patientId: number;
+        patient: string;
+        expiresOn: string;
+        remaining: number;
+    }[];
     pendingIntakes: {
         id: number;
         name: string;
@@ -44,17 +59,51 @@ export type AssistantDashboardData = {
 };
 
 export function isPaymentPending(status: string): boolean {
-    return status === 'held' || status === 'registered';
+    return (
+        status === 'held' ||
+        status === 'registered' ||
+        status === 'payment_pending'
+    );
 }
 
 export function canPayAppointment(appointment: AppointmentEntry): boolean {
     return (
-        isPaymentPending(appointment.status) ||
-        appointment.has_outstanding_balance === true
+        appointment.attendance !== 'not_attended' &&
+        (isPaymentPending(appointment.status) ||
+            appointment.can_pay_session === true)
     );
 }
 
+export type CarePackageBalance = {
+    id: number;
+    sessions: number;
+    reservedSessions: number;
+    completedSessions: number;
+    earned: string;
+    credit: string;
+    discountConfirmed: boolean | null;
+    individualRate: string | null;
+    price: string;
+    paid: string;
+    remaining: string;
+    available: string;
+    paypalEnabled: boolean;
+    payments: {
+        id: number;
+        amount: string;
+        bank: string | null;
+        voucher: string | null;
+        date: string | null;
+        hasReceipt: boolean;
+        isPdf: boolean;
+        method: 'transfer' | 'paypal';
+        processing: boolean;
+        confirmed: boolean;
+    }[];
+};
+
 export type PatientAccountBalance = {
+    packages: CarePackageBalance[];
     total: string;
     sessions: { id: number; date: string; amount: string }[];
 };
@@ -63,6 +112,7 @@ export function appointmentStatus(status: string): string {
     switch (status) {
         case 'held':
         case 'registered':
+        case 'payment_pending':
             return 'Pendiente de pago';
         case 'expired':
             return 'Apartado vencido';
@@ -76,7 +126,7 @@ export function appointmentStatus(status: string): string {
 }
 
 export function professionalAppointmentStatus(status: string) {
-    return isPaymentPending(status)
+    return status === 'held' || status === 'registered'
         ? 'Por confirmar'
         : appointmentStatus(status);
 }

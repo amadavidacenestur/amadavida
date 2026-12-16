@@ -1,9 +1,15 @@
 <script setup lang="ts">
-import PatientAccountBalance from '@/components/PatientAccountBalance.vue';
-import type { PatientAccountBalance as Balance } from '@/types/appointments';
 import { Empty, EmptyDescription } from '@/components/ui/empty';
+import { ClipboardList } from '@lucide/vue';
+import { own as activities } from '@/routes/therapeuticActivities';
 import { Head, Link } from '@inertiajs/vue3';
-import { Bell, CalendarDays, FileText } from '@lucide/vue';
+import {
+    Bell,
+    CalendarDays,
+    FileText,
+    PackageCheck,
+    ChevronRight,
+} from '@lucide/vue';
 import { usePushDevice } from '@/composables/usePushDevice';
 import type { PushDeviceSettings } from '@/composables/usePushDevice';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
@@ -17,7 +23,11 @@ import MobileTableRow from '@/components/MobileTableRow.vue';
 import AppointmentStatusIcon from '@/components/AppointmentStatusIcon.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { describeDate, describeShortMoment } from '@/lib/localDate';
+import {
+    describeCompactDate,
+    describeDate,
+    describeShortMoment,
+} from '@/lib/localDate';
 import { dashboard } from '@/routes';
 import { index as adminUsers } from '@/routes/admin/users';
 import { create as createStaff } from '@/routes/staff';
@@ -26,6 +36,7 @@ import {
     internalAppointments,
     showAppointment,
 } from '@/routes/agenda';
+import { own as patientBilling } from '@/routes/patientBilling';
 import { index as consents } from '@/routes/consents';
 import { appointmentStatusLabel } from '@/types/appointments';
 import type { AppointmentEntry } from '@/types/appointments';
@@ -48,7 +59,21 @@ const props = defineProps<{
         upcoming: AppointmentEntry[];
         pending: AppointmentEntry[];
         pendingConsents: number;
-        accountBalance: Balance;
+        pendingActivities: {
+            id: number;
+            title: string;
+            dueOn: string | null;
+            hasProgress: boolean;
+        }[];
+        activeCarePackage: {
+            expiresOn: string | null;
+            sessions: number;
+            completed: number;
+            available: number;
+            discountConfirmed: boolean | null;
+            minimumAdvance: string;
+            requiresMinimumAdvance: boolean;
+        } | null;
     } | null;
 }>();
 
@@ -164,7 +189,143 @@ defineOptions({
         >
             Amada Vida coordinará tu primera cita.
         </p>
-        <PatientAccountBalance :balance="clientDashboard.accountBalance" />
+
+        <Link
+            v-if="clientDashboard.activeCarePackage"
+            :href="patientBilling()"
+            class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2 rounded-lg border bg-background px-2.5 py-2 text-sm transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+            <span
+                class="grid size-7 place-items-center rounded-full bg-primary/10 text-primary"
+            >
+                <PackageCheck class="size-4" aria-hidden="true" />
+            </span>
+            <div class="grid gap-1">
+                <h2 class="font-semibold">
+                    Paquete de {{ clientDashboard.activeCarePackage.sessions }}
+                    {{
+                        clientDashboard.activeCarePackage.sessions === 1
+                            ? 'sesión'
+                            : 'sesiones'
+                    }}
+                </h2>
+                <p
+                    v-if="clientDashboard.activeCarePackage.expiresOn"
+                    class="text-xs text-muted-foreground"
+                >
+                    Vence el
+                    {{
+                        describeCompactDate(
+                            clientDashboard.activeCarePackage.expiresOn,
+                        )
+                    }}
+                </p>
+                <p class="text-xs text-muted-foreground">
+                    {{ clientDashboard.activeCarePackage.completed }} realizadas
+                    ·
+                    {{ clientDashboard.activeCarePackage.available }}
+                    disponibles para reservar
+                </p>
+                <div
+                    v-if="
+                        clientDashboard.activeCarePackage.requiresMinimumAdvance
+                    "
+                    class="my-1 grid gap-1 rounded-md border border-primary/20 bg-primary/10 px-3 py-2.5"
+                >
+                    <p class="font-semibold text-primary">
+                        Abono mínimo del 50 % · USD
+                        {{ clientDashboard.activeCarePackage.minimumAdvance }}
+                    </p>
+                    <p class="text-sm">
+                        Para conservar el descuento, el abono debe estar
+                        confirmado antes de que se registre la primera sesión
+                        realizada.
+                    </p>
+                </div>
+                <p
+                    v-else-if="
+                        clientDashboard.activeCarePackage.discountConfirmed
+                    "
+                    class="text-xs text-muted-foreground"
+                >
+                    El descuento se aplica a las sesiones realizadas.
+                </p>
+                <p
+                    v-else-if="
+                        clientDashboard.activeCarePackage.discountConfirmed ===
+                        false
+                    "
+                    class="text-xs text-muted-foreground"
+                >
+                    Las sesiones realizadas se cobran a tarifa individual.
+                </p>
+                <span class="text-xs font-medium text-primary"
+                    >Ver pagos y saldos</span
+                >
+            </div>
+            <ChevronRight
+                class="mt-1 size-4 text-muted-foreground"
+                aria-hidden="true"
+            />
+        </Link>
+
+        <section
+            class="grid gap-3 border-t pt-4"
+            aria-labelledby="dashboard-activities"
+        >
+            <div class="grid gap-2 sm:flex sm:items-center sm:justify-between">
+                <h2
+                    id="dashboard-activities"
+                    class="flex items-center gap-2 text-lg font-semibold"
+                >
+                    <ClipboardList
+                        class="size-5 text-primary"
+                        aria-hidden="true"
+                    />
+                    Actividades pendientes
+                </h2>
+                <Button
+                    as-child
+                    variant="outline"
+                    class="min-h-11 w-full sm:w-fit"
+                >
+                    <Link :href="activities()">Ver mis actividades</Link>
+                </Button>
+            </div>
+            <Empty
+                v-if="!clientDashboard.pendingActivities.length"
+                class="border"
+            >
+                <EmptyDescription
+                    >No tienes actividades pendientes.</EmptyDescription
+                >
+            </Empty>
+            <ul v-else class="grid gap-2">
+                <MobileTableRow
+                    v-for="entry in clientDashboard.pendingActivities"
+                    :key="entry.id"
+                    :href="activities.url({ query: { activity: entry.id } })"
+                    :title="entry.title"
+                    :status="entry.hasProgress ? 'En curso' : 'Pendiente'"
+                    :subtitle="
+                        entry.dueOn
+                            ? `Entrega · ${describeCompactDate(entry.dueOn)}`
+                            : undefined
+                    "
+                >
+                    <template #icon>
+                        <span
+                            class="grid size-7 place-items-center rounded-full bg-accent text-primary"
+                        >
+                            <ClipboardList
+                                class="size-3.5"
+                                aria-hidden="true"
+                            />
+                        </span>
+                    </template>
+                </MobileTableRow>
+            </ul>
+        </section>
         <ul v-if="clientDashboard.pendingConsents" class="grid gap-2">
             <MobileTableRow
                 :href="consents.url()"
@@ -228,10 +389,13 @@ defineOptions({
                         "
                         :title="appointment.name"
                         :status="
-                            appointmentStatusLabel(
-                                appointment.status,
-                                appointment.has_transfer,
-                            )
+                            appointment.has_outstanding_balance &&
+                            !appointment.has_transfer
+                                ? 'Saldo pendiente'
+                                : appointmentStatusLabel(
+                                      appointment.status,
+                                      appointment.has_transfer,
+                                  )
                         "
                         :compact-status="
                             appointment.has_transfer && section.id === 'pending'

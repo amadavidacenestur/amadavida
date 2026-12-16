@@ -5,13 +5,20 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { clients, create, professionals, store } from '@/routes/staff';
+import {
+    clients,
+    create,
+    professionals,
+    showProfessional,
+    store,
+} from '@/routes/staff';
 
 type AccountRole = 'applicant' | 'professional' | 'assistant';
 
 const props = defineProps<{
     allowedRoles: AccountRole[];
     status?: string;
+    sourceProfessional?: { id: number; name: string } | null;
     directoryRole?: 'applicant' | 'professional' | null;
 }>();
 
@@ -24,8 +31,12 @@ const hasRoleOptions = computed(() => props.allowedRoles.length > 1);
 const form = useForm({ name: '', email: '', role: props.allowedRoles[0] });
 
 const directory = props.directoryRole;
-const directoryRoute =
-    directory === 'professional' ? professionals() : clients();
+const directoryRoute = props.sourceProfessional
+    ? showProfessional(props.sourceProfessional.id)
+    : directory === 'professional'
+      ? professionals()
+      : clients();
+const query = { directory, professional_id: props.sourceProfessional?.id };
 const title =
     directory === 'professional'
         ? 'Nuevo profesional'
@@ -40,12 +51,13 @@ if (directory) {
         breadcrumbs: [
             {
                 title:
-                    directory === 'professional'
+                    props.sourceProfessional?.name ??
+                    (directory === 'professional'
                         ? 'Profesionales'
-                        : 'Pacientes',
+                        : 'Pacientes'),
                 href: directoryRoute,
             },
-            { title, href: create({ query: { directory } }) },
+            { title, href: create({ query }) },
         ],
     });
 } else {
@@ -53,7 +65,7 @@ if (directory) {
 }
 
 function submit() {
-    form.post(store.url(directory ? { query: { directory } } : undefined), {
+    form.post(store.url(directory ? { query } : undefined), {
         onSuccess: () => form.reset(),
     });
 }
@@ -72,6 +84,10 @@ function submit() {
                 contraseña y confirmar su correo.
             </p>
         </div>
+
+        <p v-if="sourceProfessional" class="text-sm text-muted-foreground">
+            Profesional asignado · {{ sourceProfessional.name }}
+        </p>
 
         <p v-if="status" role="status" class="rounded-md border p-3 text-sm">
             {{ status }}

@@ -18,7 +18,8 @@ class PayPalApi
 
     public static function configured(): bool
     {
-        return config('services.paypal.mode') === 'sandbox'
+        return config('services.paypal.checkout_enabled') === true
+            && config('services.paypal.mode') === 'sandbox'
             && filled(config('services.paypal.client_id'))
             && filled(config('services.paypal.client_secret'));
     }
@@ -36,13 +37,13 @@ class PayPalApi
     }
 
     /** @return array<string, mixed> */
-    public function createOrder(string $reference, string $amount, string $returnUrl, string $cancelUrl): array
+    public function createOrder(string $reference, string $amount, string $returnUrl, string $cancelUrl, string $description = 'Sesión Amada Vida'): array
     {
         return $this->send('POST', '/v2/checkout/orders', [
             'intent' => 'CAPTURE',
             'purchase_units' => [[
                 'custom_id' => $reference,
-                'description' => 'Sesión Amada Vida',
+                'description' => $description,
                 'amount' => ['currency_code' => 'USD', 'value' => $amount],
             ]],
             'payment_source' => [

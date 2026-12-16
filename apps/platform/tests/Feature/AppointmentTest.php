@@ -4,9 +4,11 @@ use App\Enums\UserRole;
 use App\Models\Appointment;
 use App\Models\User;
 use App\Notifications\AppointmentActivity;
+use App\Notifications\AppointmentScheduleMail;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -88,6 +90,14 @@ test('an assistant and professional can register appointments outside the custom
     $this->post(route('agenda.storeInternalAppointment'), $selection)->assertRedirect();
     $this->actingAs($professional)->postJson(route('agenda.storeInternalAppointment'), $selection)
         ->assertUnprocessable()->assertJsonValidationErrors('starts_at');
+
+    $this->get(route('agenda.internalAppointments', ['request' => 1, 'date' => '2026-11-29']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('date', '2026-11-30')
+            ->missing('availableDays.2026-11-29'));
+    $this->postJson(route('agenda.storeInternalAppointment'), array_replace($selection, [
+        'starts_at' => '2026-11-29T11:00',
+    ]))->assertUnprocessable()->assertJsonValidationErrors('starts_at');
 
     $this->post(route('agenda.storeInternalAppointment'), array_replace($selection, [
         'client_id' => User::factory()->create()->id,
@@ -199,11 +209,11 @@ test('an assistant can open the internal booking form with either account presel
         'starts_at' => '2026-12-01T09:00',
         'ends_at' => '2026-12-01T10:00',
         'reason' => 'Motivo ficticio',
-    ])->assertRedirect()->assertInertiaFlash('toast.message', 'Cita agendada. El saldo queda pendiente de pago.');
+    ])->assertRedirect()->assertInertiaFlash('toast.message', 'Cita agendada. El cargo se registra cuando se confirme que la sesión se realizó.');
 
     $this->actingAs($client)->get(route('agenda.appointments'))->assertInertia(fn (Assert $page) => $page
         ->where('appointments.0.status', Appointment::CONFIRMED)
-        ->where('appointments.0.has_outstanding_balance', true)
+        ->where('appointments.0.has_outstanding_balance', false)
         ->where('appointments.0.held_until', null));
 });
 
@@ -222,6 +232,15 @@ test('the internal calendar suggests same-day hours that public booking cannot o
         ->assertInertia(fn (Assert $page) => $page
             ->where('availableDays.2026-11-30', 2)
             ->where('slots.0.start', '2026-11-30T10:00'));
+
+    $this->get(route('agenda.internalAppointments', $filters))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('listFilters.date', '2026-11-30')
+            ->where('listFilters.professionalId', $professional->id));
+    $this->get(route('agenda.internalAppointments'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('listFilters.date', null)
+            ->where('listFilters.professionalId', null));
 
     $this->actingAs(User::factory()->create())
         ->get(route('agenda.appointments', $filters))
@@ -254,13 +273,19 @@ test('an assistant can book and move a session today and verify payment after it
         ->where('nextAppointment.professional', $professional->name));
 
     $this->travel(2)->days();
+    expect($appointment->refresh()->hasOutstandingSessionBalance())->toBeFalse();
+    $attendance = route('agenda.recordAttendance', $appointment);
+    $this->actingAs($professional)->patch($attendance, ['attendance' => 'attended', 'content' => 'Evolución ficticia de la sesión.'])->assertRedirect();
+    $this->actingAs($assistant);
     expect($appointment->refresh()->status)->toBe(Appointment::CONFIRMED)
         ->and($appointment->hasOutstandingSessionBalance())->toBeTrue();
     $this->get(route('staff.showClient', $client))->assertInertia(fn (Assert $page) => $page
-        ->where('nextAppointment', null)
-        ->where('accountBalance.total', '20.00')->where('accountBalance.sessions.0.id', $appointment->id));
-    $this->actingAs($client)->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
-        ->where('clientDashboard.accountBalance.total', '20.00'));
+        ->where('nextAppointment', null));
+    $this->get(route('patientBilling.forPatient', $client))->assertInertia(fn (Assert $page) => $page
+        ->where('balance.total', '20.00')->where('balance.sessions.0.id', $appointment->id));
+    $this->actingAs($client)->get(route('patientBilling.forPatient', $client))->assertForbidden();
+    $this->get(route('patientBilling.own'))->assertInertia(fn (Assert $page) => $page
+        ->where('balance.total', '20.00'));
 
     $this->actingAs($assistant)->post(route('agenda.storeTransfer', $appointment), [
         'bank' => 'Banco de pruebas', 'paid_on' => '2026-12-02', 'voucher' => 'PRUEBA-01',
@@ -268,8 +293,8 @@ test('an assistant can book and move a session today and verify payment after it
     ])->assertRedirect();
     $this->patch(route('agenda.verifyPayment', $appointment))->assertRedirect();
     expect($appointment->refresh()->hasOutstandingSessionBalance())->toBeFalse();
-    $this->get(route('staff.showClient', $client))->assertInertia(fn (Assert $page) => $page
-        ->where('accountBalance.total', '0.00')->where('accountBalance.sessions', []));
+    $this->get(route('patientBilling.forPatient', $client))->assertInertia(fn (Assert $page) => $page
+        ->where('balance.total', '0.00')->where('balance.sessions', []));
 });
 
 test('the assistant sees appointments across professionals and can verify an externally checked payment', function () {
@@ -424,4 +449,45 @@ test('the first regular appointment assigns the professional and only that profe
         'professional_id' => $first->id, 'starts_at' => '2026-12-03T10:00', 'reason' => 'Motivo ficticio',
     ])->assertRedirect();
     expect(Appointment::query()->latest('id')->firstOrFail()->professional_id)->toBe($next->id);
+});
+
+test('an individual appointment booked by the professional is payable and only becomes a debt after attendance', function () {
+    Notification::fake();
+    $professional = User::factory()->create(['role' => UserRole::Professional, 'availability_schedule' => [
+        'duration_minutes' => 60,
+        'days' => array_fill(0, 7, [['start' => '09:00', 'end' => '12:00']]),
+    ]]);
+    $patient = User::factory()->create(['assigned_professional_id' => $professional->id]);
+    $booking = ['client_id' => $patient->id, 'reason' => 'Consulta ficticia'];
+    $store = route('agenda.storeInternalAppointment');
+
+    $this->actingAs($professional)->post($store, $booking + ['starts_at' => '2026-12-02T10:00'])->assertRedirect();
+    $appointment = Appointment::query()->sole();
+    expect($appointment->status)->toBe(Appointment::PAYMENT_PENDING)
+        ->and($appointment->hasOutstandingSessionBalance())->toBeFalse()
+        ->and($appointment->paymentDeadline())->toBeNull();
+    Notification::assertSentTo($patient, AppointmentScheduleMail::class,
+        fn ($notice) => in_array('Valor a pagar: USD 20.00.', $notice->toMail($patient)->introLines, true));
+
+    $this->actingAs($patient)->get(route('patientBilling.own'))->assertInertia(fn (Assert $page) => $page
+        ->where('balance.total', '0.00'));
+
+    $this->travel(1)->day();
+    $this->actingAs($professional)->postJson($store, $booking + ['starts_at' => '2026-12-02T10:00'])
+        ->assertUnprocessable()->assertJsonValidationErrors('starts_at');
+
+    $this->travel(2)->days();
+    $this->patch(route('agenda.recordAttendance', $appointment), [
+        'attendance' => Appointment::ATTENDED, 'content' => 'Evolución ficticia.',
+    ])->assertRedirect();
+
+    $this->actingAs($patient)->get(route('patientBilling.own'))->assertInertia(fn (Assert $page) => $page
+        ->where('balance.total', '20.00')->where('balance.sessions.0.id', $appointment->id));
+    $this->post(route('agenda.storeTransfer', $appointment), [
+        'bank' => 'Banco ficticio', 'paid_on' => '2026-12-03', 'voucher' => 'PRUEBA-01',
+        'receipt' => UploadedFile::fake()->create('comprobante.pdf', 8, 'application/pdf'),
+    ])->assertRedirect();
+    $this->actingAs(User::factory()->create(['role' => UserRole::Assistant]))
+        ->patch(route('agenda.verifyPayment', $appointment))->assertRedirect();
+    expect($appointment->refresh()->hasOutstandingSessionBalance())->toBeFalse();
 });

@@ -185,7 +185,7 @@ class PayPalCheckout
     private function hasPayableSession(Appointment $appointment): bool
     {
         return ($appointment->status === Appointment::HELD && $appointment->hasActivePaymentWindow())
-            || $appointment->hasOutstandingSessionBalance();
+            || $appointment->hasUnpaidSessionRate();
     }
 
     private function matchesAmount(mixed $amount, AppointmentPayPalPayment $payment): bool

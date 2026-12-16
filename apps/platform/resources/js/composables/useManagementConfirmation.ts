@@ -2,7 +2,14 @@ import { HttpResponseError } from '@inertiajs/core';
 import { http } from '@inertiajs/vue3';
 import { ref, shallowRef } from 'vue';
 
-type Confirmation = { title: string; description: string; apply: () => void };
+export type ManagementConfirmationDetails = {
+    title: string;
+    description: string;
+    details?: { label: string; value: string }[];
+    confirmLabel?: string;
+};
+
+type Confirmation = ManagementConfirmationDetails & { apply: () => void };
 type Validation = {
     url: string;
     method: 'post' | 'put' | 'patch' | 'delete';

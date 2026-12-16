@@ -45,10 +45,12 @@ class PlatformNotices
         $start->locale('es');
         $previous = $previous?->setTimezone(AppointmentAvailability::TIMEZONE);
         $previous?->locale('es');
+        $price = $appointment->session_price_usd ?? $appointment->interview_price_usd;
         $mail = (new AppointmentScheduleMail(
             $event,
             $start->isoFormat('dddd D [de] MMMM [de] YYYY [a las] HH:mm'),
             $previous?->isoFormat('dddd D [de] MMMM [de] YYYY [a las] HH:mm'),
+            $event === AppointmentActivity::CREATED && $price !== null ? number_format((float) $price, 2, '.', '') : null,
         ))->afterCommit();
 
         User::query()

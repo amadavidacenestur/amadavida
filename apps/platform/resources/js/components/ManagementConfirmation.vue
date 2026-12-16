@@ -16,7 +16,9 @@ import {
 } from '@/components/ui/sheet';
 import { useMobileViewport } from '@/composables/useMobileViewport';
 
-defineProps<{ action: { title: string; description: string } | null }>();
+import type { ManagementConfirmationDetails } from '@/composables/useManagementConfirmation';
+
+defineProps<{ action: ManagementConfirmationDetails | null }>();
 const emit = defineEmits<{ confirm: []; cancel: [] }>();
 const isMobile = useMobileViewport();
 </script>
@@ -52,6 +54,17 @@ const isMobile = useMobileViewport();
                     >{{ action?.description }}</component
                 >
             </component>
+            <dl
+                v-if="action?.details?.length"
+                class="grid gap-3 border-y py-3 text-sm"
+            >
+                <div v-for="detail in action.details" :key="detail.label">
+                    <dt class="text-muted-foreground">{{ detail.label }}</dt>
+                    <dd class="font-medium wrap-anywhere">
+                        {{ detail.value }}
+                    </dd>
+                </div>
+            </dl>
             <div class="grid gap-2 md:flex md:justify-end">
                 <Button
                     type="button"
@@ -60,8 +73,11 @@ const isMobile = useMobileViewport();
                     @click="emit('cancel')"
                     >Cancelar</Button
                 >
-                <Button type="button" class="min-h-11" @click="emit('confirm')"
-                    >Confirmar cambio</Button
+                <Button
+                    type="button"
+                    class="min-h-11"
+                    @click="emit('confirm')"
+                    >{{ action?.confirmLabel ?? 'Confirmar cambio' }}</Button
                 >
             </div>
         </component>

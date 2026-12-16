@@ -69,3 +69,73 @@ test('the assigned professional can save a private record and append a note to a
     $this->get($record)->assertNotFound();
     $this->actingAs($other)->get($record)->assertOk();
 });
+
+test('the assigned professional can link a package to the plan of an assigned patient', function () {
+    $professional = User::factory()->create(['role' => UserRole::Professional]);
+    $other = User::factory()->create(['role' => UserRole::Professional]);
+    $patient = User::factory()->create(['assigned_professional_id' => $professional->id]);
+    $route = route('clinicalRecords.storeCarePackage', $patient);
+    $details = route('clinicalRecords.show', $patient);
+    $data = ['sessions' => 4, 'price' => '65.10', 'validity_months' => 3];
+
+    $this->actingAs($patient)->postJson($route, $data)->assertForbidden();
+    $this->actingAs($other)->postJson($route, $data)->assertNotFound();
+    $this->actingAs($professional)->postJson($route, ['sessions' => 0, 'price' => '1.002'])
+        ->assertUnprocessable()->assertJsonValidationErrors(['sessions', 'price']);
+    $this->post($route, $data)->assertRedirect($details);
+
+    $this->assertDatabaseHas('care_packages', [
+        'clinical_record_id' => ClinicalRecord::query()->where('patient_id', $patient->id)->sole()->id,
+        'assigned_by' => $professional->id,
+        'session_count' => 4,
+        'price_cents' => 6510,
+    ]);
+    $this->get($details)->assertInertia(fn (Assert $page) => $page
+        ->where('carePackages.0.sessions', 4)->where('carePackages.0.price', '65.10'));
+});
+
+test('the professional profile lists upcoming appointments and package payment status for the assigned patient', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-05 16:00:00 UTC'));
+    $professional = User::factory()->create(['role' => UserRole::Professional]);
+    $other = User::factory()->create(['role' => UserRole::Professional]);
+    $patient = User::factory()->create(['assigned_professional_id' => $professional->id]);
+    $record = ClinicalRecord::query()->create(['patient_id' => $patient->id, 'fields' => []]);
+    $packageDetails = ['assigned_by' => $professional->id, 'session_count' => 2, 'price_cents' => 5000];
+    $paid = $record->carePackages()->create($packageDetails);
+    $assigned = $record->carePackages()->create($packageDetails);
+    $paid->payments()->create(['submitted_by' => $patient->id, 'amount_cents' => 5000])
+        ->forceFill(['confirmed_at' => now()])->save();
+    $assigned->payments()->create(['submitted_by' => $patient->id, 'amount_cents' => 5000]);
+    $book = fn (string $day, User $provider, string $status = Appointment::CONFIRMED, ?int $packageId = null) => Appointment::withoutEvents(
+        fn () => Appointment::query()->create([
+            'professional_id' => $provider->id,
+            'client_id' => $patient->id,
+            'created_by' => $provider->id,
+            'status' => $status,
+            'care_package_id' => $packageId,
+            'starts_at' => "2026-12-{$day} 17:00:00",
+            'ends_at' => "2026-12-{$day} 18:00:00",
+        ]),
+    );
+
+    $later = $book('09', $professional, Appointment::REGISTERED, $assigned->id);
+    $next = $book('07', $professional, packageId: $paid->id);
+    $book('06', $other);
+    $cancelled = $book('08', $professional, Appointment::CANCELLED);
+    $book('04', $professional);
+
+    $profile = route('clinicalRecords.show', $patient);
+    $this->actingAs($professional)->get($profile)->assertInertia(fn (Assert $page) => $page
+        ->has('upcomingAppointments', 3)
+        ->where('upcomingAppointments.0.id', $next->id)
+        ->where('upcomingAppointments.0.startsAt', '2026-12-07T12:00')
+        ->where('upcomingAppointments.0.packagePaid', true)
+        ->where('upcomingAppointments.1.id', $cancelled->id)
+        ->where('upcomingAppointments.1.status', Appointment::CANCELLED)
+        ->where('upcomingAppointments.1.packagePaid', null)
+        ->where('upcomingAppointments.2.id', $later->id)
+        ->where('upcomingAppointments.2.status', Appointment::REGISTERED)
+        ->where('upcomingAppointments.2.packagePaid', false));
+    $this->get(route('agenda.showInternalAppointment', ['appointment' => $next, 'from' => 'patient-profile']))
+        ->assertInertia(fn (Assert $page) => $page->where('backUrl', $profile));
+});

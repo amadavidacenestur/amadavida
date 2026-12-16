@@ -2,6 +2,7 @@
 import { Head, Link, setLayoutProps, useForm } from '@inertiajs/vue3';
 import {
     CalendarDays,
+    UserPlus,
     CalendarPlus,
     CalendarClock,
     CalendarX,
@@ -42,7 +43,8 @@ import {
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { SheetTrigger } from '@/components/ui/sheet';
+import PaymentSheetContent from '@/components/PaymentSheetContent.vue';
+import { Sheet, SheetTrigger } from '@/components/ui/sheet';
 import { interviewOutcomes, type InterviewOutcome } from '@/types/intake';
 import { accountRoles } from '@/lib/adminUsers';
 import { describeConsentTimestamp } from '@/lib/consentPresentation';
@@ -51,6 +53,8 @@ import {
     paypalCapture,
     paypalStart,
     concludeInterview,
+    recordAttendance,
+    createPatientFromInterview,
     referClient,
     showAppointment,
     showInternalAppointment,
@@ -58,7 +62,6 @@ import {
 import {
     describeSessionTime,
     canPayAppointment,
-    isPaymentPending,
     type AppointmentEntry,
 } from '@/types/appointments';
 
@@ -66,7 +69,7 @@ import ClinicalSectionForm from '@/components/ClinicalSectionForm.vue';
 import { appointmentLink } from '@/lib/accountDirectory';
 import PatientReferralAction from '@/components/PatientReferralAction.vue';
 import ClinicalNoteForm from '@/components/ClinicalNoteForm.vue';
-import { storeClinicalNote, updateClinicalSection } from '@/routes/agenda';
+import { updateClinicalSection } from '@/routes/agenda';
 
 type AppointmentChange = {
     id: number;
@@ -121,9 +124,13 @@ const props = defineProps<{
     openPaymentForm: boolean;
     referralOptions: { id: number; name: string }[];
     canConcludeInterview: boolean;
+    canCreatePatient: boolean;
+    canRecordAttendance: boolean;
+    hasSessionEvolution: boolean;
     createdAt: string;
     creationSource: AccountRole | 'intake' | null;
     creationActor: AccountRole | null;
+    creationActorName: string | null;
     paymentRegistration: PaymentEvent | null;
     paymentConfirmation: PaymentEvent | null;
     canReferClient: boolean;
@@ -186,8 +193,9 @@ const showInterviewConclusion = computed(() =>
     ),
 );
 const expandedSection = ref(
-    props.interviewConclusion ? 'conclusion' : undefined,
+    showInterviewConclusion.value ? 'conclusion' : undefined,
 );
+const editingClinicalSection = ref<string | null>(null);
 
 const changeOpen = ref(false);
 const receiptOpen = ref(false);
@@ -237,6 +245,44 @@ const {
     confirm,
     cancel,
 } = useManagementConfirmation();
+
+const patientProfile = useForm<{ profile?: string }>({});
+
+function reviewPatientProfile() {
+    void review({
+        title: 'Crear perfil de paciente',
+        description:
+            'La invitación de activación se enviará al correo indicado. El WhatsApp queda como contacto en la solicitud vinculada.',
+        confirmLabel: 'Crear perfil',
+        details: [
+            { label: 'Nombre completo', value: props.appointment.name },
+            {
+                label: 'Correo electrónico',
+                value:
+                    props.appointment.intake_contact?.email || 'Sin registrar',
+            },
+            {
+                label: 'Teléfono / WhatsApp',
+                value:
+                    props.appointment.intake_contact?.whatsapp ||
+                    'Sin registrar',
+            },
+            ...(props.interviewConclusion?.referral
+                ? [
+                      {
+                          label: 'Profesional de destino',
+                          value: props.interviewConclusion.referral,
+                      },
+                  ]
+                : []),
+        ],
+        apply: () =>
+            patientProfile.post(
+                createPatientFromInterview.url(props.appointment.id),
+                { preserveScroll: true },
+            ),
+    });
+}
 
 function reviewConclusion() {
     void review(
@@ -462,16 +508,257 @@ const expandedEvent = ref(timeline.value[0]?.id);
             </p>
         </section>
 
+        <AccordionRoot
+            v-if="showInterviewConclusion"
+            v-model="expandedSection"
+            type="single"
+            collapsible
+            class="divide-y border-y"
+        >
+            <AccordionItem value="conclusion">
+                <AccordionHeader>
+                    <AccordionTrigger
+                        class="group flex w-full items-start justify-between gap-3 py-4 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    >
+                        <span
+                            class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1"
+                        >
+                            <span class="text-base font-semibold"
+                                >Conclusión de la entrevista</span
+                            >
+                            <time
+                                v-if="interviewConclusion?.concluded_at"
+                                :datetime="interviewConclusion?.concluded_at"
+                                class="text-xs text-muted-foreground"
+                            >
+                                {{
+                                    describeCompactMoment(
+                                        interviewConclusion?.concluded_at,
+                                    )
+                                }}
+                            </time>
+                        </span>
+                        <ChevronDown
+                            class="size-4 shrink-0 text-muted-foreground group-data-[state=open]:rotate-180"
+                            aria-hidden="true"
+                        />
+                    </AccordionTrigger>
+                </AccordionHeader>
+                <AccordionContent class="grid gap-4 pt-2 pb-4">
+                    <dl v-if="interviewConclusion" class="grid gap-3 text-sm">
+                        <div>
+                            <dt class="text-muted-foreground">Resultado</dt>
+                            <dd class="font-medium">
+                                {{
+                                    interviewOutcomes[
+                                        interviewConclusion.outcome
+                                    ]
+                                }}
+                            </dd>
+                        </div>
+                        <div v-if="interviewConclusion.referral">
+                            <dt class="text-muted-foreground">
+                                Profesional de la derivación
+                            </dt>
+                            <dd>{{ interviewConclusion.referral }}</dd>
+                        </div>
+                        <div v-if="interviewConclusion.concluded_at">
+                            <dt class="text-muted-foreground">Registrada el</dt>
+                            <dd>
+                                {{
+                                    describeCompactMoment(
+                                        interviewConclusion.concluded_at,
+                                    )
+                                }}
+                            </dd>
+                        </div>
+                        <div v-if="interviewConclusion.note">
+                            <dt class="text-muted-foreground">Nota clínica</dt>
+                            <dd class="wrap-anywhere whitespace-pre-wrap">
+                                {{ interviewConclusion.note }}
+                            </dd>
+                        </div>
+                    </dl>
+                    <p
+                        v-else-if="!canConcludeInterview"
+                        class="text-sm text-muted-foreground"
+                    >
+                        Podrás registrar la conclusión cuando termine la
+                        entrevista confirmada.
+                    </p>
+                    <form
+                        v-else
+                        novalidate
+                        class="grid w-full gap-3"
+                        @submit.prevent="reviewConclusion"
+                    >
+                        <div class="grid gap-1.5">
+                            <Label for="interview-outcome"
+                                >Resultado de la entrevista</Label
+                            >
+                            <Select v-model="conclusion.outcome">
+                                <SelectTrigger
+                                    id="interview-outcome"
+                                    class="w-full"
+                                >
+                                    <SelectValue
+                                        placeholder="Selecciona el resultado"
+                                    />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem
+                                        v-for="(
+                                            label, value
+                                        ) in interviewOutcomes"
+                                        :key="value"
+                                        :value="value"
+                                        :disabled="
+                                            value === 'refer' &&
+                                            !referralOptions.length
+                                        "
+                                    >
+                                        {{ label }}
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                            <InputError :message="conclusion.errors.outcome" />
+                        </div>
+                        <div
+                            v-if="conclusion.outcome === 'refer'"
+                            class="grid gap-1.5"
+                        >
+                            <Label for="interview-referral"
+                                >Profesional de la derivación</Label
+                            >
+                            <Select v-model="conclusion.referral_id">
+                                <SelectTrigger
+                                    id="interview-referral"
+                                    class="w-full"
+                                >
+                                    <SelectValue
+                                        placeholder="Selecciona otro profesional"
+                                    />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem
+                                        v-for="option in referralOptions"
+                                        :key="option.id"
+                                        :value="String(option.id)"
+                                    >
+                                        {{ option.name }}
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                            <InputError
+                                :message="conclusion.errors.referral_id"
+                            />
+                        </div>
+                        <div class="grid gap-1.5">
+                            <Label for="interview-note"
+                                >Nota clínica (opcional)</Label
+                            >
+                            <textarea
+                                id="interview-note"
+                                v-model="conclusion.note"
+                                rows="3"
+                                maxlength="4000"
+                                class="rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                            />
+                            <InputError :message="conclusion.errors.note" />
+                        </div>
+                        <Button
+                            type="submit"
+                            class="min-h-18 w-full flex-col gap-1 whitespace-normal"
+                            :disabled="
+                                conclusion.processing ||
+                                validating ||
+                                !conclusion.outcome ||
+                                (conclusion.outcome === 'refer' &&
+                                    !conclusion.referral_id)
+                            "
+                        >
+                            <FileCheck2 aria-hidden="true" /> Registrar
+                            conclusión
+                        </Button>
+                    </form>
+                    <div
+                        v-if="canCreatePatient"
+                        class="grid auto-rows-[4.5rem] grid-cols-2 gap-2"
+                    >
+                        <Button
+                            type="button"
+                            variant="outline"
+                            class="h-full w-full flex-col gap-1 whitespace-normal"
+                            :disabled="patientProfile.processing"
+                            @click="reviewPatientProfile"
+                        >
+                            <UserPlus aria-hidden="true" /> Crear perfil de
+                            paciente
+                        </Button>
+                    </div>
+                    <InputError :message="patientProfile.errors.profile" />
+                </AccordionContent>
+            </AccordionItem>
+        </AccordionRoot>
+
+        <section
+            v-if="canRecordAttendance || appointment.attendance"
+            class="grid gap-3 border-t pt-4"
+            aria-labelledby="session-attendance"
+        >
+            <h2 id="session-attendance" class="text-lg font-semibold">
+                Asistencia a la sesión
+            </h2>
+            <p v-if="appointment.attendance" class="text-sm font-medium">
+                {{
+                    appointment.attendance === 'attended'
+                        ? 'Sesión realizada'
+                        : 'Sesión no realizada'
+                }}
+            </p>
+            <div
+                v-if="canRecordAttendance"
+                class="grid auto-rows-[4.5rem] grid-cols-2 gap-2"
+            >
+                <ClinicalNoteForm
+                    :patient-name="appointment.name"
+                    :appointment-id="appointment.id"
+                    :save-url="recordAttendance.url(appointment.id)"
+                    :existing-evolution="hasSessionEvolution"
+                    :attendance-already-recorded="
+                        Boolean(appointment.attendance)
+                    "
+                    session-outcome
+                    fill
+                />
+            </div>
+        </section>
+
         <section v-if="clinical" class="grid gap-3 border-t pt-5">
             <h2 class="text-lg font-semibold">Atención clínica</h2>
-            <AccordionRoot type="single" collapsible>
-                <AccordionItem
+            <div class="grid auto-rows-[4.5rem] grid-cols-2 gap-2">
+                <Sheet
                     v-for="section in clinical.sections"
                     :key="section.id"
-                    :value="section.id"
+                    :open="editingClinicalSection === section.id"
+                    @update:open="
+                        editingClinicalSection = $event ? section.id : null
+                    "
                 >
-                    <AccordionTrigger>{{ section.title }}</AccordionTrigger>
-                    <AccordionContent class="pb-4">
+                    <SheetTrigger as-child>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            class="h-full w-full flex-col gap-1 whitespace-normal"
+                        >
+                            <FileCheck2 aria-hidden="true" />
+                            {{ section.title }}
+                        </Button>
+                    </SheetTrigger>
+                    <PaymentSheetContent
+                        :title="section.title"
+                        :description="appointment.name"
+                    >
                         <ClinicalSectionForm
                             :section="section"
                             :saved-fields="clinical.fields"
@@ -483,22 +770,16 @@ const expandedEvent = ref(timeline.value[0]?.id);
                                 })
                             "
                             hide-heading
+                            @saved="editingClinicalSection = null"
                         />
-                    </AccordionContent>
-                </AccordionItem>
-            </AccordionRoot>
+                    </PaymentSheetContent>
+                </Sheet>
+            </div>
         </section>
         <div
-            v-if="clinical || nextSessionClientId || canReferClient"
+            v-if="nextSessionClientId || canReferClient"
             class="grid auto-rows-[4.5rem] grid-cols-2 gap-2"
         >
-            <ClinicalNoteForm
-                v-if="clinical"
-                :patient-name="appointment.name"
-                :appointment-id="appointment.id"
-                :save-url="storeClinicalNote.url(appointment.id)"
-                fill
-            />
             <Button
                 v-if="nextSessionClientId"
                 as-child
@@ -559,7 +840,7 @@ const expandedEvent = ref(timeline.value[0]?.id);
             :current-start="appointment.starts_at"
             :payment-status="paymentStatusForChange"
             :operation="changeOperation"
-            :payment-pending="isPaymentPending(appointment.status)"
+            :payment-pending="Boolean(appointment.held_until)"
             :outstanding-balance="appointment.has_outstanding_balance"
             :allow-same-day="mode === 'assistant'"
         />
@@ -576,8 +857,18 @@ const expandedEvent = ref(timeline.value[0]?.id);
             class="grid gap-3"
         >
             <p v-if="appointment.has_outstanding_balance" class="text-sm">
-                La cita está agendada. El saldo pendiente se puede pagar
-                después.
+                La sesión se realizó y el pago sigue pendiente.
+            </p>
+            <p
+                v-if="appointment.status === 'payment_pending' && paypal.amount"
+                class="text-sm font-medium"
+            >
+                {{
+                    appointment.has_outstanding_balance
+                        ? 'Saldo pendiente'
+                        : 'Valor a pagar'
+                }}
+                · USD {{ paypal.amount }}
             </p>
             <p v-if="appointment.interview_price" class="text-sm">
                 {{
@@ -671,7 +962,7 @@ const expandedEvent = ref(timeline.value[0]?.id);
                     v-if="
                         paypal.enabled &&
                         (appointment.status === 'held' ||
-                            appointment.has_outstanding_balance) &&
+                            appointment.can_pay_session) &&
                         paypal.status !== 'denied'
                     "
                     type="button"
@@ -704,182 +995,6 @@ const expandedEvent = ref(timeline.value[0]?.id);
             </div>
         </section>
 
-        <AccordionRoot
-            v-if="showInterviewConclusion"
-            v-model="expandedSection"
-            type="single"
-            collapsible
-            class="divide-y border-y"
-        >
-            <AccordionItem value="conclusion">
-                <AccordionHeader>
-                    <AccordionTrigger
-                        class="group flex w-full items-start justify-between gap-3 py-4 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                    >
-                        <span
-                            class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1"
-                        >
-                            <span class="text-base font-semibold"
-                                >Conclusión de la entrevista</span
-                            >
-                            <time
-                                v-if="interviewConclusion?.concluded_at"
-                                :datetime="interviewConclusion?.concluded_at"
-                                class="text-xs text-muted-foreground"
-                            >
-                                {{
-                                    describeCompactMoment(
-                                        interviewConclusion?.concluded_at,
-                                    )
-                                }}
-                            </time>
-                        </span>
-                        <ChevronDown
-                            class="size-4 shrink-0 text-muted-foreground group-data-[state=open]:rotate-180"
-                            aria-hidden="true"
-                        />
-                    </AccordionTrigger>
-                </AccordionHeader>
-                <AccordionContent class="grid gap-4 pt-2 pb-4">
-                    <dl v-if="interviewConclusion" class="grid gap-3 text-sm">
-                        <div>
-                            <dt class="text-muted-foreground">Resultado</dt>
-                            <dd class="font-medium">
-                                {{
-                                    interviewOutcomes[
-                                        interviewConclusion.outcome
-                                    ]
-                                }}
-                            </dd>
-                        </div>
-                        <div v-if="interviewConclusion.referral">
-                            <dt class="text-muted-foreground">
-                                Profesional de la derivación
-                            </dt>
-                            <dd>{{ interviewConclusion.referral }}</dd>
-                        </div>
-                        <div v-if="interviewConclusion.concluded_at">
-                            <dt class="text-muted-foreground">Registrada el</dt>
-                            <dd>
-                                {{
-                                    describeCompactMoment(
-                                        interviewConclusion.concluded_at,
-                                    )
-                                }}
-                            </dd>
-                        </div>
-                        <div v-if="interviewConclusion.note">
-                            <dt class="text-muted-foreground">Nota clínica</dt>
-                            <dd class="wrap-anywhere whitespace-pre-wrap">
-                                {{ interviewConclusion.note }}
-                            </dd>
-                        </div>
-                    </dl>
-                    <p
-                        v-else-if="!canConcludeInterview"
-                        class="text-sm text-muted-foreground"
-                    >
-                        Podrás registrar la conclusión cuando termine la
-                        entrevista confirmada.
-                    </p>
-                    <form
-                        v-else
-                        novalidate
-                        class="grid max-w-xl gap-3"
-                        @submit.prevent="reviewConclusion"
-                    >
-                        <div class="grid gap-1.5">
-                            <Label for="interview-outcome"
-                                >Resultado de la entrevista</Label
-                            >
-                            <Select v-model="conclusion.outcome">
-                                <SelectTrigger
-                                    id="interview-outcome"
-                                    class="w-full"
-                                >
-                                    <SelectValue
-                                        placeholder="Selecciona el resultado"
-                                    />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem
-                                        v-for="(
-                                            label, value
-                                        ) in interviewOutcomes"
-                                        :key="value"
-                                        :value="value"
-                                        :disabled="
-                                            value === 'refer' &&
-                                            !referralOptions.length
-                                        "
-                                    >
-                                        {{ label }}
-                                    </SelectItem>
-                                </SelectContent>
-                            </Select>
-                            <InputError :message="conclusion.errors.outcome" />
-                        </div>
-                        <div
-                            v-if="conclusion.outcome === 'refer'"
-                            class="grid gap-1.5"
-                        >
-                            <Label for="interview-referral"
-                                >Profesional de la derivación</Label
-                            >
-                            <Select v-model="conclusion.referral_id">
-                                <SelectTrigger
-                                    id="interview-referral"
-                                    class="w-full"
-                                >
-                                    <SelectValue
-                                        placeholder="Selecciona otro profesional"
-                                    />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem
-                                        v-for="option in referralOptions"
-                                        :key="option.id"
-                                        :value="String(option.id)"
-                                    >
-                                        {{ option.name }}
-                                    </SelectItem>
-                                </SelectContent>
-                            </Select>
-                            <InputError
-                                :message="conclusion.errors.referral_id"
-                            />
-                        </div>
-                        <div class="grid gap-1.5">
-                            <Label for="interview-note"
-                                >Nota clínica (opcional)</Label
-                            >
-                            <textarea
-                                id="interview-note"
-                                v-model="conclusion.note"
-                                rows="3"
-                                maxlength="4000"
-                                class="rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                            />
-                            <InputError :message="conclusion.errors.note" />
-                        </div>
-                        <Button
-                            type="submit"
-                            class="min-h-18 w-full flex-col gap-1 whitespace-normal sm:w-1/2"
-                            :disabled="
-                                conclusion.processing ||
-                                validating ||
-                                !conclusion.outcome ||
-                                (conclusion.outcome === 'refer' &&
-                                    !conclusion.referral_id)
-                            "
-                        >
-                            <FileCheck2 aria-hidden="true" /> Registrar
-                            conclusión
-                        </Button>
-                    </form>
-                </AccordionContent>
-            </AccordionItem>
-        </AccordionRoot>
         <section
             class="grid gap-3 border-t pt-5"
             aria-labelledby="appointment-timeline"
@@ -933,7 +1048,14 @@ const expandedEvent = ref(timeline.value[0]?.id);
                                                 .time
                                         }}<template v-if="event.change?.actor">
                                             · {{ event.change.actor }}</template
-                                        ></span
+                                        ><template
+                                            v-else-if="
+                                                event.id === 'created' &&
+                                                creationActorName
+                                            "
+                                        >
+                                            · {{ creationActorName }}
+                                        </template></span
                                     >
                                 </time>
                             </span>
@@ -952,14 +1074,21 @@ const expandedEvent = ref(timeline.value[0]?.id);
                     >
                         <template v-if="event.text">
                             <p>{{ event.text }}</p>
-                            <p
-                                v-if="
-                                    event.id === 'created' &&
-                                    creationSource === 'intake' &&
-                                    creationActor
-                                "
-                            >
-                                Registrada por {{ accountRoles[creationActor] }}
+                            <p v-if="event.id === 'created' && creationActor">
+                                {{
+                                    creationActor === 'applicant'
+                                        ? 'Solicitó'
+                                        : 'Registró'
+                                }}
+                                {{
+                                    creationActorName ||
+                                    accountRoles[creationActor]
+                                }}
+                                <span
+                                    v-if="creationActorName"
+                                    class="text-muted-foreground"
+                                    >· {{ accountRoles[creationActor] }}</span
+                                >
                             </p>
                         </template>
                         <template v-if="event.payment">
@@ -1015,14 +1144,16 @@ const expandedEvent = ref(timeline.value[0]?.id);
                         >
                             <dl class="grid gap-2 text-sm">
                                 <div>
-                                    <dt class="text-muted-foreground">Banco</dt>
+                                    <dt class="text-muted-foreground">
+                                        Banco o medio de pago
+                                    </dt>
                                     <dd class="wrap-anywhere">
                                         {{ appointment.transfer.bank }}
                                     </dd>
                                 </div>
                                 <div>
                                     <dt class="text-muted-foreground">
-                                        Fecha de la transferencia
+                                        Fecha de pago
                                     </dt>
                                     <dd>
                                         {{
@@ -1034,7 +1165,12 @@ const expandedEvent = ref(timeline.value[0]?.id);
                                 </div>
                                 <div>
                                     <dt class="text-muted-foreground">
-                                        Número de voucher
+                                        {{
+                                            appointment.transfer.bank ===
+                                            'PayPal'
+                                                ? 'ID de transacción'
+                                                : 'Número de voucher'
+                                        }}
                                     </dt>
                                     <dd class="wrap-anywhere">
                                         {{ appointment.transfer.voucher }}

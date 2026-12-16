@@ -6,14 +6,16 @@ use App\Enums\InterviewOutcome;
 use App\Enums\UserRole;
 use App\Models\Appointment;
 use App\Models\AppointmentPayPalPayment;
+use App\Models\CarePackage;
 use App\Models\Consent;
 use App\Models\IntakeRequest;
+use App\Models\TherapeuticActivity;
 use App\Models\User;
 use App\Notifications\AppointmentActivity;
+use App\Notifications\IntakeContinuing;
 use App\Notifications\IntakeReferred;
 use App\Services\AppointmentAvailability;
 use App\Services\AppointmentTransfers;
-use App\Services\PatientAccountBalance;
 use App\Services\PayPalApi;
 use App\Services\PlatformNotices;
 use Carbon\CarbonImmutable;
@@ -43,16 +45,44 @@ class AppointmentController extends Controller
             $upcoming = (clone $appointments)->where('status', Appointment::CONFIRMED)
                 ->where('starts_at', '>=', now())->orderBy('starts_at')->limit(5)->get();
             $pending = (clone $appointments)->awaitingPayment()
+                ->where(fn (Builder $query) => $query->whereIn('status', [Appointment::HELD, Appointment::REGISTERED, Appointment::PAYMENT_PENDING])
+                    ->orWhere('attendance', Appointment::ATTENDED))
                 ->withExists('transfer')->orderByRaw('case when held_until is null then 1 else 0 end')
                 ->orderBy('held_until')->orderBy('starts_at')->limit(5)->get();
+
+            $activePackage = CarePackage::query()->withinValidity()
+                ->whereHas('clinicalRecord', fn ($query) => $query->where('patient_id', $user->id))
+                ->withCount(['coveredAppointments', 'completedAppointments'])->latest('id')->get()
+                ->first(fn (CarePackage $package): bool => $package->completed_appointments_count < $package->session_count);
+
+            $minimumAdvance = $activePackage === null ? 0 : intdiv($activePackage->price_cents + 1, 2);
+            $confirmedPayments = $activePackage?->payments()->whereNotNull('confirmed_at')
+                ->whereNull('cancelled_at')->sum('amount_cents') ?? 0;
 
             $clientDashboard = [
                 'professional' => User::query()->where('role', UserRole::Professional->value)
                     ->whereKey($user->assigned_professional_id)->value('name'),
+                'activeCarePackage' => $activePackage === null ? null : [
+                    'sessions' => $activePackage->session_count,
+                    'expiresOn' => $activePackage->expires_at?->setTimezone(AppointmentAvailability::TIMEZONE)->toDateString(),
+                    'completed' => $activePackage->completed_appointments_count,
+                    'available' => $activePackage->session_count - $activePackage->covered_appointments_count,
+                    'discountConfirmed' => $activePackage->discount_confirmed,
+                    'minimumAdvance' => number_format($minimumAdvance / 100, 2, '.', ''),
+                    'requiresMinimumAdvance' => $activePackage->discount_confirmed === null && $confirmedPayments < $minimumAdvance,
+                ],
+                'pendingActivities' => TherapeuticActivity::query()->where('patient_id', $user->id)
+                    ->whereNull('completed_at')->orderByRaw('case when due_on is null then 1 else 0 end')
+                    ->orderBy('due_on')->latest('id')->limit(5)->get()
+                    ->map(fn (TherapeuticActivity $activity): array => [
+                        'id' => $activity->id,
+                        'title' => $activity->title,
+                        'dueOn' => $activity->due_on?->toDateString(),
+                        'hasProgress' => filled($activity->progress),
+                    ]),
                 'pendingConsents' => Consent::query()->where('client_id', $user->id)->whereNull('submitted_at')->count(),
                 'upcoming' => $this->present(array_values($upcoming->all()), true),
                 'pending' => $this->present(array_values($pending->all()), true),
-                'accountBalance' => PatientAccountBalance::forPatient($user->id),
             ];
 
         }
@@ -64,11 +94,19 @@ class AppointmentController extends Controller
             $todayAppointments = (clone $appointments)->blocking()
                 ->where('starts_at', '>=', $today->utc())->where('starts_at', '<', $tomorrow)
                 ->orderBy('starts_at')->get();
-            $upcoming = (clone $appointments)->where('status', Appointment::CONFIRMED)
+            $upcoming = (clone $appointments)->whereIn('status', Appointment::SCHEDULED_STATUSES)
                 ->where('starts_at', '>=', $tomorrow)->orderBy('starts_at')->limit(5)->get();
             $toConclude = (clone $appointments)->whereNotNull('intake_request_id')
                 ->whereNull('interview_outcome')->where('status', Appointment::CONFIRMED)
-                ->where('ends_at', '<=', now())->orderBy('ends_at')->get();
+                ->where('starts_at', '<=', now())->orderBy('starts_at')->get();
+
+            $completedActivities = TherapeuticActivity::query()
+                ->whereHas('patient', fn ($query) => $query->where('role', UserRole::Applicant->value)
+                    ->where('assigned_professional_id', $user->id))
+                ->whereNotNull('completed_at')->with('patient:id,name')
+                ->select('patient_id')
+                ->selectRaw('count(*) as completed_count, sum(case when reviewed_at is null then 1 else 0 end) as pending_count')
+                ->groupBy('patient_id')->orderByDesc('pending_count')->orderByDesc('patient_id')->get();
 
             $professionalDashboard = [
                 'name' => $user->name,
@@ -78,6 +116,12 @@ class AppointmentController extends Controller
                 'today' => $this->present(array_values($todayAppointments->all()), false),
                 'upcoming' => $this->present(array_values($upcoming->all()), false),
                 'toConclude' => $this->present(array_values($toConclude->all()), false),
+                'completedActivities' => $completedActivities->map(fn (TherapeuticActivity $activity): array => [
+                    'patientId' => $activity->patient_id,
+                    'name' => $activity->patient?->name,
+                    'completed' => (int) $activity->getAttribute('completed_count'),
+                    'pending' => (int) $activity->getAttribute('pending_count'),
+                ]),
             ];
         }
 
@@ -98,7 +142,25 @@ class AppointmentController extends Controller
                 ->with('activeInterview:id,intake_request_id,interview_outcome')
                 ->orderBy('id')->limit(5)->get(['id', 'name', 'created_at']);
 
+            $expiringPackages = CarePackage::query()->withinValidity()
+                ->whereBetween('expires_at', [now('UTC'), now('UTC')->addDays(5)])
+                ->with(['clinicalRecord.patient', 'payments'])
+                ->withCount('completedAppointments')->orderBy('expires_at')->get()
+                ->map(function (CarePackage $package): array {
+                    $paid = (int) $package->payments->whereNull('cancelled_at')->whereNotNull('confirmed_at')->sum('amount_cents');
+                    $remaining = $package->payableLimitCents($package->completed_appointments_count) - $paid;
+
+                    return [
+                        'id' => $package->id,
+                        'patient' => $package->clinicalRecord?->patient?->name,
+                        'patientId' => $package->clinicalRecord?->patient_id,
+                        'expiresOn' => $package->expires_at?->setTimezone(AppointmentAvailability::TIMEZONE)->toDateString(),
+                        'remaining' => $remaining,
+                    ];
+                })->filter(fn (array $package): bool => $package['remaining'] > 0 && $package['patient'] !== null)->values();
+
             $assistantDashboard = [
+                'expiringPackages' => $expiringPackages,
                 'name' => $user->name,
                 'date' => $today->toDateString(),
                 'today' => $this->present(array_values($todayAppointments->all()), false, true),
@@ -246,6 +308,10 @@ class AppointmentController extends Controller
         $date = isset($data['date'])
             ? CarbonImmutable::parse($data['date'], AppointmentAvailability::TIMEZONE)->startOfDay()
             : ($customer ? $now->addHours(48) : $now)->startOfDay();
+        if ($requesting && $date->lt($now->startOfDay())) {
+            $date = $now->startOfDay();
+        }
+
         $professionalId = match ($user->role) {
             UserRole::Professional => $user->id,
             UserRole::Applicant => $user->assigned_professional_id,
@@ -273,12 +339,17 @@ class AppointmentController extends Controller
 
         return Inertia::render('Appointments', [
             'mode' => $user->role->value,
+            'listFilters' => [
+                'date' => ! $customer && isset($data['date']) ? $date->toDateString() : null,
+                'professionalId' => $user->role === UserRole::Assistant ? $professional?->id : null,
+            ],
             'date' => $date->toDateString(),
             'today' => $now->toDateString(),
             'availableDays' => fn () => (object) (($customer || $requesting) && $professional !== null
-                ? $availability->monthDays($professional, $date, publicBooking: $customer, notBefore: $user->role === UserRole::Assistant ? $now : null)
+                ? $availability->monthDays($professional, $date, publicBooking: $customer, notBefore: $customer ? null : $now)
                 : []),
             'professionalId' => $professional?->id,
+            'initialInterviewPrice' => ! $customer && $requesting ? $this->interviewPrice() : null,
             'intake' => $intake === null ? null : [
                 'id' => $intake->id,
                 'name' => $intake->name,
@@ -287,11 +358,23 @@ class AppointmentController extends Controller
             'clientId' => isset($data['client_id']) ? (int) $data['client_id'] : null,
             'assignedProfessional' => $customer ? $professional?->name : null,
             'professionals' => $user->role === UserRole::Assistant ? $this->accounts(UserRole::Professional) : [],
+            'carePackages' => fn () => ! $requesting || $intake !== null ? [] : CarePackage::query()->withinValidity()
+                ->whereHas('clinicalRecord', fn ($query) => $query->whereNotNull('patient_id')
+                    ->when($customer, fn ($records) => $records->where('patient_id', $user->id))
+                    ->when($user->role === UserRole::Professional, fn ($records) => $records->whereIn('patient_id', User::query()
+                        ->where('assigned_professional_id', $user->id)->select('id'))))
+                ->with('clinicalRecord:id,patient_id')->withCount('coveredAppointments')->latest('id')->get()
+                ->map(fn (CarePackage $package) => [
+                    'id' => $package->id,
+                    'patientId' => $package->clinicalRecord?->patient_id,
+                    'remaining' => $package->session_count - $package->covered_appointments_count,
+                    'discountConfirmed' => $package->discount_confirmed,
+                ])->filter(fn (array $package) => $package['remaining'] > 0)->values(),
             'clients' => $customer ? [] : $this->accounts(UserRole::Applicant),
             'slots' => ($customer || $requesting) && $professional !== null ? array_map(fn (array $slot): array => [
                 'start' => $slot['start']->setTimezone(AppointmentAvailability::TIMEZONE)->format(AppointmentAvailability::LOCAL_FORMAT),
                 'end' => $slot['end']->setTimezone(AppointmentAvailability::TIMEZONE)->format(AppointmentAvailability::LOCAL_FORMAT),
-            ], $availability->slots($professional, $date, publicBooking: $customer, notBefore: $user->role === UserRole::Assistant ? $now : null)) : [],
+            ], $availability->slots($professional, $date, publicBooking: $customer, notBefore: $customer ? null : $now)) : [],
             'appointments' => array_map(
                 fn (array $entry, Appointment $appointment): array => [
                     ...$entry,
@@ -346,6 +429,8 @@ class AppointmentController extends Controller
             $assistant && $source === 'patient-profile' && $appointment->client_id !== null => ['Detalle del paciente', route('staff.showClient', $appointment->client_id)],
             $user->role === UserRole::Professional && $source === 'patient-profile' && $appointment->client_id !== null
                 && User::query()->whereKey($appointment->client_id)->where('assigned_professional_id', $user->id)->exists() => ['Ficha clínica', route('clinicalRecords.show', $appointment->client_id)],
+            $assistant && $source === 'patient-billing' && $appointment->client_id !== null => ['Pagos y saldos', route('patientBilling.forPatient', $appointment->client_id)],
+            $customer && $source === 'patient-billing' => ['Pagos y saldos', route('patientBilling.own')],
             $fromPayments => ['Pagos', route('agenda.payments')],
             $customer => ['Mis citas', route('agenda.appointments')],
             default => ['Citas', route('agenda.internalAppointments')],
@@ -380,6 +465,7 @@ class AppointmentController extends Controller
             'createdAt' => $this->displayDate($appointment->created_at->toDateTimeString()),
             'creationSource' => $appointment->intake_request_id !== null ? 'intake' : $creator?->role->value,
             'creationActor' => $creator?->role->value,
+            'creationActorName' => $creator?->name,
             'paymentRegistration' => $transferRecord !== null || $paypalCaptured ? [
                 'date' => $this->displayDate(($transferRecord->created_at ?? $paypalRecord->updated_at)->toDateTimeString()),
                 'method' => $transferRecord !== null ? 'transfer' : 'paypal',
@@ -415,7 +501,12 @@ class AppointmentController extends Controller
                     : User::query()->whereKey($appointment->interview_referral_id)->value('name'),
                 ...($canAccessInterviewNote ? ['note' => $appointment->interview_note] : []),
             ] : null,
+            'canCreatePatient' => $canAccessInterviewNote && $intake !== null && $intake->discarded_at === null
+                && $appointment->client_id === null && $appointment->status === Appointment::CONFIRMED
+                && in_array($appointment->interview_outcome, [InterviewOutcome::ContinueCare, InterviewOutcome::Refer], true),
             'canConcludeInterview' => $canConclude,
+            'canRecordAttendance' => AppointmentAttendanceController::canRecord($user, $appointment),
+            'hasSessionEvolution' => $user->role === UserRole::Professional && AppointmentAttendanceController::hasEvolution($appointment),
             'referralOptions' => $canRefer || $canConclude
                 ? array_values(array_filter($this->accounts(UserRole::Professional), fn (array $account): bool => $account['id'] !== $user->id)) : [],
             ...$this->changeActions($appointment, $user->role),
@@ -435,18 +526,33 @@ class AppointmentController extends Controller
         $customer = $user->role === UserRole::Applicant;
         $confirmPayment = $request->boolean('confirm_payment');
         abort_if($confirmPayment && $user->role !== UserRole::Assistant, 403);
-        $interview = $user->role === UserRole::Assistant && $request->filled('intake_request_id');
+        $fromIntake = $user->role === UserRole::Assistant && $request->filled('intake_request_id');
+        $directIntake = ! $customer && ! $fromIntake && $request->boolean('first_contact');
+        $interview = $fromIntake || $directIntake;
         $data = $request->validate([
-            'intake_request_id' => [$interview ? 'required' : 'exclude', 'integer'],
+            'first_contact' => [$customer ? 'exclude' : 'sometimes', 'boolean'],
+            'intake_request_id' => [$fromIntake ? 'required' : 'exclude', 'integer'],
+            ...($directIntake ? [
+                'contact' => ['required', 'array:name,email,whatsapp,accepts_data_use'],
+                'contact.name' => IntakeRequest::contactRules()['name'],
+                'contact.email' => IntakeRequest::contactRules()['email'],
+                'contact.whatsapp' => IntakeRequest::contactRules()['whatsapp'],
+                'contact.accepts_data_use' => ['accepted'],
+            ] : ['contact' => ['exclude']]),
             'professional_id' => [$customer || $user->role === UserRole::Professional ? 'exclude' : 'required', 'integer'],
             'client_id' => [$customer || $interview ? 'exclude' : 'required', 'integer'],
+            'care_package_id' => [$interview ? 'exclude' : 'nullable', 'integer'],
             'confirm_payment' => ['sometimes', 'boolean'],
-            'reason' => [$interview ? 'exclude' : 'required', 'string', 'max:1000'],
+            'reason' => [$fromIntake ? 'exclude' : 'required', 'string', 'max:1000'],
             'starts_at' => ['required', 'date_format:'.AppointmentAvailability::LOCAL_FORMAT],
         ], [
             'professional_id.*' => 'Selecciona un profesional.',
             'client_id.*' => 'Selecciona un cliente.',
-            'reason.required' => 'Escribe un motivo para la sesión.',
+            'reason.required' => 'Escribe el motivo de consulta.',
+            'contact.name.*' => 'Ingresa el nombre completo.',
+            'contact.email.*' => 'Ingresa un correo electrónico válido.',
+            'contact.whatsapp.*' => 'Ingresa un número de WhatsApp válido.',
+            'contact.accepts_data_use.accepted' => 'Confirma que la persona autorizó el uso de sus datos.',
             'reason.*' => 'El motivo debe tener hasta 1000 caracteres.',
             'starts_at.*' => 'Selecciona una fecha y hora de inicio válidas.',
         ]);
@@ -457,6 +563,15 @@ class AppointmentController extends Controller
         }
 
         $confirmPayment = $confirmPayment && $interviewPrice !== '0.00';
+        $packageId = isset($data['care_package_id']) ? (int) $data['care_package_id'] : null;
+        if ($packageId !== null && $confirmPayment) {
+            throw ValidationException::withMessages(['care_package_id' => 'La sesión cubierta se paga mediante los abonos del paquete.']);
+        }
+        $sessionPrice = $interview || $packageId !== null ? null : PayPalApi::amount(config('appointments.session_price_usd'));
+        if ($user->role === UserRole::Professional && ! $interview && $packageId === null && $sessionPrice === null) {
+            throw ValidationException::withMessages(['starts_at' => 'Configura la tarifa individual antes de registrar la cita.']);
+        }
+
         $transfer = $confirmPayment ? $transfers->validate($request, receiptRequired: false) : null;
 
         $professionalId = match ($user->role) {
@@ -469,11 +584,11 @@ class AppointmentController extends Controller
             throw ValidationException::withMessages(['professional_id' => 'Tu primera cita debe ser coordinada por Amada Vida.']);
         }
         $clientId = $interview ? null : ($customer ? $user->id : (int) $data['client_id']);
-        $intakeId = $interview ? (int) $data['intake_request_id'] : null;
+        $intakeId = $fromIntake ? (int) $data['intake_request_id'] : null;
         $localStart = CarbonImmutable::parse($data['starts_at'], AppointmentAvailability::TIMEZONE);
         $start = $localStart->utc();
 
-        $create = function (?string $receiptPath) use ($data, $customer, $professionalId, $clientId, $localStart, $start, $user, $availability, $transfer, $intakeId, $interviewPrice, $validateOnly): void {
+        $create = function (?string $receiptPath) use ($data, $customer, $professionalId, $clientId, $localStart, $start, $user, $availability, $transfer, $intakeId, $interviewPrice, $validateOnly, $packageId, $sessionPrice, $directIntake): ?Appointment {
             $intake = $intakeId === null ? null : IntakeRequest::query()->whereKey($intakeId)->lockForUpdate()->firstOrFail();
             if ($intake?->discarded_at !== null) {
                 throw ValidationException::withMessages(['intake_request_id' => 'La solicitud fue descartada.']);
@@ -498,8 +613,16 @@ class AppointmentController extends Controller
                 throw ValidationException::withMessages(['professional_id' => 'La cita debe agendarse con el profesional asignado al cliente.']);
             }
 
+            if ($packageId !== null) {
+                $package = CarePackage::query()->withinValidity()->whereKey($packageId)->whereHas('clinicalRecord',
+                    fn ($query) => $query->where('patient_id', $clientId))->lockForUpdate()->first();
+                if ($package === null || $package->coveredAppointments()->count() >= $package->session_count) {
+                    throw ValidationException::withMessages(['care_package_id' => 'El paquete no pertenece al paciente o ya no tiene sesiones disponibles.']);
+                }
+            }
+
             $end = null;
-            foreach ($availability->slots($professional, $localStart->startOfDay(), publicBooking: $customer, notBefore: $user->role === UserRole::Assistant ? CarbonImmutable::now('UTC') : null) as $slot) {
+            foreach ($availability->slots($professional, $localStart->startOfDay(), publicBooking: $customer, notBefore: $customer ? null : CarbonImmutable::now('UTC')) as $slot) {
                 if ($slot['start']->eq($start)) {
                     $end = $slot['end'];
                     break;
@@ -514,7 +637,19 @@ class AppointmentController extends Controller
             }
 
             if ($validateOnly) {
-                return;
+                return null;
+            }
+
+            if ($directIntake) {
+                $contact = $data['contact'];
+                $intake = IntakeRequest::query()->create([
+                    'name' => $contact['name'],
+                    'email' => $contact['email'],
+                    'whatsapp' => IntakeRequest::normalizeWhatsApp($contact['whatsapp']),
+                    'reason' => $data['reason'],
+                    'data_use_accepted_at' => now(),
+                    'data_use_notice_version' => IntakeRequest::DATA_USE_NOTICE_VERSION,
+                ]);
             }
 
             $appointment = Appointment::query()->make([
@@ -525,14 +660,16 @@ class AppointmentController extends Controller
                 'reason' => $intake === null ? $data['reason'] : 'Entrevista inicial',
                 'intake_request_id' => $intake?->id,
                 'interview_price_usd' => $interviewPrice,
-                'session_price_usd' => $intake === null ? PayPalApi::amount(config('appointments.session_price_usd')) : null,
+                'care_package_id' => $packageId,
+                'session_price_usd' => $sessionPrice,
                 'ends_at' => $end,
                 'status' => match (true) {
-                    $interviewPrice === '0.00' => Appointment::CONFIRMED,
+                    $interviewPrice === '0.00' || $packageId !== null => Appointment::CONFIRMED,
                     $customer || $intake !== null => Appointment::HELD,
+                    $user->role === UserRole::Professional => Appointment::PAYMENT_PENDING,
                     default => Appointment::CONFIRMED,
                 },
-                'held_until' => ($customer || $intake !== null) && $transfer === null && $interviewPrice !== '0.00'
+                'held_until' => $packageId === null && ($customer || $intake !== null) && $transfer === null && $interviewPrice !== '0.00'
                     ? CarbonImmutable::now('UTC')->addHours(AppointmentAvailability::HOLD_HOURS) : null,
             ]);
 
@@ -553,12 +690,17 @@ class AppointmentController extends Controller
                     'receipt_path' => $receiptPath,
                 ]);
             }
+
+            return $appointment;
         };
 
+        $appointment = null;
         if ($transfer !== null) {
-            $transfers->save($request, $create);
+            $transfers->save($request, function (?string $receiptPath) use ($create, &$appointment): void {
+                $appointment = $create($receiptPath);
+            });
         } else {
-            DB::transaction(fn () => $create(null), 3);
+            $appointment = DB::transaction(fn () => $create(null), 3);
         }
 
         if ($validateOnly) {
@@ -571,10 +713,18 @@ class AppointmentController extends Controller
                 $confirmPayment => 'Cita y pago confirmados.',
                 $interviewPrice === '0.00' => 'Entrevista inicial confirmada.',
                 $interview => 'Entrevista apartada. Queda pendiente de pago durante 12 horas.',
+                $packageId !== null => 'Cita agendada con una sesión del paquete.',
                 $customer => 'Sesión apartada. Queda pendiente de pago.',
-                default => 'Cita agendada. El saldo queda pendiente de pago.',
+                $user->role === UserRole::Professional => 'Cita agendada y pendiente de pago.',
+                default => 'Cita agendada. El cargo se registra cuando se confirme que la sesión se realizó.',
             },
         ]);
+
+        if ($directIntake && $appointment !== null) {
+            return $user->role === UserRole::Assistant
+                ? to_route('intake.show', $appointment->intake_request_id)
+                : to_route('agenda.showInternalAppointment', $appointment);
+        }
 
         if ($intakeId !== null) {
             return to_route('intake.show', $intakeId);
@@ -635,6 +785,8 @@ class AppointmentController extends Controller
 
             if ($interview->interview_outcome === InterviewOutcome::Refer) {
                 PlatformNotices::assistants(new IntakeReferred($interview->intake_request_id));
+            } elseif ($interview->interview_outcome === InterviewOutcome::ContinueCare && $interview->client_id === null) {
+                PlatformNotices::assistants(new IntakeContinuing($interview->intake_request_id));
             }
         }, 3);
 
@@ -651,7 +803,7 @@ class AppointmentController extends Controller
     {
         return $appointment->status === Appointment::CONFIRMED
             && $appointment->interview_outcome === null
-            && CarbonImmutable::parse($appointment->ends_at, 'UTC')->lte(now());
+            && CarbonImmutable::parse($appointment->starts_at, 'UTC')->lte(now());
     }
 
     public function verifyPayment(Request $request, Appointment $appointment): RedirectResponse
@@ -659,7 +811,7 @@ class AppointmentController extends Controller
         $assistant = $this->actor($request);
         DB::transaction(function () use ($appointment, $assistant): void {
             User::query()->whereKey($appointment->professional_id)->lockForUpdate()->firstOrFail();
-            $pending = Appointment::query()->whereKey($appointment->id)->awaitingPayment()->first();
+            $pending = Appointment::query()->whereKey($appointment->id)->awaitingPayment()->lockForUpdate()->first();
 
             if ($pending === null) {
                 throw ValidationException::withMessages(['voucher' => 'La cita venció o ya no tiene un pago pendiente.']);
@@ -721,7 +873,7 @@ class AppointmentController extends Controller
 
     /**
      * @param  list<Appointment>  $appointments
-     * @return list<array{id: int, name: string, starts_at: string, ends_at: string, held_until: string|null, status: string, has_transfer: bool, has_receipt: bool, receipt_is_pdf: bool, paypal_in_progress: bool, has_outstanding_balance: bool, professional_name: string|null, is_initial_interview: bool}>
+     * @return list<array{id: int, name: string, starts_at: string, ends_at: string, held_until: string|null, status: string, has_transfer: bool, has_receipt: bool, receipt_is_pdf: bool, paypal_in_progress: bool, has_outstanding_balance: bool, can_pay_session: bool, attendance: ?string, professional_name: string|null, is_initial_interview: bool}>
      */
     private function present(array $appointments, bool $customer, bool $includeProfessional = false): array
     {
@@ -744,6 +896,8 @@ class AppointmentController extends Controller
             'receipt_is_pdf' => (bool) $appointment->getAttribute('pdf_receipt_exists'),
             'paypal_in_progress' => (bool) $appointment->getAttribute('paypal_in_progress'),
             'has_outstanding_balance' => $appointment->hasOutstandingSessionBalance(),
+            'can_pay_session' => $appointment->hasUnpaidSessionRate(),
+            'attendance' => $appointment->attendance,
             'professional_name' => $professionals->get($appointment->professional_id),
             'name' => $customer || $appointment->intake_request_id === null
                 ? $accounts->get($customer ? $appointment->professional_id : $appointment->client_id, '')
@@ -760,18 +914,18 @@ class AppointmentController extends Controller
     private function changeActions(Appointment $appointment, UserRole $role): array
     {
         $start = CarbonImmutable::parse($appointment->starts_at, 'UTC');
-        $confirmedFuture = $appointment->status === Appointment::CONFIRMED && $start->gt(now());
+        $scheduledFuture = in_array($appointment->status, Appointment::SCHEDULED_STATUSES, true) && $start->gt(now());
 
         return [
-            'canCancelAppointment' => $confirmedFuture,
+            'canCancelAppointment' => $scheduledFuture,
             'paymentStatusForChange' => match (true) {
                 $appointment->payment_verified_at !== null => 'verified',
                 $appointment->interview_price_usd !== null && $appointment->interview_price_usd == 0 => 'waived',
                 default => 'unverified',
             },
-            'canChangeAppointment' => $role === UserRole::Assistant
-                ? $appointment->hasActivePaymentWindow() || ($appointment->status === Appointment::CONFIRMED && $appointment->interview_outcome === null)
-                : $confirmedFuture,
+            'canChangeAppointment' => $appointment->attendance !== null ? false : ($role === UserRole::Assistant
+                ? $appointment->hasActivePaymentWindow() || (in_array($appointment->status, Appointment::SCHEDULED_STATUSES, true) && $appointment->interview_outcome === null)
+                : $scheduledFuture),
             'outsideChangeWindow' => $start->lt(now()->addHours(AppointmentChangeController::CHANGE_NOTICE_HOURS)),
         ];
     }

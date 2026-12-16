@@ -51,7 +51,9 @@ function save() {
             v-if="section.id === 'history' && intakeReason"
             class="grid gap-1 rounded-md bg-muted p-4"
         >
-            <h3 class="text-sm font-semibold">Motivo de consulta</h3>
+            <h3 class="text-sm font-semibold">
+                Motivo informado por el solicitante
+            </h3>
             <p class="text-sm wrap-anywhere whitespace-pre-wrap">
                 {{ intakeReason }}
             </p>

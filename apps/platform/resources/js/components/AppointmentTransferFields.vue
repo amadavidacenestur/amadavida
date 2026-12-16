@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { Hash, Landmark, Paperclip } from '@lucide/vue';
+import { Hash, Paperclip } from '@lucide/vue';
 import { onMounted, ref, useId } from 'vue';
 import DateFilterPicker from '@/components/DateFilterPicker.vue';
+import PaymentBankField from '@/components/PaymentBankField.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -36,40 +37,30 @@ function selectReceipt(event: Event) {
 
 <template>
     <div class="grid min-w-0 gap-3">
+        <PaymentBankField
+            :id="`${id}-bank`"
+            v-model="bank"
+            :error="errors.bank"
+            :field-class="fieldClass"
+        />
         <div class="grid gap-1.5">
-            <Label :for="`${id}-bank`">Banco</Label>
-            <div class="relative">
-                <Landmark
-                    class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-                    aria-hidden="true"
-                />
-                <Input
-                    :id="`${id}-bank`"
-                    v-model="bank"
-                    placeholder="Banco Pichincha"
-                    maxlength="120"
-                    :class="[fieldClass, 'pl-9']"
-                    required
-                />
-            </div>
-            <InputError :message="errors.bank" />
-        </div>
-        <div class="grid gap-1.5">
-            <Label :for="`${id}-paid-on`">Fecha de transferencia</Label>
+            <Label :for="`${id}-paid-on`">Fecha de pago</Label>
             <DateFilterPicker
                 v-model="paidOn"
-                label="Fecha de transferencia"
+                label="Fecha de pago"
                 :trigger-id="`${id}-paid-on`"
                 :show-label="false"
                 :trigger-class="actionFieldClass"
-                title="Fecha de transferencia"
+                title="Fecha de pago"
                 placeholder="Seleccionar"
                 disable-future
             />
             <InputError :message="errors.paid_on" />
         </div>
         <div class="grid gap-1.5">
-            <Label :for="`${id}-voucher`">Número de voucher</Label>
+            <Label :for="`${id}-voucher`">{{
+                bank === 'PayPal' ? 'ID de transacción' : 'Número de voucher'
+            }}</Label>
             <div class="relative">
                 <Hash
                     class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
@@ -78,7 +69,11 @@ function selectReceipt(event: Event) {
                 <Input
                     :id="`${id}-voucher`"
                     v-model="voucher"
-                    placeholder="0123456789"
+                    :placeholder="
+                        bank === 'PayPal'
+                            ? 'ID del pago en PayPal'
+                            : '0123456789'
+                    "
                     :class="[fieldClass, 'pl-9']"
                     maxlength="120"
                     required
@@ -88,7 +83,11 @@ function selectReceipt(event: Event) {
         </div>
         <div class="grid gap-1.5">
             <Label :for="`${id}-receipt`">
-                {{ optionalReceipt ? 'Comprobante (opcional)' : 'Comprobante' }}
+                {{
+                    optionalReceipt || bank === 'PayPal'
+                        ? 'Comprobante (opcional)'
+                        : 'Comprobante'
+                }}
             </Label>
             <input
                 ref="receiptInput"

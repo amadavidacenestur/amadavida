@@ -85,6 +85,8 @@ test('the client can register a 5 MB receipt without confirming the appointment'
     ])->assertHeader('Cache-Control', 'no-store, private');
     $this->get(route('agenda.showInternalAppointment', $appointment))->assertInertia(fn (Assert $page) => $page
         ->where('creationSource', 'applicant')
+        ->where('creationActorName', $client->name)
+        ->where('createdAt', '2026-12-01T09:00')
         ->where('paymentRegistration.actor', 'applicant')
         ->where('paymentRegistration.method', 'transfer')
         ->where('paymentConfirmation', null)

@@ -72,6 +72,8 @@ Actualizar la caché de configuración de Laravel tras guardar el ID. Una captur
 
 ## Entrevista inicial
 
+Desde **Registrar cita**, la asistente o el profesional pueden elegir **Primer contacto** y registrar en un mismo paso los datos de la persona, su autorización de uso de datos y la entrevista inicial. La ficha de solicitud queda disponible para el seguimiento. La cuenta de paciente se crea cuando corresponda según la conclusión de la entrevista. El profesional registra la entrevista en su propia agenda y la asistente elige el profesional.
+
 La asistente agenda la entrevista desde la solicitud de primer contacto y elige una franja disponible de la agenda del profesional. El registro conserva su vínculo con la solicitud y no crea una cuenta. La tarifa de la entrevista se define con `APPOINTMENT_INITIAL_INTERVIEW_PRICE_USD`. Para el piloto se propone USD 20, pendiente de validación con Amada Vida. Con una tarifa positiva, el horario se aparta por 12 horas para registrar y confirmar el pago por transferencia. Si vence, la solicitud vuelve a permitir agendar. Con tarifa cero, la entrevista queda confirmada al guardar.
 
 ## Profesional asignado
@@ -99,11 +101,11 @@ Si la atención continúa o el resultado es una derivación, la asistente puede 
 
 La asistente puede reagendar una cita confirmada (incluso si su hora original pasó y la entrevista todavía no tiene conclusión) o una cita pendiente de pago mientras siga vigente. Dentro de las 24 horas previas a la hora original o después de ella, debe registrar el motivo. Una cita vencida, cancelada o con conclusión se conserva como historial. El plazo del nuevo horario se mantiene en 48 horas.
 
-Todas las citas pendientes de pago vencen como máximo 12 horas después de su creación, incluidas las registradas por el personal. Si tenían un vencimiento más temprano, se conserva. El reagendamiento mantiene la fecha de creación, el pago y su plazo. Al vencer, el horario queda libre y un cambio posterior requiere una nueva cita.
+Los apartados de citas vencen como máximo 12 horas después de su creación. Las citas individuales registradas por el profesional quedan agendadas con pago pendiente y mantienen el horario reservado hasta la atención o la cancelación. Si tenían un vencimiento más temprano, se conserva. El reagendamiento mantiene la fecha de creación, el pago y su plazo. Al vencer, el horario queda libre y un cambio posterior requiere una nueva cita.
 
 En el listado de citas de escritorio, los accesos directos de cambio, pago y comprobante respetan los permisos de cada rol. En móvil, la fila abre el detalle y las acciones se encuentran allí. Los formularios y la vista previa se abren desde abajo en móvil y desde la derecha en escritorio. La reprogramación usa el calendario de la agenda y muestra los horarios de la fecha seleccionada.
 
 Cada cancelación requiere un motivo. Antes de confirmarla, el panel muestra la fecha y hora reservadas, el estado del pago y el efecto de liberar el horario. La confirmación se hace en el mismo panel.
 Cada reprogramación requiere un motivo, incluso dentro del plazo. En el detalle figura el historial del más reciente al más antiguo, con nombre y rol al momento del cambio, fecha de registro y horarios anterior y nuevo en hora de Quito. El motivo se almacena cifrado y se muestra a quienes tienen acceso al detalle de esa cita.
 
-Al registrar una cita pendiente, confirmarla, reprogramarla o cancelarla, se avisa por correo y bandeja al cliente con cuenta, al profesional asignado y a las cuentas activas de asistencia. El push se envía a los dispositivos suscritos. Cuando la persona solicitante todavía no tiene cuenta, recibe correo. Los mensajes externos incluyen el horario en Quito según el canal y omiten los motivos clínicos y los datos de pago.
+Al registrar una cita pendiente, confirmarla, reprogramarla o cancelarla, se avisa por correo y bandeja al cliente con cuenta, al profesional asignado y a las cuentas activas de asistencia. El push se envía a los dispositivos suscritos. Cuando la persona solicitante todavía no tiene cuenta, recibe correo. Los mensajes externos incluyen el horario en Quito. El correo de registro al paciente incluye el importe por pagar. Si el profesional registra la asistencia antes de confirmar el pago, el importe pasa a Pagos y saldos del paciente hasta que se confirme el cobro. Las sesiones vinculadas a un paquete se agendan como confirmadas y se cubren con los pagos del paquete.

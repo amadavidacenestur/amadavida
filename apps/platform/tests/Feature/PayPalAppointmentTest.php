@@ -12,7 +12,7 @@ beforeEach(function () {
     $this->travelTo(CarbonImmutable::parse('2026-12-01 14:00:00', 'UTC'));
     config([
         'appointments.session_price_usd' => '20.00',
-        'services.paypal.mode' => 'sandbox',
+        'services.paypal.checkout_enabled' => true, 'services.paypal.mode' => 'sandbox',
         'services.paypal.client_id' => 'sandbox-test-client',
         'services.paypal.client_secret' => 'sandbox-test-secret',
         'services.paypal.webhook_id' => 'sandbox-test-webhook',

@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /** @property InterviewOutcome|null $interview_outcome */
-#[Fillable(['professional_id', 'client_id', 'created_by', 'starts_at', 'ends_at', 'held_until', 'status', 'reason', 'intake_request_id', 'interview_price_usd', 'session_price_usd'])]
+#[Fillable(['professional_id', 'client_id', 'created_by', 'starts_at', 'ends_at', 'held_until', 'status', 'reason', 'intake_request_id', 'interview_price_usd', 'session_price_usd', 'care_package_id'])]
 #[Hidden(['interview_note'])]
 #[ObservedBy([AppointmentObserver::class])]
 class Appointment extends Model
@@ -26,7 +26,15 @@ class Appointment extends Model
 
     public const string CONFIRMED = 'confirmed';
 
+    public const string PAYMENT_PENDING = 'payment_pending';
+
+    public const array SCHEDULED_STATUSES = [self::CONFIRMED, self::PAYMENT_PENDING];
+
     public const string CANCELLED = 'cancelled';
+
+    public const string ATTENDED = 'attended';
+
+    public const string NOT_ATTENDED = 'not_attended';
 
     protected function casts(): array
     {
@@ -78,7 +86,14 @@ class Appointment extends Model
 
     public function hasOutstandingSessionBalance(): bool
     {
-        return $this->status === self::CONFIRMED
+        return $this->attendance === self::ATTENDED
+            && $this->hasUnpaidSessionRate();
+    }
+
+    public function hasUnpaidSessionRate(): bool
+    {
+        return in_array($this->status, self::SCHEDULED_STATUSES, true)
+            && $this->attendance !== self::NOT_ATTENDED
             && $this->session_price_usd !== null
             && $this->session_price_usd > 0
             && $this->payment_verified_at === null;
@@ -87,8 +102,8 @@ class Appointment extends Model
     /** @param Builder<Appointment> $query */
     public function scopeOutstandingSessionBalance(Builder $query): void
     {
-        $query->where('status', self::CONFIRMED)
-            ->where('session_price_usd', '>', 0)->whereNull('payment_verified_at');
+        $query->whereIn('status', self::SCHEDULED_STATUSES)
+            ->where('attendance', self::ATTENDED)->where('session_price_usd', '>', 0)->whereNull('payment_verified_at');
     }
 
     /** @param Builder<Appointment> $query */
@@ -96,7 +111,9 @@ class Appointment extends Model
     {
         $query->blocking()->where(fn (Builder $payment) => $payment
             ->whereIn('status', [self::HELD, self::REGISTERED])
-            ->orWhere(fn (Builder $balance) => $balance->outstandingSessionBalance()));
+            ->orWhere(fn (Builder $balance) => $balance->whereIn('status', self::SCHEDULED_STATUSES)
+                ->where(fn (Builder $attendance) => $attendance->whereNull('attendance')->orWhere('attendance', self::ATTENDED))
+                ->where('session_price_usd', '>', 0)->whereNull('payment_verified_at')));
     }
 
     public function paymentDeadline(): ?CarbonImmutable
@@ -119,7 +136,7 @@ class Appointment extends Model
     public function scopeBlocking(Builder $query): void
     {
         $query->where(fn (Builder $active) => $active
-            ->where('status', self::CONFIRMED)
+            ->whereIn('status', self::SCHEDULED_STATUSES)
             ->orWhere(fn (Builder $pending) => $pending
                 ->whereIn('status', [self::HELD, self::REGISTERED])
                 ->where('created_at', '>', now()->subHours(AppointmentAvailability::HOLD_HOURS))

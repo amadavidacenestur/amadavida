@@ -2,12 +2,14 @@ import { usePage } from '@inertiajs/vue3';
 import {
     Calendar,
     CalendarDays,
+    BookOpen,
     LayoutGrid,
     Inbox,
     FileText,
     ClipboardList,
     Contact,
     Users,
+    Wallet,
 } from '@lucide/vue';
 import { computed } from 'vue';
 import { dashboard } from '@/routes';
@@ -15,6 +17,9 @@ import { index as adminUsers } from '@/routes/admin/users';
 import { appointments, calendar, internalAppointments } from '@/routes/agenda';
 import { index as clinicalRecords } from '@/routes/clinicalRecords';
 import { index as consents } from '@/routes/consents';
+import { index as activityCatalog } from '@/routes/therapeuticActivityCatalog';
+import { own as therapeuticActivities } from '@/routes/therapeuticActivities';
+import { own as patientBilling } from '@/routes/patientBilling';
 import { index as intakeRequests } from '@/routes/intake';
 import { clients, professionals } from '@/routes/staff';
 import type { NavItem, User } from '@/types';
@@ -49,6 +54,20 @@ export function usePlatformNavigation() {
                           href: clinicalRecords(),
                           icon: ClipboardList,
                       },
+                      {
+                          title: 'Catálogo de actividades',
+                          href: activityCatalog(),
+                          icon: BookOpen,
+                      },
+                  ]
+                : []),
+            ...(role === 'applicant'
+                ? [
+                      {
+                          title: 'Pagos y saldos',
+                          href: patientBilling(),
+                          icon: Wallet,
+                      },
                   ]
                 : []),
             ...(role === 'applicant' || role === 'professional'
@@ -57,6 +76,15 @@ export function usePlatformNavigation() {
                           title: 'Consentimientos',
                           href: consents(),
                           icon: FileText,
+                      },
+                  ]
+                : []),
+            ...(role === 'applicant'
+                ? [
+                      {
+                          title: 'Mis actividades',
+                          href: therapeuticActivities(),
+                          icon: ClipboardList,
                       },
                   ]
                 : []),
@@ -86,6 +114,11 @@ export function usePlatformNavigation() {
                           title: 'Usuarios',
                           href: adminUsers(),
                           icon: Users,
+                      },
+                      {
+                          title: 'Catálogo de actividades',
+                          href: activityCatalog(),
+                          icon: BookOpen,
                       },
                   ]
                 : []),
